@@ -1,0 +1,21 @@
+{
+  "name": "kf",
+  "displayName": "kraftFlow",
+  "version": "0.1.0",
+  "description": "Turn a spec, a prototype, a conversation, or a system already running into a numbered plan set and a dependency-mapped tracker, then build against it chunk by chunk without losing a decision.",
+  "author": {
+    "name": "Ashikur Rahman",
+    "url": "https://github.com/ashik5757"
+  },
+  "homepage": "https://github.com/ashik5757/kraftFlow",
+  "repository": "https://github.com/ashik5757/kraftFlow",
+  "license": "MIT",
+  "keywords": [
+    "planning",
+    "docs-as-code",
+    "methodology",
+    "tracker",
+    "architecture",
+    "traceability"
+  ]
+}

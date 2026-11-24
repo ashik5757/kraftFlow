@@ -1,0 +1,1646 @@
+#!/usr/bin/env python3
+"""kraftFlow tracker tool - parse and lint a progress tracker.
+
+Python 3 standard library only, no install step, no sidecar state. The markdown
+is the source of truth, and there is exactly one command that writes it:
+`theme --set <t> --write`, which re-renders the glyphs and invents nothing.
+Everything else reads.
+
+The grammar it implements is specified in references/tracker.md. Where the two
+disagree, the reference wins and this file is the defect.
+
+Usage:
+    python scripts/tracker.py lint [--docs DIR]
+
+Exit codes:
+    0   clean
+    1   a check failed, a task named does not exist, or the plan directory is
+        there without a file every plan set has
+    2   a command line this script cannot use
+    66  no plan directory at all, so there was nothing to check
+"""
+
+import argparse
+import bisect
+import datetime
+import io
+import os
+import re
+import sys
+
+# The anchor rules - what a link inside a plan set may name, and what a link
+# into a file that ships may name - live in doctor.py beside this file, and are
+# imported rather than copied: two implementations of one rule agree only where
+# their tests happen to reach. The cost is that this script needs doctor.py
+# next to it, and both ship together in `scripts/`.
+_HERE = os.path.dirname(os.path.abspath(__file__))
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+import doctor  # noqa: E402
+
+# --------------------------------------------------------------------------
+# output
+
+def _utf8_stdout():
+    """Windows consoles default to a codepage that cannot print the glyphs."""
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")
+    except AttributeError:                                   # pragma: no cover
+        sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8")
+
+
+# --------------------------------------------------------------------------
+# the glyph declaration
+
+STATE_NAMES = ("todo", "active", "unverified", "done", "cancelled")
+
+THEMES = {
+    "ascii": {"todo": "[ ]", "active": "[~]", "unverified": "[?]",
+              "done": "[x]", "cancelled": "[-]"},
+    "emoji": {"todo": "[⬜]", "active": "[\U0001f504]",
+              "unverified": "[\U0001f9ea]", "done": "[✅]",
+              "cancelled": "[\U0001f6ab]"},
+}
+
+_YAML_FENCE = re.compile(r"```yaml\n(.*?)```", re.S)
+
+
+def parse_declaration(readme_text):
+    """Resolve the glyph declaration in 00-README.
+
+    No block at all resolves to the ascii theme, so a tracker that never
+    declares anything still parses. `theme:` picks the base set; any key under
+    `states:` overrides that one state and the rest of the theme stands.
+    """
+    block = _YAML_FENCE.search(readme_text or "")
+    theme, overrides, questions, scopes = "ascii", {}, {}, []
+    if block:
+        section = None
+        for raw in block.group(1).split("\n"):
+            if not raw.strip() or raw.lstrip().startswith("#"):
+                continue
+            indent = len(raw) - len(raw.lstrip())
+            line = raw.strip()
+            if indent <= 2 and line.endswith(":"):
+                section = line[:-1]
+                continue
+            m = re.match(r'^(\w+):\s*(.*)$', line)
+            if not m:
+                continue
+            key, value = m.group(1), m.group(2).split("#")[0].strip()
+            if indent <= 2:
+                section = None
+                if key == "theme":
+                    theme = value or "ascii"
+                elif key == "scopes":
+                    scopes = [v.strip() for v in value.strip("[]").split(",") if v.strip()]
+                continue
+            value = value.strip('"').strip("'")
+            if section == "states":
+                overrides[key] = value
+            elif section == "questions":
+                questions[key] = value
+
+    states = dict(THEMES.get(theme, THEMES["ascii"]))
+    states.update({k: v for k, v in overrides.items() if k in STATE_NAMES})
+    return {"theme": theme, "states": states, "questions": questions,
+            "scopes": scopes, "overrides": overrides,
+            "unknown_states": sorted(set(overrides) - set(STATE_NAMES))}
+
+
+def glyph_to_state(states):
+    """Invert the declaration. A glyph meaning two states is a lint failure,
+    so the caller checks for collisions rather than this silently picking one."""
+    out = {}
+    for name in STATE_NAMES:
+        inner = states[name][1:-1] if len(states[name]) >= 2 else states[name]
+        out.setdefault(inner, []).append(name)
+    return out
+
+
+# --------------------------------------------------------------------------
+# the task line
+#
+# Parsed permissively and validated strictly. A parser whose glyph class is
+# built from the declaration silently SKIPS an undeclared glyph - it reports
+# fewer tasks rather than failing, which is the worst outcome for a tool whose
+# job is counting. So the scan accepts any bracketed glyph and lint decides.
+
+TASK = re.compile(
+    r"^(?P<indent>[ \t]*)- \[(?P<glyph>[^\]]{0,4})\] "
+    r"\*\*(?P<id>\d+\.\d+)\*\* "
+    r"(?P<title>.*?)"
+    r"(?:\s*_\((?P<note>.*)\)_)?$"
+)
+ANNOTATION_LINE = re.compile(r"^[ \t]+- (?P<body>\*\*\w+:\*\*.*)$")
+ANNOTATION = re.compile(r"\*\*(?P<key>\w+):\*\* (?P<value>[^·]*)")
+
+# Where a bounded value ends, per references/tracker.md SENTENCE-END:
+# the first period followed by whitespace or the end of the block. A period with
+# a digit or letter after it is INSIDE the value.
+#
+# The rule exists because the grammar used to state none, and the two readers of
+# it guessed differently. `[^.]*\.` ended an amendment mark inside a task id like `6.1` and
+# prepended the leftover `1.` to the as-built note - so a todo task acquired a
+# note it never had and failed `premature-note`. One rule, written once, read by
+# both: a second terminator invented here is the same bug again.
+VALUE_BODY = r"(?:[^.]|\.(?!\s|$))*"      # the value itself
+VALUE_STOP = r"(?:\.(?=\s|$)|$)"          # SENTENCE-END
+VALUE_END = VALUE_BODY + VALUE_STOP        # the value and its terminator
+
+AMEND_MARK = re.compile(
+    r"\*\*Amended (?:\[)?([A-Z]-\d+)(?:\]\([^)]*\))?:\*\*" + VALUE_END)
+OUT_OF_ORDER = re.compile(r"⚠\s*\*\*out-of-order:")
+LINK = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
+
+
+class Task(object):
+    __slots__ = ("id", "glyph", "state", "title", "note", "line_no",
+                 "annotations", "deps", "amendments", "residue")
+
+    def __init__(self, **kw):
+        for k in self.__slots__:
+            setattr(self, k, kw.get(k))
+
+    def __repr__(self):                                      # pragma: no cover
+        return "<Task %s %s>" % (self.id, self.state)
+
+
+def parse_tasks(tracker_text, declaration):
+    """Return (tasks, parse_problems). A line that looks like a task but
+    carries an undeclared glyph is returned as a task with state None."""
+    by_glyph = {}
+    for inner, names in glyph_to_state(declaration["states"]).items():
+        by_glyph[inner] = names[0] if len(names) == 1 else None
+
+    lines = tracker_text.split("\n")
+    tasks, problems = [], []
+    for i, line in enumerate(lines):
+        m = TASK.match(line)
+        if not m:
+            continue
+        note = m.group("note") or ""
+        marks = AMEND_MARK.findall(note)
+        residue = AMEND_MARK.sub("", note).strip()
+        task = Task(
+            id=m.group("id"), glyph=m.group("glyph"),
+            state=by_glyph.get(m.group("glyph")), title=m.group("title"),
+            note=note, line_no=i + 1, annotations={}, deps=[],
+            amendments=marks, residue=residue,
+        )
+        nxt = lines[i + 1] if i + 1 < len(lines) else ""
+        am = ANNOTATION_LINE.match(nxt)
+        if am:
+            for a in ANNOTATION.finditer(am.group("body")):
+                task.annotations[a.group("key")] = a.group("value").strip()
+        else:
+            problems.append((task, "no-annotation-line"))
+        raw_deps = task.annotations.get("Deps", "")
+        task.deps = [d.strip() for d in raw_deps.split(",")
+                     if d.strip() and d.strip() != "—"]
+        tasks.append(task)
+    return tasks, problems
+
+
+# --------------------------------------------------------------------------
+# lint
+
+class Finding(object):
+    __slots__ = ("severity", "rule", "where", "message")
+
+    def __init__(self, severity, rule, where, message):
+        self.severity, self.rule = severity, rule
+        self.where, self.message = where, message
+
+    def __str__(self):
+        return "%-5s %-22s %-6s %s" % (self.severity, self.rule,
+                                       self.where or "-", self.message)
+
+
+def _cycles(tasks):
+    graph = dict((t.id, [d for d in t.deps if re.match(r"^\d+\.\d+$", d)])
+                 for t in tasks)
+    colour, found = {}, []
+
+    def walk(node, stack):
+        if colour.get(node) == 2:
+            return
+        if colour.get(node) == 1:
+            found.append(" -> ".join(stack[stack.index(node):] + [node]))
+            return
+        colour[node] = 1
+        for dep in graph.get(node, []):
+            walk(dep, stack + [node])
+        colour[node] = 2
+
+    for tid in graph:
+        walk(tid, [])
+    return found
+
+
+def lint(tracker_text, readme_text, anchors=None, records_text=""):
+    """Return a list of Findings. Errors fail; warnings report.
+
+    A warning is a finding whose acceptance belongs in the deferral register,
+    not in this script - there is deliberately no suppression mechanism here,
+    because a suppression list is a second register with none of the
+    obligations of the real one.
+
+    `records_text` is a separate `12-AMENDMENTS`, where the amendment
+    register is not folded into the tracker.
+    """
+    decl = parse_declaration(readme_text)
+    out = []
+
+    for name in decl["unknown_states"]:
+        out.append(Finding("error", "unknown-state", None,
+                           "declaration names a state that does not exist: %r" % name))
+    for inner, names in glyph_to_state(decl["states"]).items():
+        if len(names) > 1:
+            out.append(Finding("error", "duplicate-glyph", None,
+                               "glyph %r means %s" % (inner, " and ".join(names))))
+
+    tasks, problems = parse_tasks(tracker_text, decl)
+    by_id = {}
+    for t in tasks:
+        by_id.setdefault(t.id, []).append(t)
+
+    for tid, group in sorted(by_id.items()):
+        if len(group) > 1:
+            out.append(Finding("error", "duplicate-id", tid,
+                               "%d task lines share this id" % len(group)))
+
+    other = "emoji" if decl["theme"] != "emoji" else "ascii"
+    stray = dict((v[1:-1], k) for k, v in THEMES[other].items())
+    for t in tasks:
+        if t.state is None:
+            if t.glyph in stray:
+                out.append(Finding("error", "mixed-theme", t.id,
+                                   "glyph %r is the %s theme's %r - a half-converted "
+                                   "tracker parses, which is why this is an error"
+                                   % (t.glyph, other, stray[t.glyph])))
+            else:
+                out.append(Finding("error", "unknown-glyph", t.id,
+                                   "glyph %r is not in the declared set" % t.glyph))
+
+    for t, kind in problems:
+        out.append(Finding("error", "no-annotation-line", t.id,
+                           "task line has no annotation line beneath it"))
+
+    known = set(by_id)
+    for t in tasks:
+        if "Deps" not in t.annotations:
+            out.append(Finding("error", "no-deps", t.id, "no Deps: annotation"))
+        for d in t.deps:
+            if re.match(r"^\d+\.\d+$", d) and d not in known:
+                out.append(Finding("error", "dangling-dep", t.id,
+                                   "Deps: names %s, which does not exist" % d))
+
+    for chain in _cycles(tasks):
+        out.append(Finding("error", "cycle", None, "dependency cycle: %s" % chain))
+
+    for t in tasks:
+        if t.state in ("done", "unverified") and not t.residue:
+            out.append(Finding("error", "no-as-built", t.id,
+                               "box is %s with no as-built note" % t.state))
+        if t.state == "todo" and t.residue:
+            out.append(Finding("error", "premature-note", t.id,
+                               "todo box carries a note that is not an amendment mark"))
+        if t.state in ("done", "unverified"):
+            for d in t.deps:
+                dep = by_id.get(d, [None])[0]
+                if dep is not None and dep.state in ("todo", "active"):
+                    if not OUT_OF_ORDER.search(t.note or ""):
+                        out.append(Finding("error", "out-of-order", t.id,
+                                           "is %s while dependency %s is %s"
+                                           % (t.state, d, dep.state)))
+        if "Blast" in t.annotations and "Rollback" not in t.annotations:
+            out.append(Finding("error", "blast-no-rollback", t.id,
+                               "declares a blast radius and no way back"))
+        if t.state == "done" and _skipped_required(t.residue):
+            out.append(Finding("error", "box-vs-gate-record", t.id,
+                               "note records a skipped required gate but the box is done"))
+        if t.state == "unverified" and not _skipped_required(t.residue):
+            out.append(Finding("error", "box-vs-gate-record", t.id,
+                               "box is unverified but the note names no skipped gate"))
+        # Open work only. A closed line is never edited, so a reading list
+        # added to it would claim a reading the work never had - and a warning
+        # there names a fix nobody may make, burying the one that matters.
+        if t.state in OPEN_STATES and "Read" not in t.annotations:
+            out.append(Finding("warn", "no-read-list", t.id, "no Read: annotation"))
+
+    if anchors is not None:
+        for t in tasks:
+            body = t.annotations.get("Read", "")
+            for href in LINK.findall(body):
+                if href.startswith(("http://", "https://")):
+                    continue
+                path, _, frag = href.partition("#")
+                if frag and (path, frag) not in anchors:
+                    out.append(Finding("error", "dead-read-anchor", t.id,
+                                       "Read: points at %s, which does not exist" % href))
+
+    out += lint_changelog(tracker_text, known)
+    out += lint_applications(tracker_text, known, records_text)
+
+    order = {"error": 0, "warn": 1}
+    out.sort(key=lambda f: (order[f.severity], f.rule, f.where or ""))
+    return out
+
+
+GATES_SKIPPED = re.compile(r"\*\*Gates skipped:\*\*")
+# The group is the value WITHOUT its terminator: this one is displayed, where
+# the amendment mark's is consumed. The single optional space is deliberate -
+# `\s*` would swallow a blanked-out code span and drop the first gate name,
+# which is the bug this is fixing wearing a different hat.
+GATE_RECORD = re.compile(
+    r"\*\*Gates skipped:\*\* ?(" + VALUE_BODY + r")" + VALUE_STOP)
+CODE_SPAN = re.compile(r"`[^`]*`")
+
+
+def _blank_code(text):
+    """Hide inline code spans while keeping every offset.
+
+    The record has to be LOCATED with code spans hidden, because a document
+    quoting the marked form is not an instance of it - and READ from the
+    original, because the gate names are the value. Deleting the spans did
+    both jobs with one tool and produced a field called *gates outstanding*
+    containing no gate.
+    """
+    return CODE_SPAN.sub(lambda m: " " * len(m.group(0)), text or "")
+
+
+def gate_record(note):
+    """The `**Gates skipped:**` clause of an as-built note, or None."""
+    note = note or ""
+    m = GATE_RECORD.search(_blank_code(note))
+    return note[m.start(1):m.end(1)].strip() if m else None
+
+
+def _skipped_required(note):
+    """The gate record is a MARKED CLAUSE in the as-built note, never a file.
+
+    It cannot be prose. An earlier draft of this check matched phrases like
+    "--no-verify" and flagged two tasks whose notes merely *described* the
+    flag - which is the whole argument for a marked form: a record a parser
+    has to interpret is a record that reports work as skipped because somebody
+    wrote about skipping.
+
+    Inline code spans are stripped first: a note that *documents* the marked
+    form quotes it in backticks, and a quotation of the form is not an
+    instance of it. The link checker makes the same exclusion for the same
+    reason.
+    """
+    return bool(GATES_SKIPPED.search(CODE_SPAN.sub("", note or "")))
+
+
+# --------------------------------------------------------------------------
+# theme conversion
+#
+# The one writing path in this toolchain. It re-renders glyphs and
+# invents nothing: the source it reads is the same declaration block it
+# rewrites, so no second source of truth comes into existence.
+
+THEME_LINE = re.compile(r"^(?P<lead>\s*theme:\s*)(?P<value>\S+)(?P<rest>.*)$", re.M)
+STATE_DECL = re.compile(
+    r'^(?P<lead>\s{4,}(?P<name>\w+):\s*)(?P<quote>["\']?)(?P<glyph>\[[^\]]{0,4}\])(?P=quote)',
+    re.M)
+LEGEND_ROW = re.compile(
+    r"^(?P<lead>\|\s*`(?P<name>\w+)`\s*\|\s*)`(?P<glyph>\[[^\]]{0,4}\])`", re.M)
+
+
+def source_map(resolved):
+    """glyph -> state name, for every glyph this converter can recognise.
+
+    Both shipped themes are included, not only the declared one. A tracker
+    carrying two themes at once is precisely what `--set` exists to repair, so
+    a converter that only knew the declared set would refuse the one file that
+    needs it. The resolved set is applied last and therefore wins.
+    """
+    out = {}
+    for theme in THEMES.values():
+        for name, glyph in theme.items():
+            out[glyph] = name
+    for name, glyph in resolved.items():
+        out[glyph] = name
+    return out
+
+
+def target_states(decl, theme):
+    """The glyph set `--set <theme>` resolves to, and the overrides it keeps.
+
+    A `states:` key whose value equals the CURRENT theme's value for that
+    state is not an override - it is the theme written out longhand, which is
+    the commonest shape of a declaration block. Rewriting those is what makes
+    `--set` do the obvious thing. A key whose value differs is a deliberate
+    choice; it survives, and it is reported by name.
+    """
+    base_old = THEMES.get(decl["theme"], THEMES["ascii"])
+    kept = dict((k, v) for k, v in decl["overrides"].items()
+                if k in STATE_NAMES and v != base_old.get(k))
+    states = dict(THEMES[theme])
+    states.update(kept)
+    return states, kept
+
+
+def retheme(tracker_text, readme_text, theme):
+    """Return (new_readme, new_tracker, report). Pure; writes nothing."""
+    decl = parse_declaration(readme_text)
+    states, kept = target_states(decl, theme)
+    by_glyph = source_map(decl["states"])
+    mapping = dict((g, states[n]) for g, n in by_glyph.items() if states[n] != g)
+
+    converted, unknown = {}, []
+
+    def rewrite_task(m):
+        glyph = "[" + m.group("glyph") + "]"
+        name = by_glyph.get(glyph)
+        if name is None:
+            unknown.append((m.group("id"), glyph))
+            return m.group(0)
+        if mapping.get(glyph):
+            converted[name] = converted.get(name, 0) + 1
+            return m.group(0).replace(glyph, states[name], 1)
+        return m.group(0)
+
+    new_tracker = "\n".join(
+        TASK.sub(rewrite_task, line) if TASK.match(line) else line
+        for line in tracker_text.split("\n"))
+
+    new_readme = THEME_LINE.sub(
+        lambda m: m.group("lead") + theme + m.group("rest"), readme_text, count=1)
+    new_readme = STATE_DECL.sub(
+        lambda m: (m.group("lead") + m.group("quote") + states[m.group("name")]
+                   + m.group("quote"))
+        if m.group("name") in STATE_NAMES else m.group(0), new_readme)
+    # The block is the source and the legend table beside it is its rendering.
+    # A rewrite that left the table showing the old glyphs would manufacture
+    # the exact drift notation.md warns about, in the same pass that claims to
+    # have converted the file.
+    new_readme = LEGEND_ROW.sub(
+        lambda m: m.group("lead") + "`" + states[m.group("name")] + "`"
+        if m.group("name") in STATE_NAMES else m.group(0), new_readme)
+
+    return new_readme, new_tracker, {
+        "from": decl["theme"], "to": theme, "states": states,
+        "kept": kept, "converted": converted, "unknown": unknown,
+        "readme_changed": new_readme != readme_text,
+        "tracker_changed": new_tracker != tracker_text,
+    }
+
+
+# --------------------------------------------------------------------------
+# derived views
+#
+# Everything here is computed from Deps: and nothing else. Derive, don't
+# duplicate: a view that is recomputed can be stale-and-obviously-so, where a
+# hand-maintained one is stale-and-silently-so.
+
+OPEN_STATES = ("todo", "active")
+
+
+def index(tasks):
+    return dict((t.id, t) for t in tasks)
+
+
+def layers(tasks):
+    """A task with no dependencies is layer 1; any other is one deeper than
+    its deepest dependency. The layer is how many steps must precede it."""
+    by_id, depth = index(tasks), {}
+
+    def walk(tid, seen):
+        if tid in depth:
+            return depth[tid]
+        if tid in seen or tid not in by_id:
+            return 0
+        deps = [d for d in by_id[tid].deps if d in by_id]
+        depth[tid] = 1 + max([walk(d, seen | {tid}) for d in deps] or [0])
+        return depth[tid]
+
+    for t in tasks:
+        walk(t.id, set())
+    return depth
+
+
+def longest_chains(tasks):
+    """Returns (length, [chain, ...]) - plural, deliberately.
+
+    A graph routinely carries several paths of equal maximum depth. Reporting
+    one invites the belief that shortening it helps, when shortening one of
+    four changes nothing until the others move too.
+    """
+    by_id, best = index(tasks), {}
+
+    def walk(tid, seen):
+        if tid in best:
+            return best[tid]
+        if tid in seen:
+            return []
+        deps = [d for d in by_id[tid].deps if d in by_id]
+        if not deps:
+            best[tid] = [[tid]]
+            return best[tid]
+        sub = []
+        for d in deps:
+            sub.extend(walk(d, seen | {tid}))
+        longest = max(len(c) for c in sub)
+        best[tid] = [c + [tid] for c in sub if len(c) == longest]
+        return best[tid]
+
+    chains = []
+    for t in tasks:
+        chains.extend(walk(t.id, set()))
+    if not chains:
+        return 0, []
+    length = max(len(c) for c in chains)
+    unique, seen = [], set()
+    for c in chains:
+        if len(c) == length and tuple(c) not in seen:
+            seen.add(tuple(c))
+            unique.append(c)
+    return length, unique
+
+
+def startable(tasks):
+    by_id = index(tasks)
+    return sorted((t.id for t in tasks
+                   if t.state in OPEN_STATES
+                   and all(by_id[d].state not in OPEN_STATES
+                           for d in t.deps if d in by_id)),
+                  key=sort_key)
+
+
+def blocked(tasks):
+    by_id = index(tasks)
+    out = {}
+    for t in tasks:
+        if t.state not in OPEN_STATES:
+            continue
+        open_deps = [d for d in t.deps if d in by_id and by_id[d].state in OPEN_STATES]
+        open_deps += [d for d in t.deps if d not in by_id]
+        if open_deps:
+            out[t.id] = sorted(open_deps, key=sort_key)
+    return out
+
+
+def awaiting_verification(tasks):
+    """Standing, not derived from Deps: - read from the box and the gate
+    record. An unverified task is the one state that looks like progress from
+    a distance and is not."""
+    out = []
+    for t in tasks:
+        if t.state == "unverified":
+            out.append((t.id, gate_record(t.note) or "unrecorded"))
+    return out
+
+
+# --------------------------------------------------------------------------
+# the wave
+#
+# `Deps:` proves ordering safety and says nothing about two tasks editing one
+# file. A wave is the startable set narrowed to what is also write-scope
+# disjoint, which is the conductor's dispatch list.
+
+def scope_tokens(raw):
+    """One `Writes:` entry as a token path, for prefix comparison.
+
+        `src/billing/**`  -> ("src", "billing")
+        05 §4            -> ("05", "§4")
+
+    A glob truncates the path at the first wildcard token, which makes the
+    scope BROADER than written. That direction is deliberate: see conflicts().
+    """
+    text = raw.strip().strip("`'\"").strip()
+    text = re.sub(r"\s*§\s*", "/§", text)       # "05 §4" is a path into a doc
+    text = text.replace("\\", "/").strip("/")
+    out = []
+    for token in text.split("/"):
+        if not token:
+            continue
+        if "*" in token or "?" in token:
+            break
+        out.append(token)
+    return tuple(out)
+
+
+def write_scope(task):
+    """The declared scopes, or None for undeclared. An empty value is
+    undeclared: a dash is not a narrower scope, it is the absence of one."""
+    raw = (task.annotations.get("Writes") or "").strip()
+    if not raw or raw in ("\u2014", "-"):
+        return None
+    scopes = [scope_tokens(part) for part in raw.split(",") if part.strip()]
+    return [sc for sc in scopes if sc] or None
+
+
+def conflicts(a, b):
+    """True when two scope lists may touch the same thing.
+
+    One token path being a prefix of the other is a conflict, equality
+    included: `src/billing` contains `src/billing/refund.py`, and `10` contains
+    `10 §Decisions`. **When the test is unsure it reports a conflict, never a
+    clearance** - a false conflict costs one serialised task, a false clearance
+    costs a lost write, and only one of those is discovered afterwards.
+    """
+    for x in a:
+        for y in b:
+            if x[:len(y)] == y or y[:len(x)] == x:
+                return True
+    return False
+
+
+def wave(tasks, phase=None):
+    """Return (dispatch, held) for the next parallel set.
+
+    `dispatch` is [(id, scopes)]; `held` is [(id, reason)]. A task with no
+    `Writes:` is never dispatched alongside anything - it runs alone, because
+    an undeclared scope is never read as an empty one.
+    """
+    by_id = index(tasks)
+    ready = startable(tasks)
+    if phase is not None:
+        ready = [t for t in ready if t.split(".")[0] == str(phase)]
+
+    dispatch, held = [], []
+    for tid in ready:
+        scopes = write_scope(by_id[tid])
+        if scopes is None:
+            held.append((tid, "no Writes: — an undeclared scope is never parallelised, "
+                              "so it runs alone"))
+            continue
+        clash = [other for other, got in dispatch if conflicts(scopes, got)]
+        if clash:
+            held.append((tid, "write scope intersects %s" % ", ".join(clash)))
+            continue
+        dispatch.append((tid, scopes))
+    return dispatch, held
+
+
+def impact(tasks, tid):
+    """Everything that cannot start until this task closes, transitively."""
+    rev = {}
+    for t in tasks:
+        for d in t.deps:
+            rev.setdefault(d, []).append(t.id)
+    seen, stack = set(), list(rev.get(tid, []))
+    while stack:
+        cur = stack.pop()
+        if cur in seen:
+            continue
+        seen.add(cur)
+        stack.extend(rev.get(cur, []))
+    return sorted(seen, key=sort_key)
+
+
+def next_id(tasks, phase):
+    """Never guess an id, never reuse one - including over cancelled tasks."""
+    used = [int(t.id.split(".")[1]) for t in tasks if t.id.split(".")[0] == str(phase)]
+    return "%s.%d" % (phase, (max(used) + 1) if used else 1)
+
+
+def stats(tasks):
+    by_state, by_phase = {}, {}
+    for t in tasks:
+        by_state[t.state] = by_state.get(t.state, 0) + 1
+        phase = t.id.split(".")[0]
+        row = by_phase.setdefault(phase, {})
+        row[t.state] = row.get(t.state, 0) + 1
+    return by_state, by_phase
+
+
+def sort_key(tid):
+    try:
+        a, b = tid.split(".")
+        return (int(a), int(b))
+    except ValueError:                                       # pragma: no cover
+        return (10 ** 6, 0)
+
+
+# --------------------------------------------------------------------------
+# generated blocks
+
+GENERATED = "<!-- kf:generated:%s · tracker.py · %s -->"
+
+
+def generated_block(name, body, date):
+    """A derived block carries its generator and an absolute date, so a stale
+    one is visibly stale rather than quietly wrong."""
+    return "\n".join([GENERATED % (name, date), body,
+                      "<!-- /kf:generated:%s -->" % name])
+
+
+def critical_path_body(tasks):
+    length, chains = longest_chains(tasks)
+    lines = [" → ".join(c) for c in chains]
+    head = ["```", lines[0] if lines else "(no tasks)", "```", ""]
+    head.append("**%d deep.** %s" % (
+        length,
+        ("**There are %d co-equal chains of this depth, not one** — shortening any single "
+         "one changes nothing until the others move too." % len(chains))
+        if len(chains) > 1 else "A single longest chain."))
+    head.append("")
+    head.append("**Startable now:** %s" % (", ".join(startable(tasks)) or "nothing"))
+    return "\n".join(head)
+
+
+# --------------------------------------------------------------------------
+# the changelog, and the chart drawn from it
+#
+# `graph` draws dependencies; `chart` draws time. Two views, two words, and no
+# command does both.
+
+# Parsed permissively, validated strictly - the third place this project has
+# needed that rule. An earlier version required a single non-space token for
+# the date, so `### last Tuesday — ...` did not match AT ALL and was silently
+# skipped: the lint whose whole job is "a heading chart cannot read is a
+# heading chart would skip" was doing the skipping itself.
+CHANGELOG_HEADING = re.compile(
+    r"^### (?P<date>[^—]+?) — (?P<ids>.*?) done:", re.M)
+ABSOLUTE_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+ID_IN_HEADING = re.compile(r"\b(\d+\.\d+)\b")
+RANGE_IN_HEADING = re.compile(r"(\d+\.\d+)\s*→\s*(\d+\.\d+)")
+
+# An amendment reaches the changelog in one of two shapes, and both are read: an
+# entry of its own headed `**A-<n> applied**` (references/amend.md §4, step 5),
+# or a bullet opening `**A-<n> applied:**` inside the entry of the chunk that
+# applied it, as the worked example does. Either way its step lands on that
+# entry. A mention in prose is not an application, so neither pattern reads one.
+ENTRY_HEADING = re.compile(r"^### (?P<date>[^—\n]*?)\s*(?:—|$)", re.M)
+APPLIED_HEADING = re.compile(
+    r"^### [^—\n]+? — \*\*(?P<refs>A-\d+[^*\n]*?)(?:\*\*)? applied\b", re.M)
+APPLIED_BULLET = re.compile(
+    r"^[ \t]*- \*\*(?P<refs>A-\d+[^*\n]*?)(?:\*\*)? applied\b", re.M)
+AMENDMENT_ID = re.compile(r"\bA-\d+\b")
+
+# A phase `plan` adds reaches the changelog as an entry of its own headed
+# `**Phase <N> planned**` (references/tracker.md §8). `plan` writes no
+# amendment, so no blend record dates the phase: this heading is the only place
+# its date is written down, and the phase's tasks step the scope at its entry.
+# One phase per heading, as `plan` lands one phase per change.
+PLANNED_HEADING = re.compile(
+    r"^### [^—\n]+? — \*\*[Pp]hase (?P<phase>\d+) planned\b", re.M)
+
+# The record an application points at: `### A-<n> — …` where the register is
+# folded into the tracker, `## A-<n> — …` in its own `12-AMENDMENTS` - where
+# it lives is the project's choice.
+# Its blend record is the table whose header carries `Added` and `Cancelled`,
+# and those two cells are the only ones that move the scope line.
+RECORD_HEADING = re.compile(r"^(?P<hashes>#{2,3}) (?P<ref>A-\d+) — (?P<title>.*)$", re.M)
+RECORD_DATE = re.compile(r"·\s*(\d{4}-\d{2}-\d{2})\s*$")
+TABLE_RULE = re.compile(r"^:?-+:?$")
+RANGE_IN_CELL = re.compile(r"(\d+\.\d+)\s*[–→]\s*(\d+\.\d+)")
+NONE_CELL = ("—", "–", "-")
+
+
+def _changelog(tracker_text):
+    return tracker_text.split("## Changelog")[-1]
+
+
+def _done_headings(section):
+    """(offset, date, raw, ids) for each heading that closes tasks, newest first."""
+    for m in CHANGELOG_HEADING.finditer(section):
+        raw = m.group("ids")
+        ids = []
+        for lo, hi in RANGE_IN_HEADING.findall(raw):
+            ids.append(lo)
+            ids.append(hi)
+            ids.append("…")                  # a range is expanded against the real set
+        ids += ID_IN_HEADING.findall(RANGE_IN_HEADING.sub("", raw))
+        yield m.start(), m.group("date").strip(), raw, ids
+
+
+def parse_changelog(tracker_text):
+    """Return [(date, raw, ids), …] oldest first, from the changelog headings."""
+    out = [h[1:] for h in _done_headings(_changelog(tracker_text))]
+    out.reverse()
+    return out
+
+
+def lint_changelog(tracker_text, known_ids):
+    """A heading `chart` cannot read is a heading `chart` would silently skip."""
+    out = []
+    for date, raw, ids in parse_changelog(tracker_text):
+        if not ABSOLUTE_DATE.match(date.strip()):
+            out.append(Finding("error", "changelog-date", date,
+                               "not an absolute YYYY-MM-DD date — a relative date is "
+                               "unreadable within the month and unplottable forever"))
+        concrete = [i for i in ids if i != "…"]
+        if not concrete:
+            out.append(Finding("error", "changelog-ids", date,
+                               "heading names no task id: %r" % raw[:50]))
+        for tid in concrete:
+            if tid not in known_ids:
+                out.append(Finding("error", "changelog-ids", date,
+                                   "%s is named and does not exist" % tid))
+    return out
+
+
+def expand(ids, known_ids):
+    """`2.2 → 2.8` means every id in that span that actually exists."""
+    if "…" not in ids:
+        return [i for i in ids if i in known_ids]
+    lo, hi = ids[0], ids[1]
+    span = [i for i in known_ids
+            if sort_key(lo) <= sort_key(i) <= sort_key(hi)]
+    rest = [i for i in ids[3:] if i in known_ids]
+    return sorted(set(span + rest), key=sort_key)
+
+
+def changelog_points(tracker_text):
+    """The changelog as `chart` plots it, oldest first: one point per entry that
+    closes tasks, applies an amendment, plans a phase, or any of these at once,
+    as dicts carrying `date`, `ids` (None where the entry closes nothing),
+    `refs` (the amendments it applies) and `planned` (the phases it plans).
+
+    Closing headings come from `_done_headings`, the reader `lint` checks, so a
+    heading lint vouches for is a point the chart draws."""
+    section = _changelog(tracker_text)
+    entries = [(m.start(), m.group("date").strip())
+               for m in ENTRY_HEADING.finditer(section)]
+    starts = [offset for offset, _ in entries]
+    points = {}
+
+    def entry(offset):
+        k = bisect.bisect_right(starts, offset) - 1
+        if k < 0:
+            return None                      # above the first entry: nothing to land on
+        return points.setdefault(starts[k], {"date": entries[k][1], "ids": None,
+                                             "refs": [], "planned": []})
+
+    for offset, date, _, ids in _done_headings(section):
+        point = entry(offset)
+        point["date"], point["ids"] = date, ids
+    for m in (list(APPLIED_HEADING.finditer(section))
+              + list(APPLIED_BULLET.finditer(section))):
+        point = entry(m.start())
+        if point is not None:
+            point["refs"] += AMENDMENT_ID.findall(m.group("refs"))
+    for m in PLANNED_HEADING.finditer(section):
+        entry(m.start())["planned"].append(str(int(m.group("phase"))))
+    return [points[offset] for offset in sorted(points, reverse=True)]
+
+
+def _cells(line):
+    return [c.strip() for c in line.strip().strip("|").split("|")]
+
+
+def _blend_table(body):
+    """The blend record in one amendment record, as {column: [cell per row]},
+    or None where the record carries no table headed `Added … Cancelled`."""
+    lines = body.split("\n")
+    for k, line in enumerate(lines):
+        if not line.lstrip().startswith("|"):
+            continue
+        head = [c.strip("*") for c in _cells(line)]
+        if "Added" not in head or "Cancelled" not in head:
+            continue
+        rows = []
+        for row in lines[k + 1:]:
+            if not row.lstrip().startswith("|"):
+                break
+            cells = _cells(row)
+            if not all(TABLE_RULE.match(c) for c in cells):
+                rows.append(cells)
+        return dict((name, [r[col] if col < len(r) else "" for r in rows])
+                    for col, name in enumerate(head))
+    return None
+
+
+def _cell_ids(cells, known):
+    """The ids a blend cell names, and what in it could not be counted. A dash
+    is the cell saying *none* (references/amend.md §6); a blank is the cell left
+    unfinished, and prose naming no id is a count nobody can take."""
+    ids, unread = [], []
+    for cell in cells:
+        if cell in NONE_CELL:
+            continue
+        if not cell:
+            unread.append("is blank")
+            continue
+        for lo, hi in RANGE_IN_CELL.findall(cell):
+            missing = [t for t in (lo, hi) if t not in known]
+            if missing:
+                unread.append("names %s, which does not exist" % missing[0])
+                continue
+            ids += [t for t in known if sort_key(lo) <= sort_key(t) <= sort_key(hi)]
+        singles = ID_IN_HEADING.findall(RANGE_IN_CELL.sub(" ", cell))
+        if not singles and not RANGE_IN_CELL.search(cell):
+            unread.append('names no task id: "%s"' % cell[:40])
+        for tid in singles:
+            if tid in known:
+                ids.append(tid)
+            else:
+                unread.append("names %s, which does not exist" % tid)
+    return sorted(set(ids), key=sort_key), unread
+
+
+def amendment_records(text, known):
+    """Every amendment record in `text`, by id: its date, the ids its blend
+    record adds and cancels, and what stopped any of it being read - `unread`
+    where nothing could be, `partial` per cell where some could not. The first
+    record of an id wins."""
+    out = {}
+    for m in RECORD_HEADING.finditer(text):
+        ref = m.group("ref")
+        if ref in out:
+            continue
+        end = re.compile(r"^#{1,%d} " % len(m.group("hashes")), re.M).search(text, m.end())
+        dated = RECORD_DATE.search(m.group("title"))
+        blend = _blend_table(text[m.end():end.start() if end else len(text)])
+        # A header alone steps nothing, so it is no table: an amendment that
+        # moved nothing says so in a row of dashes.
+        rec = {"date": dated.group(1) if dated else None, "added": [],
+               "cancelled": [], "unread": None, "partial": [],
+               "table": bool(blend and blend["Added"])}
+        if blend is None:
+            rec["unread"] = "record has no blend table"
+        elif not blend["Added"]:
+            rec["unread"] = "blend table has no row"
+        else:
+            for column in ("Added", "Cancelled"):
+                ids, unread = _cell_ids(blend[column], known)
+                rec[column.lower()] = ids
+                rec["partial"] += ["%s cell %s" % (column, u) for u in unread]
+        out[ref] = rec
+    return out
+
+
+def all_records(tracker_text, records_text, known):
+    """The amendment records `chart` and `lint` both read: those folded into
+    the tracker, then those in a separate `12-AMENDMENTS`, the first of an id
+    winning."""
+    records = amendment_records(tracker_text, known)
+    for ref, rec in amendment_records(records_text or "", known).items():
+        records.setdefault(ref, rec)
+    return records
+
+
+def lint_applications(tracker_text, known_ids, records_text=""):
+    """An application `chart` cannot draw is a step `chart` would silently skip.
+
+    Each `A-<n> applied` - its own heading, or a bullet inside the entry that
+    applied it - must name a record that exists and carries a blend table with
+    at least one row, and an amendment is applied once. Read by the reader
+    `chart` uses, so an application `lint` vouches for is a step the chart
+    draws.
+    """
+    records = all_records(tracker_text, records_text, known_ids)
+    first, out = {}, []
+    for point in changelog_points(tracker_text):               # oldest first
+        for ref in point["refs"]:
+            if ref in first:
+                out.append(Finding("error", "applied-twice", point["date"],
+                                   "%s is applied again here, first applied on %s — "
+                                   "an amendment is applied once" % (ref, first[ref])))
+                continue
+            first[ref] = point["date"]
+            rec = records.get(ref)
+            if rec is None:
+                out.append(Finding("error", "applied-no-record", point["date"],
+                                   "%s is applied here and no record of it exists, "
+                                   "so the chart cannot draw its step" % ref))
+            elif not rec["table"]:
+                out.append(Finding("error", "applied-no-blend", point["date"],
+                                   "%s is applied here and its record carries no blend "
+                                   "table with at least one row, so nothing says what "
+                                   "it added or cancelled" % ref))
+    return out
+
+
+NOT_DRAWN = "so its step is not drawn — every point counts it as already applied"
+
+
+def commit_dates(root):
+    """{task id: the day of the last commit citing it} - read through doctor's
+    git reader, only where `root` is the top level of its own repository. A
+    commit date is a fact where a heading is a convention, and the last citing
+    commit is where the work ended. Where `root` has no history of its own, or
+    git cannot say, the map is empty and every task keeps its heading's date.
+    """
+    if doctor.own_history(root) != doctor.OWN:
+        return {}
+    last = {}
+    for _sha, when, ids in doctor.citing_commits(root) or ():
+        try:
+            instant = datetime.datetime.fromisoformat(when)
+        except ValueError:
+            continue                 # not a timestamp git writes; it dates nothing
+        for tid in ids:
+            if tid not in last or instant > last[tid][0]:
+                last[tid] = (instant, when[:10])
+    return dict((tid, day) for tid, (_instant, day) in last.items())
+
+
+def plan_root(docs):
+    """The directory a plan set sits in - the repository whose commits may
+    date its tasks. A plan kept anywhere else is never read against them."""
+    return os.path.dirname(os.path.abspath(docs))
+
+
+def series(tasks, tracker_text, records_text="", dates=None):
+    """Three series over time: done · implemented · scope.
+
+    `done` and `implemented` are cumulative counts read from the changelog.
+    `scope` is the task total *as it stood at each point*: the tasks not
+    cancelled, each counted from the entry that added it and until the one
+    cancelling it. A task is added by the entry applying the amendment whose
+    blend record adds it, or else by the entry headed `**Phase N planned**`
+    for its phase - the route `plan` takes, which writes no amendment. The
+    changelog says *when*, and the blend record or the task's phase says
+    *what*, so the total is derived at every point and written down nowhere.
+    Only a task that neither an applied amendment nor a planned phase added was
+    in the plan before the changelog began. `records_text` is a separate
+    `12-AMENDMENTS`, where the register is not folded into the tracker.
+
+    A gap in the record is annotated, never interpolated - a straight line drawn
+    through a hole is a claim nobody made. An entry closing no resolvable id
+    holds `done`; an amendment whose record cannot be read draws no step, or
+    steps by only what could be; a phase planned with no task line draws none;
+    and the note under the chart says which.
+
+    `dates` is {task id: YYYY-MM-DD}, the day of the last commit citing each
+    task (`commit_dates`). A `done` task in it is counted from the first entry
+    dated on or after that day rather than from the heading closing it, and
+    where that day is newer than every entry the chart ends in one more point,
+    dated by the newest such commit - work finished after the last entry is
+    drawn, never dropped. Every other task keeps its heading's point exactly,
+    and the scope line steps where it always did.
+    """
+    known = set(t.id for t in tasks)
+    states = dict((t.id, t.state) for t in tasks)
+    points = changelog_points(tracker_text)
+    records = all_records(tracker_text, records_text, known)
+
+    dated = dict((tid, day) for tid, day in (dates or {}).items()
+                 if states.get(tid) == "done" and ABSOLUTE_DATE.match(day))
+    lands, tail = {}, []
+    for tid, day in sorted(dated.items()):
+        at = next((i for i, p in enumerate(points)
+                   if ABSOLUTE_DATE.match(p["date"]) and p["date"] >= day), None)
+        if at is None:
+            tail.append((day, tid))
+        else:
+            lands.setdefault(at, []).append(tid)
+
+    notes = [[] for _ in points]
+    born, gone, applied = {}, {}, set()
+    for i, point in enumerate(points):
+        for ref in point["refs"]:
+            rec = records.get(ref)
+            if ref in applied:
+                notes[i].append("%s is applied again here; its step is drawn where it "
+                                "was first applied" % ref)
+                continue
+            applied.add(ref)
+            if rec is None:
+                notes[i].append("%s is applied here with no record to read, %s"
+                                % (ref, NOT_DRAWN))
+                continue
+            if rec["unread"]:
+                notes[i].append("%s's %s, %s" % (ref, rec["unread"], NOT_DRAWN))
+            if rec["partial"]:
+                notes[i].append("%s's %s, so its step counts only what could be read"
+                                % (ref, " and ".join(rec["partial"])))
+            for tid in rec["added"]:
+                born.setdefault(tid, i)
+            for tid in rec["cancelled"]:
+                gone.setdefault(tid, i)
+
+    # A planned phase dates its tasks from its entry - after every amendment is
+    # read, so a task an amendment added to the phase, even a later one, stays
+    # born at that amendment and is never backdated to the plan.
+    planned = set()
+    for i, point in enumerate(points):
+        for phase in point["planned"]:
+            if phase in planned:
+                notes[i].append("Phase %s is planned again here; its step is drawn "
+                                "where it was first planned" % phase)
+                continue
+            planned.add(phase)
+            members = [t for t in known if t.split(".")[0] == phase]
+            if not members:
+                notes[i].append("Phase %s is planned here and has no task line, so "
+                                "no step is drawn" % phase)
+            for tid in members:
+                born.setdefault(tid, i)
+
+    # A record that moves the count, dated after the changelog began, which no
+    # entry applies: its step belongs somewhere on this chart and has no place.
+    first = points[0]["date"] if points else ""
+    for ref in sorted(records, key=lambda r: int(r[2:])):
+        rec = records[ref]
+        if (ref not in applied and (rec["added"] or rec["cancelled"])
+                and rec["date"] and ABSOLUTE_DATE.match(first) and rec["date"] > first):
+            notes[0].append("%s is recorded on %s and no entry applies it, %s"
+                            % (ref, rec["date"], NOT_DRAWN))
+
+    def scope_at(i):
+        return sum(1 for t in known
+                   if born.get(t, -1) <= i
+                   and not (states.get(t) == "cancelled" and gone.get(t, -1) <= i))
+
+    def counts():
+        return {"done": sum(1 for t in closed if states.get(t) == "done"),
+                "implemented": sum(1 for t in closed
+                                   if states.get(t) in ("done", "unverified"))}
+
+    rows, closed, before = [], set(), scope_at(-1)
+    for i, point in enumerate(points):
+        if point["ids"] is not None:
+            got = expand(point["ids"], known)
+            if not got:
+                notes[i].insert(0, "heading names no resolvable id")
+            closed |= set(t for t in got if t not in dated)
+        closed |= set(lands.get(i, ()))
+        scope = scope_at(i)
+        row = {"date": point["date"], "scope": scope, "scope_before": before,
+               "applied": point["refs"], "planned": point["planned"],
+               "closes": point["ids"] is not None,
+               "gap": "; ".join(notes[i]) or None}
+        row.update(counts())
+        rows.append(row)
+        before = scope
+    if tail:
+        closed |= set(tid for _day, tid in tail)
+        row = {"date": max(day for day, _tid in tail), "scope": before,
+               "scope_before": before, "applied": [], "planned": [],
+               "closes": True, "gap": None}
+        row.update(counts())
+        rows.append(row)
+    return rows
+
+
+def _step_name(r, planned=" planned"):
+    """What a point steps by: the amendments it applies and the phases it plans,
+    `A-<n> + Phase <N> planned`; empty where it only closes tasks."""
+    return " + ".join(r["applied"] + ["Phase %s%s" % (p, planned) for p in r["planned"]])
+
+
+def chart_ascii(rows, width=48):
+    """`█` is done and `·` the rest of the scope at that point, both against the
+    largest scope drawn, so the bar's end steps where an amendment lands or a
+    phase is planned, and that step is named at the bar's end."""
+    if not rows:
+        return "(no changelog entries)"
+    top = max(r["scope"] for r in rows) or 1
+    out = ["  date         done  impl  scope"]
+    for r in rows:
+        filled = int(width * r["done"] / float(top))
+        scoped = max(filled, int(width * r["scope"] / float(top)))
+        bar = "█" * filled + "·" * (scoped - filled)
+        if _step_name(r):
+            bar = "%s  %s" % (bar.ljust(width), _step_name(r))
+        out.append("  %s  %4d  %4d  %5d  %s"
+                   % (r["date"], r["done"], r["implemented"], r["scope"], bar))
+        if r["gap"]:
+            out.append("  %s  ⚠ gap: %s" % (" " * 10, r["gap"]))
+    return "\n".join(out)
+
+
+def axis_labels(rows):
+    """One distinct label per point. Mermaid's `xychart-beta` places a point by
+    its category's *name*, so every point sharing a label is drawn at one x: a
+    chart of forty entries over five days draws five columns, and three
+    amendments applied on one day step as one. A point that closes tasks is
+    labelled by its day, numbered from the second on that day; one that only
+    applies an amendment or plans a phase is labelled by the step it carries,
+    the amendment or `Phase N`."""
+    seen, out = {}, []
+    for r in rows:
+        tag = _step_name(r, planned="")
+        base = tag if tag and not r["closes"] else r["date"][5:]
+        seen[base] = seen.get(base, 0) + 1
+        out.append(base if seen[base] == 1 else "%s·%d" % (base, seen[base]))
+    return out
+
+
+def _signed(n):
+    return "net 0" if n == 0 else ("+%d" % n if n > 0 else "−%d" % -n)
+
+
+def chart_mermaid(rows):
+    if not rows:
+        return "(no changelog entries)"
+    labels = axis_labels(rows)
+    top = max(r["scope"] for r in rows)
+    body = ["```mermaid", "xychart-beta",
+            '    title "Burn-up — done · implemented · scope"',
+            "    x-axis [%s]" % ", ".join('"%s"' % label for label in labels),
+            '    y-axis "tasks" 0 --> %d' % top,
+            "    line [%s]" % ", ".join(str(r["done"]) for r in rows),
+            "    line [%s]" % ", ".join(str(r["implemented"]) for r in rows),
+            "    line [%s]" % ", ".join(str(r["scope"]) for r in rows),
+            "```"]
+    steps = []
+    for r, label in zip(rows, labels):
+        name = _step_name(r)
+        if name:
+            at = "" if label == _step_name(r, planned="") else " at %s" % label
+            steps.append("%s%s: %d → %d (%s)" % (
+                name, at, r["scope_before"], r["scope"],
+                _signed(r["scope"] - r["scope_before"])))
+    if steps:
+        body.append("")
+        body.append("**Scope at each step:** " + " · ".join(steps))
+    gaps = [r for r in rows if r["gap"]]
+    if gaps:
+        body.append("")
+        body.append("**Gaps, annotated rather than interpolated:** "
+                    + "; ".join("%s — %s" % (g["date"], g["gap"]) for g in gaps))
+    return "\n".join(body)
+
+
+def chart_by_phase(tasks):
+    _, by_phase = stats(tasks)
+    out = ["  phase  done/total"]
+    for phase in sorted(by_phase, key=int):
+        row = by_phase[phase]
+        total = sum(row.values())
+        done = row.get("done", 0)
+        filled = int(24 * done / float(total)) if total else 0
+        out.append("  %-5s  %2d/%-3d %s" % (phase, done, total,
+                                            "█" * filled + "·" * (24 - filled)))
+    return "\n".join(out)
+
+
+# --------------------------------------------------------------------------
+# cli
+
+TRACKER_FILE = "10-PROGRESS-TRACKER.md"
+README_FILE = "00-README.md"
+AMENDMENTS_FILE = "12-AMENDMENTS.md"
+
+# The sysexits value for "an input file did not exist", written out because
+# `os.EX_NOINPUT` exists only on Unix. Here it means *there is no plan set to
+# read*, and it is not 1 on purpose: a pipeline has to tell a checkout with
+# nothing to check from a check that failed.
+EX_NOINPUT = 66
+
+
+class PlanSetUnreadable(Exception):
+    """Why the plan set cannot be read: one sentence, and the exit code."""
+
+    def __init__(self, sentence, code):
+        Exception.__init__(self, sentence)
+        self.code = code
+
+
+def read(path):
+    with open(path, encoding="utf-8") as fh:
+        return fh.read()
+
+
+def read_plan_set(docs):
+    """(tracker text, README text) - the two files every command here reads.
+
+    **The condition for *no plan set* is the directory itself.** Absent, there
+    is nothing to check - a public clone of a repository that withholds its
+    plan set, or an adopter's repository before `bootstrap` - and that exits
+    EX_NOINPUT. Present without either file, it is a broken plan set rather
+    than an absent one, and it fails as a failed check does. Both used to reach
+    `open` and print a traceback where a sentence belonged.
+    """
+    if not os.path.exists(docs):
+        raise PlanSetUnreadable(
+            "no plan set at '%s', so there is nothing to check; run "
+            "/kf:bootstrap to write one" % docs, EX_NOINPUT)
+    for name in (TRACKER_FILE, README_FILE):
+        if not os.path.isfile(os.path.join(docs, name)):
+            raise PlanSetUnreadable(
+                "'%s' is there and has no %s, so the plan set is broken rather "
+                "than absent" % (docs, name), 1)
+    return (read(os.path.join(docs, TRACKER_FILE)),
+            read(os.path.join(docs, README_FILE)))
+
+
+def separate_records(docs):
+    """The plan set's own `12-AMENDMENTS`, or nothing where the register is
+    folded into the tracker - where it lives is the project's choice."""
+    path = os.path.join(docs, AMENDMENTS_FILE)
+    return read(path) if os.path.isfile(path) else ""
+
+
+def read_anchors(tracker_text, readme_text, docs):
+    """Every (path, fragment) a `Read:` link may name, as `lint` takes them.
+
+    Only the paths come from here. Which anchors a file holds is doctor's rule:
+    inside the plan set an explicit `{#id}` or the set's slug, and leaving it
+    the slug GitHub renders, since that is where a reader's click lands. A link
+    with no path names the tracker itself."""
+    tasks, _ = parse_tasks(tracker_text, parse_declaration(readme_text))
+    paths = set()
+    for t in tasks:
+        for href in LINK.findall(t.annotations.get("Read", "")):
+            if "#" in href and not href.startswith(("http://", "https://")):
+                paths.add(href.partition("#")[0])
+    pairs = set()
+    for path in paths:
+        target = os.path.normpath(path) if path else TRACKER_FILE
+        for anchor in doctor.link_anchors(docs, target) or ():
+            pairs.add((path, anchor))
+    return pairs
+
+
+def cmd_lint(args):
+    tracker_text, readme_text = read_plan_set(args.docs)
+    findings = lint(tracker_text, readme_text,
+                    anchors=read_anchors(tracker_text, readme_text, args.docs),
+                    records_text=separate_records(args.docs))
+    errors = [f for f in findings if f.severity == "error"]
+    warns = [f for f in findings if f.severity == "warn"]
+    for f in findings:
+        print(f)
+    print("\n%d error(s), %d warning(s)" % (len(errors), len(warns)))
+    if warns and not errors:
+        print("Warnings do not fail. Accepting one belongs in the deferral "
+              "register, not in this script.")
+    return 1 if errors else 0
+
+
+def load(docs):
+    text, readme = read_plan_set(docs)
+    decl = parse_declaration(readme)
+    tasks, _ = parse_tasks(text, decl)
+    return text, decl, tasks
+
+
+def cmd_graph(args):
+    _, _, tasks = load(args.docs)
+    length, chains = longest_chains(tasks)
+    depth = layers(tasks)
+    print("tasks: %d · layers: %d" % (len(tasks), max(depth.values()) if depth else 0))
+    print("longest chain: %d deep, in %d co-equal path(s)" % (length, len(chains)))
+    for c in chains:
+        print("  " + " → ".join(c))
+    print("\nstartable now: %s" % (", ".join(startable(tasks)) or "nothing"))
+    blk = blocked(tasks)
+    print("blocked: %d" % len(blk))
+    for tid in sorted(blk, key=sort_key):
+        print("  %-6s waiting on %s" % (tid, ", ".join(blk[tid])))
+    if args.emit:
+        print("\n" + generated_block("critical-path",
+                                     critical_path_body(tasks), args.date))
+    return 0
+
+
+def cmd_next(args):
+    _, _, tasks = load(args.docs)
+    ready = startable(tasks)
+    print("startable now (%d): %s" % (len(ready), ", ".join(ready) or "nothing"))
+    waiting = awaiting_verification(tasks)
+    print("\nawaiting verification (%d):" % len(waiting))
+    for tid, gates in waiting:
+        print("  %-6s gates outstanding: %s" % (tid, gates))
+    if not waiting:
+        print("  nothing")
+    return 0
+
+
+def cmd_impact(args):
+    _, _, tasks = load(args.docs)
+    if args.id not in index(tasks):
+        print("no such task: %s" % args.id)
+        return 1
+    downstream = impact(tasks, args.id)
+    print("%s blocks %d task(s):" % (args.id, len(downstream)))
+    print("  " + (", ".join(downstream) or "nothing"))
+    return 0
+
+
+def cmd_id(args):
+    _, _, tasks = load(args.docs)
+    print(next_id(tasks, args.phase))
+    return 0
+
+
+def cmd_stats(args):
+    _, _, tasks = load(args.docs)
+    by_state, by_phase = stats(tasks)
+    total = len(tasks)
+    done = by_state.get("done", 0)
+    print("total %d · done %d (%.0f%%)" % (total, done, 100.0 * done / total if total else 0))
+    for name in STATE_NAMES:
+        if by_state.get(name):
+            print("  %-11s %d" % (name, by_state[name]))
+    print("\nby phase:")
+    for phase in sorted(by_phase, key=int):
+        row = by_phase[phase]
+        print("  phase %-3s %d/%d done" % (phase, row.get("done", 0), sum(row.values())))
+    return 0
+
+
+def cmd_chunk(args):
+    """Generate a chunk prompt with the Read: lists already resolved."""
+    _, _, tasks = load(args.docs)
+    by_id = index(tasks)
+    missing = [i for i in args.ids if i not in by_id]
+    if missing:
+        print("no such task(s): %s" % ", ".join(missing))
+        return 1
+    chosen = [by_id[i] for i in args.ids]
+    if len(chosen) > 3:
+        print("WARNING: %d ids. A chunk is one to three - more than that and the "
+              "handoff stops being reviewable." % len(chosen))
+
+    out = ["# Chunk — %s" % ", ".join(args.ids), ""]
+    out.append("Implement tasks **%s** from `%s/10-PROGRESS-TRACKER.md`."
+               % (", ".join(args.ids), args.docs))
+    out += ["", "## The tasks, as written", ""]
+    for t in chosen:
+        out.append("- [%s] **%s** %s" % (t.glyph, t.id, t.title))
+        ann = " · ".join("**%s:** %s" % (k, v) for k, v in sorted(t.annotations.items()))
+        out.append("  - " + ann)
+    out.append("")
+
+    blockers = []
+    for t in chosen:
+        for d in t.deps:
+            dep = by_id.get(d)
+            if dep is not None and dep.state in OPEN_STATES and d not in args.ids:
+                blockers.append("%s (needed by %s, currently %s)" % (d, t.id, dep.state))
+    out.append("**Deps check.** " + ("All dependencies are closed."
+               if not blockers else "**STOP** — still open: " + "; ".join(blockers)))
+
+    out += ["", "## Read these, in this order", ""]
+    reads, seen = [], set()
+    for t in chosen:
+        body = t.annotations.get("Read", "")
+        for m in re.finditer(r"(\[[^\]]*\]\([^)]+\))(\s*\(([^)]*)\))?", body):
+            entry = m.group(1)
+            if entry not in seen:
+                seen.add(entry)
+                reads.append("%s — %s" % (entry, (m.group(3) or "").strip() or "?"))
+    if reads:
+        for i, r in enumerate(reads, 1):
+            out.append("%d. %s" % (i, r))
+    else:
+        out.append("*(No `Read:` annotations on these tasks — the reading list could not be "
+                   "resolved. That is a tracker defect, not an empty chunk.)*")
+
+    gates = args.gates or []
+    for t in chosen:
+        for g in t.annotations.get("Gates", "").split():
+            if g.startswith("+") and g[1:] not in gates:
+                gates.append(g[1:])
+    out += ["", "## Gates that apply", "",
+            ("Defaults for this scope, plus: " + ", ".join("`%s`" % g for g in gates))
+            if gates else "Defaults for this scope. No task here names an extra gate."]
+
+    live = [t for t in chosen if t.annotations.get("Blast")]
+    if live:
+        out += ["", "## Live-system tasks", ""]
+        for t in live:
+            out.append("- **%s** — blast: %s · rollback: %s"
+                       % (t.id, t.annotations.get("Blast"),
+                          t.annotations.get("Rollback", "**UNDECLARED**")))
+
+    out += ["", "## Definition of done", "",
+            "Follow the definition-of-done block at the bottom of the tracker. "
+            "Implement only what these tasks name; anything outside → **stop and ask.**", ""]
+    print("\n".join(out))
+    return 0 if not blockers else 1
+
+
+def cmd_chart(args):
+    text, _, tasks = load(args.docs)
+    if args.by_phase:
+        print(chart_by_phase(tasks))
+        return 0
+    rows = series(tasks, text, separate_records(args.docs),
+                  commit_dates(plan_root(args.docs)))
+    if args.ascii:
+        print(chart_ascii(rows))
+        return 0
+    print(generated_block("chart", chart_mermaid(rows), args.date))
+    return 0
+
+
+def _show_scopes(scopes):
+    return ", ".join("/".join(sc) for sc in scopes)
+
+
+def cmd_wave(args):
+    _, _, tasks = load(args.docs)
+    phase = args.phase
+    dispatch, held = wave(tasks, phase)
+    where = " in phase %s" % phase if phase is not None else ""
+
+    print("wave%s (%d): %s" % (where, len(dispatch),
+                               ", ".join(t for t, _ in dispatch) or "nothing"))
+    for tid, scopes in dispatch:
+        print("  %-6s writes %s" % (tid, _show_scopes(scopes)))
+
+    print("\nheld back (%d):" % len(held))
+    for tid, why in held:
+        print("  %-6s %s" % (tid, why))
+    if not held:
+        print("  nothing")
+
+    if not dispatch and held:
+        print("\nNothing is dispatchable in parallel. %d task(s) run alone, "
+              "starting with %s." % (len(held), held[0][0]))
+        if all("no Writes:" in why for _, why in held):
+            # The honest output, not an empty one - the same thing `chunk`
+            # does when no Read: list resolves. A wave command that printed
+            # "nothing" here would read as "nothing can start", which is the
+            # opposite of true.
+            print("No task carries a Writes: annotation, so sequential is the "
+                  "only safe schedule. That is a tracker state, not a bug.")
+    return 0
+
+
+def cmd_theme(args):
+    """Preview by default; --write is the opt-in, as the one command that writes."""
+    if args.set not in THEMES:
+        print("unknown theme %r - known: %s" % (args.set, ", ".join(sorted(THEMES))))
+        return 2
+    tracker_path = os.path.join(args.docs, TRACKER_FILE)
+    readme_path = os.path.join(args.docs, README_FILE)
+    tracker_text, readme_text = read_plan_set(args.docs)
+    readme, tracker, rep = retheme(tracker_text, readme_text, args.set)
+
+    print("theme: %s → %s" % (rep["from"], rep["to"]))
+    for name in STATE_NAMES:
+        count = rep["converted"].get(name, 0)
+        mark = " (override kept)" if name in rep["kept"] else ""
+        print("  %-11s → %-6s %4d task line(s)%s"
+              % (name, rep["states"][name], count, mark))
+    if rep["kept"]:
+        print("\n%d declared override(s) survive the switch: %s"
+              % (len(rep["kept"]), ", ".join(sorted(rep["kept"]))))
+    for tid, glyph in rep["unknown"]:
+        print("  LEFT ALONE  %-6s glyph %r is in no known set - lint will say so"
+              % (tid, glyph))
+    print("\nfiles: 00-README %s · 10-PROGRESS-TRACKER %s"
+          % ("rewritten" if rep["readme_changed"] else "unchanged",
+             "rewritten" if rep["tracker_changed"] else "unchanged"))
+
+    if not args.write:
+        print("\nPreview only - nothing written. Re-run with --write to apply.")
+        return 0
+    # Both files or neither. A tracker converted against a declaration that
+    # still says the old theme is the half-converted state `lint` exists to
+    # catch, manufactured by the tool that was asked to prevent it.
+    with io.open(readme_path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(readme)
+    with io.open(tracker_path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(tracker)
+    print("\nWritten. Run `lint` to confirm the two files agree.")
+    return 0
+
+
+def build_parser():
+    p = argparse.ArgumentParser(prog="tracker.py", description=__doc__.split("\n")[0])
+    p.add_argument("--docs", default="docs", help="the plan directory (default: docs)")
+    sub = p.add_subparsers(dest="command")
+    sub.add_parser("lint", help="check the tracker against the grammar")
+    g = sub.add_parser("graph", help="layers, longest chains, startable, blocked")
+    g.add_argument("--emit", action="store_true", help="print the generated critical-path block")
+    g.add_argument("--date", default="", help="absolute date to stamp the block with")
+    sub.add_parser("next", help="what can start, and what is awaiting verification")
+    i = sub.add_parser("impact", help="what a task blocks, transitively")
+    i.add_argument("id")
+    n = sub.add_parser("id", help="the next free id in a phase")
+    n.add_argument("phase")
+    sub.add_parser("stats", help="counts by state and by phase")
+    c = sub.add_parser("chunk", help="generate a chunk prompt with Read: resolved")
+    c.add_argument("ids", nargs="+")
+    c.add_argument("--gates", nargs="*", help="extra gate names to list")
+    w = sub.add_parser("wave", help="the next set that is startable AND write-scope disjoint")
+    w.add_argument("--phase", help="limit to one phase")
+    th = sub.add_parser("theme", help="convert every glyph to a declared theme, in one pass")
+    th.add_argument("--set", required=True, metavar="THEME",
+                    help="the theme to convert to: %s" % ", ".join(sorted(THEMES)))
+    th.add_argument("--write", action="store_true",
+                    help="apply it. Without this the command previews and writes nothing")
+    ch = sub.add_parser("chart", help="burn-up over time: done, implemented, scope")
+    ch.add_argument("--ascii", action="store_true", help="plain-text bars")
+    ch.add_argument("--by-phase", action="store_true", help="progress per phase, not over time")
+    ch.add_argument("--date", default="", help="absolute date to stamp the block with")
+    return p
+
+
+COMMANDS = {"lint": cmd_lint, "graph": cmd_graph, "next": cmd_next,
+            "impact": cmd_impact, "id": cmd_id, "stats": cmd_stats,
+            "chunk": cmd_chunk, "chart": cmd_chart, "theme": cmd_theme,
+            "wave": cmd_wave}
+
+
+def main(argv=None):
+    _utf8_stdout()
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.command in COMMANDS:
+        try:
+            return COMMANDS[args.command](args)
+        except PlanSetUnreadable as why:
+            # Every command reads the plan set before it prints anything, so
+            # this sentence is the whole of the output, and it goes to stderr.
+            sys.stderr.write("%s: %s.\n" % (parser.prog, why))
+            return why.code
+    parser.print_help()
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

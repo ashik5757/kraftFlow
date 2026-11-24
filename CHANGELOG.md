@@ -1,0 +1,272 @@
+# Changelog
+
+All notable changes to kraftFlow are recorded here. Dates are absolute (UTC).
+
+This file is the **release-facing** log. A project built with kraftFlow keeps its per-task
+build log — what shipped in each chunk, with its checks — in its tracker's changelog; the
+worked example shows one:
+[examples/url-shortener/docs/10-PROGRESS-TRACKER.md](examples/url-shortener/docs/10-PROGRESS-TRACKER.md#changelog).
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
+project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+Nothing yet.
+
+## [0.1.0] - 2026-11-25
+
+The first release: a Claude Code plugin that turns a spec, a prototype, a conversation or a
+system already running into a numbered plan set and a dependency-mapped tracker, then builds
+against it chunk by chunk.
+**All twelve skills ship**, so a project can be planned, built behind every gate it declared,
+changed without destroying the record of what was already built, asked how it works and
+whether a decision still holds, checked against its own claims, and deployed under gating.
+
+**Before 1.0.0, nothing here is stable:** the notation, the file formats and the skills'
+arguments may change between 0.x releases without a migration path, as semantic versioning
+allows below 1.0.0.
+
+### Added
+
+#### The plugin
+
+- `.claude-plugin/plugin.json` — the manifest. The plugin loads as `kf`, at version `0.1.0`,
+  and its skills are invoked as `/kf:<skill>`.
+- `.claude-plugin/marketplace.json` — the listing: this repository is a Claude Code marketplace
+  named `kraftflow` with one plugin, `kf`, installed as `kf@kraftflow`. Its version and its
+  description are the manifest's alone.
+- `LICENSE` — MIT.
+- `README.md` — the front page: what kraftFlow is, a 90-second walk-through against the worked
+  example — abridged, with the scripts' real output — three ways to install (the marketplace, a
+  clone for one session, or the skills CLI), when *not* to use it, and the twelve skills.
+- `.gitignore` — keeps compiled Python and editor and OS droppings out of the repository.
+  Compiled Python is the one kind of file here that carries an absolute path, so ignoring it is
+  half of keeping machine paths out of anything published; `doctor` is the other half.
+
+#### Skills — twelve, each at `skills/<name>/SKILL.md`
+
+`bootstrap`, `plan`, `chunk`, `amend`, `rules`, `deferrals` and `deploy` run only when invoked;
+`method`, `verify`, `explain`, `challenge` and `doctor` may also be picked up by the model.
+`verify`, `explain`, `challenge` and `deploy` run with `Write` and `NotebookEdit` withheld.
+`amend`, `deferrals` and `deploy` also withhold the option picker while they run, so the consent
+each takes is typed and can never be offered as a button. The skills that run a script reach
+it inside the installed plugin, so they work from an install as well as from a clone.
+
+- `method` — the standing discipline for any repository planned with kraftFlow, in force
+  whether or not a skill was invoked: never answer a design question silently, never flip a
+  task box without an as-built note, never fix a past task by editing its line, and never hand
+  off without real `Checks:` numbers.
+- `bootstrap` — install a plan set from a spec, a prototype, a conversation, or a system
+  already deployed and running. Runs the vocabulary lock, the scope-boundary question, the
+  reader-role table, the run path and the guardrails interview — every choice ⭐-defaulted except
+  target scale, which is always asked — and emits a phase 0 that is startable the same day.
+- `plan` — design one large change as a `PLAN-<TOPIC>` design doc, register the decisions and
+  open questions it creates, and land it as a new tracker phase whose tasks carry full `Deps:`
+  and `Read:` lists.
+- `chunk` — execute one to three tasks end to end: read exactly what each task names, implement
+  only that, run every matching gate, flip the box with its as-built note, log real numbers and
+  hand off in four parts. With `--phase N` it conducts a whole phase, one worker per task,
+  **parallel only where `Deps:` and `Writes:` prove it safe, and sequential by default.**
+- `verify` — run the declared gates against work that already exists, and flip `unverified` to
+  `done` when every required gate passes. Five modes, from the outstanding gates alone to
+  everything plus a `doctor` run. Reports and records; never repairs.
+- `amend` — blend a change into part-built work: classify every existing task, preview the
+  whole blend as a dry run with its schedule delta computed, and apply it only on approval —
+  **without renumbering anything or touching a done box.** `--rebaseline` re-plans from a new
+  spec.
+- `rules` — add, narrow, supersede or retire the project's numbered agent rules at global,
+  phase or chunk scope, and report which bucket each lands in: harness-enforced,
+  `doctor`-checked, or honour. A rule that contradicts a standing one is refused, not merged.
+- `deferrals` — report what the project is exposed to right now, find compounding pairs and
+  circular mitigations, and gate a one-way event — production, real data, a published
+  interface — on the register.
+- `explain` — explain part of the system from the plan set, at three altitudes or as an
+  onboarding reading order, ending with a confidence line: what was verified against code, what
+  was taken on the docs' word, and where the two disagree. `--for <role>` (alias `--to`) reads
+  the answer through one reader-role's lens — it selects, orders and emphasises, and **never
+  changes a fact**: a claim the unlensed answer would not have made is withheld and named in the
+  confidence line. A role the plan does not define is defined in the same turn.
+- `challenge` — put a decision, phase or task under pressure against an alternative on six
+  fixed axes, arguing from the engineering patterns where a design is at issue, check whether
+  its rationale has since been retired, and always leave one of three
+  written verdicts. `--as <role>` judges from that role's stated concerns and says which axes it
+  down-weighted; `--sweep` asks the staleness questions of every decision at once, **reports
+  and writes nothing**, and each finding becomes its own challenge.
+- `doctor` — run the plan-set checks `scripts/doctor.py` carries; `--strict` fails on warnings
+  too, for CI. Reports; never repairs.
+- `deploy` — take a commit to a declared target only when every required gate is green having
+  actually run, every deferral expiring at this event is closed or accepted, and `doctor` is
+  clean; then name the target, the commit and the blast radius, and ask before anything moves.
+  **Production asks every time, and no configuration answers for it.** Records what reached
+  the target; never writes the code it ships.
+
+#### References — sixteen, loaded by the skills when the work calls for them
+
+- `references/method.md` — the thesis, the source-of-truth ladder, the twelve hard invariants
+  and three design postures. Every skill depends on it, and none may contradict it.
+- `references/notation.md` — every mark: the five registers, task ids, anchors, the five box
+  states and their glyph themes, question statuses and scope tags.
+- `references/voice.md` — twelve writing rules for anything in a plan set, each with a
+  before/after pair and the failure it prevents.
+- `references/doc-set.md` — what each numbered file is for, **when it exists — each by its own
+  trigger** — what sections it carries, where the registers live, and how titles change with
+  the stack.
+- `references/tracker.md` — the formal grammar of the tracker: the task line, the as-built
+  note, phases, build order, the definition-of-done block, the generated blocks and the
+  changelog. It is the contract the scripts parse; where a script disagrees, the script is the
+  defect.
+- `references/guardrails.md` — the interview that sets a project's agent rules, the three
+  places its answers land, the honesty table saying which of them actually bind, and how a rule
+  changes for the life of the project.
+- `references/bootstrap.md` — the ingest paths, the spine they share, and the interview scripts
+  for a spec, a prototype, a conversation and a system already running — where the map of the
+  running system writes phase 1 from its own findings, and the person supplies only the roadmap.
+- `references/asking.md` — how a skill puts something to a person: four instruments — choice,
+  free answer, consent, correction pass — of which **only a choice has a default**; what the
+  picker can carry; and every question the twelve skills ask.
+- `references/execute.md` — the chunk loop, the definition of done it is judged against —
+  including that anything a task adds that runs is wired into the declared run path in the same
+  change — the rules in force, and the four-part handoff.
+- `references/validation.md` — the gate table: its columns, scopes and runners, what "green" is
+  allowed to mean, and a library of gate commands per stack.
+- `references/orchestration.md` — running a phase by dispatching workers: the conductor/worker
+  split, the two invariants that make it safe, the `Writes:` scope, wave scheduling and the
+  failure policy.
+- `references/amend.md` — the four routes a change takes into a live tracker, what may be done
+  to a task in each box state, the five-step procedure with its mandatory preview, the two
+  shapes an applied amendment takes in the changelog, `Fix` versus `Revise`, and re-baselining.
+- `references/deferrals.md` — the deferral register: seven consequence classes and the rule
+  each triggers, reversibility, event-based expiry, compounding pairs and circular mitigations,
+  executable tagging, and the expiry gate.
+- `references/interrogate.md` — `explain`'s three altitudes and confidence line; `challenge`'s
+  six axes, its verdicts and the four-field record of a rejected alternative.
+- `references/operations.md` — the git ladder, deploy targets, the drift map of what each
+  environment runs, the run-path contract, and the publication surface: what a public repository
+  contains, decided before it is published. A commit names the tasks it implements in a
+  `Tasks:` trailer.
+- `references/patterns.md` — sixteen constraints on **the system being built** rather than on
+  its plan, grouped as ownership, shape and flow, each with the failure it prevents and the
+  numbered file that records it.
+
+#### Templates — what `bootstrap` installs
+
+- `templates/docs/` — sixteen numbered skeletons, one for every file a plan can derive:
+  `00-README` (the source-of-truth ladder, the legend and the glyph block both a reader and the
+  parser read, the authority register, reader roles, guiding principles), `01-OVERVIEW` through
+  `09-OPEN-QUESTIONS`, `10-PROGRESS-TRACKER` (standing assumptions, the gate table, the
+  definition of done, the changelog, and where folded registers go), `11-EXTERNAL-CONTRACTS`,
+  `12-AMENDMENTS`, `13-DEFERRALS`, `14-ROLES` and `15-DEPLOYMENT`. `04` and `05` take their
+  titles from the stack.
+- `templates/docs/11-EXTERNAL-CONTRACTS.md` — for a plan that relies on something it does not
+  control: what the project relies on and what breaks here if it moves, every section of the
+  contract kept — one that does not apply is marked so, never dropped — the rules for consuming
+  it, a field map, and the dated ground truth to read when exact details matter. A project with
+  more than one boundary gives each its own section.
+- `templates/docs/14-ROLES.md` — the six-field reader-role block, for a plan past about four
+  reader-roles; no preset role ships filled in.
+- `templates/docs/plans/PLAN-TOPIC.md` — the ten-section design doc `plan` fills in, opening
+  with the terminology lock.
+- `templates/prompts/chunk.md` — the chunk prompt for filling by hand: the tasks as written, the
+  reading list, the gates that apply and the ad-hoc `RULES:` block. `tracker.py chunk`
+  generates the same shape.
+- `templates/CLAUDE.md` and the four git-rung settings files — `templates/claude-settings.json`
+  for `none`, the default, and `claude-settings-read.json`, `-worktree.json` and
+  `-remote.json` — the agent rule file and the permission deny list behind it, each rung a
+  complete `.claude/settings.json` written for both shell tools and carrying the floor: no
+  force-push, no push to the default branch, no secret staged. **What a pattern cannot see is
+  stated, not implied** — it matches a command's text, so a commit's contents or
+  `git -C . push --force` pass it.
+
+#### Scripts — optional, Python 3 standard library only
+
+Neither needs installing, and **neither keeps state of its own: the markdown is the only source
+of truth.** Both take the plan directory as `--docs` (default `docs`), and both exit with the
+same codes: **0** clean; **1** a check failed, or the plan directory is there without its
+tracker; **2** a command line the script cannot use; **66** no plan directory at all — a public
+clone of a repository that withholds its plan, or a project not yet bootstrapped — so there was
+nothing to check. A pipeline can tell *nothing to check* from *broken*, and neither is a pass.
+**`tracker.py` reads anchors by `doctor.py`'s rules, imported rather than copied, so keep the
+two side by side.**
+
+- `scripts/tracker.py` — parses and lints a tracker against `references/tracker.md`.
+  - `lint` — the grammar, and what it makes checkable: duplicate ids, dangling dependencies and
+    cycles, a box that disagrees with its gate record, dead `Read:` anchors, mixed or undeclared
+    glyphs, a task finished ahead of an open dependency without saying so, a `Blast:` with no
+    `Rollback:`, changelog headings without an absolute date or a resolvable task id, and an
+    amendment's application that names no record, rests on a record whose blend table has no
+    row — an amendment that moved nothing writes a row of dashes — or applies an amendment a
+    second time; records are read from a separate `12-AMENDMENTS.md` where a plan keeps one.
+    Errors fail; warnings do not. A missing `Read:` list is a warning on an open task only,
+    since a closed line is never edited.
+  - `graph` — layers, every longest chain rather than one, what can start and what is blocked;
+    `--emit` prints the generated critical-path block.
+  - `next` — what can start now, and what is awaiting verification with the gates it owes.
+  - `impact <id>` — everything a task blocks, transitively.
+  - `id <phase>` — the next free id in a phase, counting cancelled ids as taken.
+  - `stats` — counts by state and by phase.
+  - `chunk <ids>` — a chunk prompt with the `Read:` lists resolved; it says STOP and exits
+    non-zero while a dependency is still open.
+  - `wave [--phase N]` — the next set that is startable and write-scope disjoint. Where
+    disjointness is uncertain it reports a conflict: a false conflict costs one serialised
+    task, a false clearance a lost write.
+  - `theme --set ascii|emoji` — convert every glyph to another theme in one pass. It previews by
+    default; with `--write` it is the one command in the toolchain that writes the plan.
+  - `chart` — the burn-up: done, implemented and scope over time, read from the changelog's
+    headings and drawn as a Mermaid block (`--ascii` for a terminal, `--by-phase` for progress
+    per phase, `--date` to stamp it). **Scope is the task total as it stood at each point**,
+    stepping at every amendment and at every phase `plan` adds — dated by that entry's
+    `**Phase N planned**` heading — rather than today's total drawn flat. Where a commit names a
+    finished task, the task is dated by the last commit that names it, and work committed after
+    the newest changelog entry gets one point at the end rather than disappearing. Gaps are
+    annotated, never interpolated.
+- `scripts/doctor.py` — checks a plan set against its own claims, where `lint` checks one file
+  against a grammar: links and anchors that resolve — and on a link that leaves the plan set,
+  or any link inside `references/`, the anchor is the slug GitHub renders for the heading, so
+  the link resolves where a reader's click lands; no link or `Read:` into scratch or
+  superseded history; register ids that are defined, and defined once; no area in the authority
+  register claiming `planned` with nothing that verified it; a decision whose rationale cites one
+  since retired, in full or in part; every reader-role definition against its eight validity
+  rules; deferral tags in both directions — an open entry whose class demands a detection
+  artifact with none tagged in the source, and a tag whose entry is closed or never existed;
+  references that nothing the repository would publish points at; the vocabulary
+  lock's size and its *what it is not* column; **no absolute machine path in any file the
+  repository would publish**, read from git's tracked and not-yet-tracked set; **the tracker
+  against git history** — a finished task no commit names, and a commit naming a task that does
+  not exist, checked from the first commit that uses the `Tasks:` trailer; and **what each
+  environment runs against the default branch** — a commit not on it, an observation older than
+  the latest deploy, or a failed deploy with nothing observed since. Errors are what a machine
+  can be sure of, warnings what it cannot. One `info` line above the summary, counted as neither,
+  says where the history check starts and how far behind each environment is. `--root` sets the
+  source tree it scans; `--strict` fails on warnings too.
+
+#### Tests
+
+- `tests/` — 296 standard-library `unittest` tests for the two scripts, the settings templates, the marketplace listing and the paths the skills name: hermetic unit tests on
+  inline fixtures, integration tests on seeded git repositories, and tests that run both tools
+  against real plan sets — the worked example, which ships, and this repository's own plan set,
+  which does not. **On a public clone the 16 tests that read the withheld set skip by name**, and
+  the other 280 run.
+  Run them with `python -m unittest discover -s tests`.
+
+#### The worked example
+
+- `examples/url-shortener/` — a complete plan set for `shrt`, a Go command-line tool that
+  renders a static redirect map: seven files, about ten minutes in the reading order its README
+  gives. Two phases, one amendment that uses all four blend columns, four deferrals — two that
+  compound, and two reliances on the host that nothing checks yet — an upheld `challenge` with
+  its rejected alternative, a filled-in gate table, a deploy-target table with its deploy record,
+  and an external-contracts file for the static host it does not control, every section of the
+  contract kept and the ones a static host has no use for marked not applicable; its registers
+  are folded into the tracker by choice. **It is deliberately
+  not a backend**, so the notation is shown working on a project that has no server at all.
+  Against it, `tracker.py lint` finds no errors and no warnings, and `doctor` no errors.
+
+<!-- Maintained per release, not per task: the per-task log, with its checks, is the project
+     tracker's changelog, and that is the one that must never lag. This file did lag. Until
+     2026-11-21 it cited build-log ids no public reader could resolve and left out a whole
+     reference, `references/patterns.md`; that day it was rewritten in a reader's terms and
+     completed to what ships. -->
+
+[Unreleased]: https://github.com/ashik5757/kraftFlow/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/ashik5757/kraftFlow/releases/tag/v0.1.0

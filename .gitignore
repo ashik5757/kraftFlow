@@ -1,0 +1,17 @@
+# Generated Python artifacts.
+#
+# These are the only files in this repository that carry an absolute path:
+# a .pyc embeds the build directory of the machine that produced it, which on
+# a public repository is a leak no reviewer reads carefully enough to catch.
+# The rule is that nothing published carries an absolute path; this file is
+# half of what makes it true.
+__pycache__/
+*.py[cod]
+
+# Editor and OS droppings. Listed because a contributor's machine should never
+# decide what this repository contains.
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/

@@ -1,0 +1,13 @@
+{
+  "name": "kraftflow",
+  "description": "The kraftFlow plugin for Claude Code: plan a project as a numbered plan set and a dependency-mapped tracker, then build against it chunk by chunk.",
+  "owner": {
+    "name": "Ashikur Rahman"
+  },
+  "plugins": [
+    {
+      "name": "kf",
+      "source": "./"
+    }
+  ]
+}
