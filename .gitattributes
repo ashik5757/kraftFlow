@@ -1,0 +1,3 @@
+# Every checkout is LF, whatever the machine's core.autocrlf. The platform reads a skill's
+# frontmatter differently when its lines end in CRLF, so an install gets the bytes the checks ran on.
+* text=auto eol=lf

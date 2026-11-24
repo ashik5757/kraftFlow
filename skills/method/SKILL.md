@@ -1,6 +1,6 @@
 ---
 name: method
-description: The standing discipline for any repository planned with kraftFlow — one whose docs/ holds a numbered plan set and a 10-PROGRESS-TRACKER.md. Holds four rules that apply to all work, not just work done through a kf skill: never answer a design question silently, never flip a task box without an as-built note, never fix a past task by editing its line, and never hand off without real Checks numbers.
+description: The standing discipline for any repository planned with kraftFlow — one whose docs/ holds a numbered plan set and a 10-PROGRESS-TRACKER.md. Holds four rules that apply to all work, not just work done through a kf skill — never answer a design question silently, never flip a task box without an as-built note, never fix a past task by editing its line, and never hand off without real Checks numbers.
 when_to_use: Use in any repo containing docs/10-PROGRESS-TRACKER.md, whenever work is about to change code, docs or the tracker. This includes ordinary work nobody invoked a skill for — a bug fix, a small refactor, a dependency bump, a doc edit, answering "how does this work". Especially relevant before marking a task done, writing a changelog entry, opening a deferral, or handing off.
 ---
 

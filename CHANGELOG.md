@@ -43,6 +43,9 @@ allows below 1.0.0.
 - `.gitignore` — keeps compiled Python and editor and OS droppings out of the repository.
   Compiled Python is the one kind of file here that carries an absolute path, so ignoring it is
   half of keeping machine paths out of anything published; `doctor` is the other half.
+- `.gitattributes` — every checkout is LF, whatever the machine's `core.autocrlf`, so an install
+  reads the same bytes the checks ran on: Claude Code reads a skill's frontmatter differently when
+  its lines end in CRLF.
 
 #### Skills — twelve, each at `skills/<name>/SKILL.md`
 
@@ -242,11 +245,11 @@ two side by side.**
 
 #### Tests
 
-- `tests/` — 296 standard-library `unittest` tests for the two scripts, the settings templates, the marketplace listing and the paths the skills name: hermetic unit tests on
+- `tests/` — 299 standard-library `unittest` tests for the two scripts, the settings templates, the marketplace listing, the paths the skills name and the frontmatter each skill opens with: hermetic unit tests on
   inline fixtures, integration tests on seeded git repositories, and tests that run both tools
   against real plan sets — the worked example, which ships, and this repository's own plan set,
   which does not. **On a public clone the 16 tests that read the withheld set skip by name**, and
-  the other 280 run.
+  the other 283 run.
   Run them with `python -m unittest discover -s tests`.
 
 #### The worked example
