@@ -36,6 +36,17 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   preview, a doc update for what only adds to the plan and a reconcile task for what contradicts
   it. Reconcile tasks form a new phase, an open task made wrong goes to `/kf:amend`, and nothing
   is written before a typed consent naming the last commit read.
+- **`tracker.py flow` — a goal's flows, computed.** From a flow file, or from target ids alone,
+  it prints the generated half: each flow's arrows, waves and chunks laid out over every member,
+  done ones marked; what each flow waits on; what lies beyond the targets; what must be resolved
+  first; and, with `--targets`, a proposed grouping by shared design doc or amendment. A flow
+  waiting on a later one, or a needed task no flow takes, prints with a ⚠ line and exits `1`. It
+  prints and never writes.
+- **`doctor` checks a plan set's flow files** — a generated block whose structure no longer
+  matches the tracker, a task that does not exist or is cancelled, a flow waiting on a later one,
+  a needed task no flow takes and a file with no goal are errors; a goal reached while its status
+  reads `Active`, and a member left waiting on work no flow takes, are warnings. A box flipped
+  mid-run never makes a block stale.
 
 ### Changed
 

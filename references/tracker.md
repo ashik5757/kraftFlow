@@ -53,6 +53,12 @@ annotation       := "**" key ":** " value
 key              := "Deps" | "Read" | "Gates" | "Writes" | "Blast" | "Rollback"
 ```
 
+**A task an amendment added carries that amendment after its id**, as the title's first words —
+`- [ ] **<id>** ([A-n](#a-n)) <title>` — so a reader sees where it came from, and a proposed
+grouping of a goal's flows can gather the tasks one amendment added. Where a line carries no
+such tag, the amendment record's blend table stands in: its *Added* column names the tasks it
+added.
+
 ### Where a value ends — SENTENCE-END {#sentence-end}
 
 **A bounded value runs to the first `.` followed by whitespace or the end of the note block.** A
@@ -394,7 +400,7 @@ stale rather than quietly wrong**:
 |---|---|---|
 | `critical-path` | the longest chain, the startable set, the blocked set with blockers named | `tracker.py graph` |
 | `chart` | the burn-up over time: done, implemented (done plus unverified), and scope — **the tasks not cancelled, as they stood at each point** | `tracker.py chart` |
-| `flows` | a goal's flows — each one's waves and chunks, the arrows, what must be resolved first, and how they were computed — **in the goal's flow file under `docs/flows/`, not in the tracker** | `tracker.py` |
+| `flows` | a goal's flows — each one's waves and chunks, the arrows, what must be resolved first, and how they were computed — **in the goal's flow file under `docs/flows/`, not in the tracker**; every member laid out, done ones marked, so only a change of structure makes it stale | `tracker.py flow` |
 
 **`flows` is the one block kept outside the tracker**, because a goal is not a task and changes on
 its own schedule; its rules are `references/orchestration.md` §7. **`docs/` here means wherever

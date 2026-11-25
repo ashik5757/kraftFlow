@@ -332,13 +332,20 @@ because an order written by hand is a second source of truth, and it rots silent
 ### Proposing a grouping
 
 Where no grouping is authored yet, the `plan` skill proposes one **from the tracker alone**, and
-the person corrects it in one correction pass:
+the person corrects it in one correction pass. `tracker.py flow --targets <ids>` prints the same
+proposal — as the authored table to correct, then the block computed from it:
 
 - **Tasks that cite the same design doc in `Read:`, or that the same amendment added, are
-  proposed as one flow** — the unit somebody would review together.
-- **A phase the goal needs whole is proposed whole.**
+  proposed as one flow** — the unit somebody would review together. **Where a task fits both,
+  its design doc wins**: it is what a reviewer reads to judge the work, where the amendment is
+  history about when the task arrived. Where it fits two of a kind, it goes to the group whose
+  ids run lower; a task sharing neither is a flow of its own.
+- **A phase the goal needs whole is proposed whole** — every task it holds that is not
+  cancelled is a target or something a target depends on, and one is still open.
 - **The flows are listed so each one's open dependencies sit in an earlier flow or are done** —
   which the generator checks rather than trusts.
+
+The same tracker always proposes the same grouping.
 
 A shared reference is not a rule — nearly every task cites one, so it would join everything — but
 the person may still group by one in the correction pass.
@@ -352,20 +359,26 @@ hand-kept order, free to disagree with `Deps:`. Instead the generated block prin
 
 ### A whole phase is taken as it stands
 
-**A flow that takes a whole phase takes that phase's open tasks as they stand at each
-regeneration, and runs all of them.** A task added to the phase later joins at the next
+**A flow that takes a whole phase takes every task that phase holds that is not cancelled, as it
+stands at each regeneration, and runs every open one** — a done task is marked done and never run,
+so a box flipping changes no member. A task added to the phase later joins at the next
 regeneration; until then the block reads stale. **A task the targets do not need is listed as
 *beyond the targets* — run, never dropped silently**: taking a phase whole is a choice to run it,
 and a flow that quietly ran less would make *the whole phase* shorthand rather than a promise.
 
 ### Inside a flow — waves, then chunks
 
-A flow's tasks are laid out **in waves by layer**: a task sits in the wave after the latest one
-that holds a task it depends on, and a task whose dependencies are all done, or in an earlier
-flow, sits in the first. **Each wave goes out as chunks** — one to three tasks that share context, run
-by one worker: a dependency chain, tasks whose `Writes:` intersect and so must run in sequence
-anyway, or tasks sharing a `Read:` section. Chunks are generated, never authored, and each is
-printed with the reason it was cut.
+A flow's tasks are laid out **in waves by layer, over every member as though none were done** —
+done ones marked, never dropped — so a box flipping changes a mark and never the layout. A task
+sits in the wave after the latest one that holds a task it depends on, and a task whose
+dependencies all lie outside the flow — done, or in an earlier flow — sits in the first. **Each
+wave goes out as chunks** — one to three tasks that share context, run by one worker: a
+dependency chain, tasks whose `Writes:` intersect and so must run in sequence anyway, or tasks
+sharing a `Read:` section. Chunks are generated, never authored, cut by the one function
+`tracker.py wave` uses, and each is printed with the reason it was cut. **A chunk carries a task
+into the wave of the dependency it is cut with**, since one worker runs both in order; each wave
+is what can start once the waves before it are done. The block is the plan, not the schedule:
+what a run dispatches is still `wave`'s, over the tasks open when it runs.
 
 - **A chunk is startable only when every open dependency of its members lies inside it**, so no
   worker ever waits on another mid-chunk.
@@ -392,7 +405,13 @@ task itself** (§1).
 | **An open task the targets need that no flow takes** | Every flow would finish and the goal would still not be reached. |
 
 **Both are reported by the generator, loudly, and both are fixed in the authored half** — a task
-or a row moved — never by editing the generated one.
+or a row moved — never by editing the generated one. Each prints with its ⚠ line and the command
+exits 1, so neither a conductor nor a pipeline parses text to learn a grouping cannot run; a task
+a flow or the goal names that does not exist, or is cancelled, is reported the same way.
+
+**A task beyond the targets that waits on an open task no flow takes is a warning, not a third
+error**: the goal can still be reached, but the flow will not finish what it took. It prints with
+its ⚠ line and leaves the exit at 0; the fix is the same — take the task, or drop the member.
 
 ### Resolve first — and where each is recorded
 
@@ -401,10 +420,11 @@ or a row moved — never by editing the generated one.
 
 | Blocker | Recorded in |
 |---|---|
-| an open question a task names in its `Deps:` | the open-questions register — `09`, or its section of the tracker where that is folded |
-| an open deferral expiring at the event the flow file names | its entry in `13` |
-| a gate the person runs — `runs: user` | the gate table |
-| a task with no `Read:` | its own task line |
+| an open question an open task names in its `Deps:` | the open-questions register — `09`, or its section of the tracker where that is folded |
+| an open deferral expiring at the event the flow file names — neither closed nor accepted | its entry in `13` |
+| a gate the person runs — `runs: user` — scoped to a task, which blocks every open task; or scoped to a phase, where a flow takes that phase whole and it is still open. **Never a milestone's**: those are the release's | the gate table |
+| a gate the person runs that a task opts into with its own `Gates: +<name>`, whatever the table scopes it to — it blocks that task | the gate table |
+| an open task with no `Read:` | its own task line |
 
 **The event is optional, and a flow file naming none lists no deferral.** It is written as a
 deferral's expiry is — `v1 release`, `first real data` — and read as the expiry gate reads it
@@ -416,9 +436,21 @@ event rather than at it.
 **Everything derived in a flow file is one generated block**, between markers carrying the tool
 and a date, as every generated block is (`references/tracker.md` §7): the waves and chunks, the
 arrows, what each flow waits on, *Resolve first*, and how the flows were computed. It is
-regenerated by `tracker.py`, never by hand, so a hand edit there is overwritten. **A stale block
-is regenerated before a flow runs from it** — a schedule computed from old box states dispatches
-against a tracker that has moved.
+regenerated by `tracker.py flow`, never by hand, so a hand edit there is overwritten:
+
+```
+python "<the plugin's folder>/scripts/tracker.py" flow <flow file or goal> [--date DATE]
+python "<the plugin's folder>/scripts/tracker.py" flow --targets <ids> [--date DATE]
+```
+
+A goal is its file's path, or a bare name — `release` reads `flows/FLOW-RELEASE.md` in the plan
+set. **Both print, and neither writes**: what lands in the file is written by whoever asked, so
+the one command that writes the plan stays the glyph conversion.
+
+**A block is stale when its structure moves** — a task added, cancelled or regrouped, a
+dependency or a `Writes:` scope changed — and never because a box flipped, which changes only a
+done mark. **A stale block is regenerated before a flow runs from it**, and `doctor` reports one,
+comparing it with a fresh generation and ignoring the date and the done marks.
 
 ### A changed goal is never an amendment
 

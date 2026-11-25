@@ -22,7 +22,8 @@ Exit codes:
     1   a check failed, a task named does not exist, or the plan directory is
         there without a file every plan set has - without its tracker, only
         where --docs names it, since the search finds no such directory; for
-        `unplanned`, git could not be read, or gave no start point
+        `unplanned`, git could not be read, or gave no start point; for
+        `flow`, a membership error, or a goal named with no flow file
     2   a command line this script cannot use
     65  more than one plan set found, each one named; name one with --docs
     66  no plan set found, or none at the directory --docs names, so there was
@@ -821,7 +822,7 @@ class Chunk(object):
         return "<Chunk %s>" % ", ".join(self.members)
 
 
-def chunks(tasks, phase=None):
+def chunks(tasks, phase=None, pool=None):
     """Cut the open tasks into chunks and return the startable ones, in order.
 
     Every startable task seeds a chunk. A chunk grows by a task that shares
@@ -834,13 +835,23 @@ def chunks(tasks, phase=None):
     lower first id, then the lower candidate - so a contested task goes where
     its strongest reason points, and **the same tracker always cuts the same
     chunks**. With `phase`, only that phase's open tasks are cut.
+
+    With `pool`, the ids it names are cut whatever their state, as though each
+    were open and every task outside it closed - the view a flow's layout is
+    computed from, so a box flipping never moves it.
     """
     by_id = index(tasks)
-    pool = sorted(set(t.id for t in tasks if t.state in OPEN_STATES
-                      and (phase is None or t.id.split(".")[0] == str(phase))), key=sort_key)
-    inside = set(pool)
-    needs = dict((tid, [d for d in by_id[tid].deps
-                        if d in by_id and by_id[d].state in OPEN_STATES]) for tid in pool)
+    if pool is None:
+        pool = sorted(set(t.id for t in tasks if t.state in OPEN_STATES
+                          and (phase is None or t.id.split(".")[0] == str(phase))),
+                      key=sort_key)
+        inside = set(pool)
+        needs = dict((tid, [d for d in by_id[tid].deps
+                            if d in by_id and by_id[d].state in OPEN_STATES]) for tid in pool)
+    else:
+        pool = sorted(set(pool) & set(by_id), key=sort_key)
+        inside = set(pool)
+        needs = dict((tid, [d for d in by_id[tid].deps if d in inside]) for tid in pool)
     scopes = dict((tid, write_scope(by_id[tid])) for tid in pool)
     reads = dict((tid, read_entries(by_id[tid])) for tid in pool)
     links = dict((tid, {}) for tid in pool)
@@ -905,17 +916,17 @@ def chunks(tasks, phase=None):
     return out
 
 
-def wave(tasks, phase=None):
+def wave(tasks, phase=None, pool=None):
     """Every startable chunk, in order, each marked `together` - it may run
     beside the together chunks listed before it - or alone, with `why`.
 
     A chunk runs together only when every member declares `Writes:` and the
     union is disjoint from every earlier together chunk's. A member with no
     `Writes:` keeps its chunk alone, because an undeclared scope is never read
-    as an empty one.
+    as an empty one. `pool` is chunks()'s.
     """
     by_id = index(tasks)
-    cut, cleared = chunks(tasks, phase), []
+    cut, cleared = chunks(tasks, phase, pool), []
     for n, ch in enumerate(cut, 1):
         undeclared = [m for m in ch.members if write_scope(by_id[m]) is None]
         if undeclared:
@@ -935,6 +946,23 @@ def wave(tasks, phase=None):
         ch.together = True
         cleared.append((n, ch))
     return cut
+
+
+def rounds(tasks, pool):
+    """`pool` laid out wave by wave, as `wave` would cut it if each wave's
+    chunks were done before the next: so a task sits in the wave after the
+    latest one holding a task it depends on, unless a chunk carries it into
+    that wave beside the dependency. Returns (waves, stuck) - `stuck` is what
+    never became startable, which only a dependency cycle leaves."""
+    left, out = set(pool), []
+    while left:
+        cut = wave(tasks, pool=left)
+        if not cut:
+            break
+        out.append(cut)
+        for ch in cut:
+            left.difference_update(ch.members)
+    return out, sorted(left, key=sort_key)
 
 
 def impact(tasks, tid):
@@ -1002,6 +1030,754 @@ def critical_path_body(tasks):
     head.append("")
     head.append("**Startable now:** %s" % (", ".join(startable(tasks)) or "nothing"))
     return "\n".join(head)
+
+
+# --------------------------------------------------------------------------
+# flows - a route toward a goal
+#
+# A goal's flow file has two halves. The authored half - the goal, its
+# targets, and the table of what each flow takes, its rows in run order - is
+# read here and never written. The generated half is computed from the tracker
+# and printed: every member laid out as though nothing were done, so a box
+# flipping changes a mark and never the layout, then the membership errors,
+# what must be resolved first, and how it was computed. Nothing here writes a
+# file - `flow` prints, as `graph --emit` does.
+
+FLOW_OPEN =re.compile(r"^<!-- kf:generated:flows · tracker\.py · (?P<date>[^\n]*?) ?-->$", re.M)
+FLOW_CLOSE = "<!-- /kf:generated:flows -->"
+DONE_MARK = " ✓"
+ERROR_MARK = "⚠"
+HEADER_STATUS = re.compile(r"^\*\*Status:\s*(?P<value>[^*]*)\*\*")
+HEADER_FIELD = re.compile(r"^\*\*(?P<label>Goal|Targets|From|Event)\.\*\*\s*")
+# A task id standing on its own: never a piece of a dotted version number.
+TASK_ID = re.compile(r"(?<![\w.])(\d+\.\d+)(?!\w|\.\d)")
+PHASE_TAKEN = re.compile(r"\bphase\s+(\d+)\b", re.I)
+PHASE_HEADING = re.compile(r"^## Phase (?P<phase>\d+) — (?P<title>.*)$", re.M)
+# The amendment that added a task, written after its id: `([A-<n>](#a-<n>))`.
+ADDED_BY = re.compile(r"^\(\[?(A-\d+)\]?(?:\([^)]*\))?\)\s*")
+DESIGN_DOC = re.compile(r"^PLAN-.+\.md$")
+QUESTION_ID = re.compile(r"\b(QS?)-?(\d+)\b")
+QUESTIONS_FILE = "09-OPEN-QUESTIONS.md"
+DEFERRALS_FILE = "13-DEFERRALS.md"
+
+
+def _placeholder(value):
+    """A value still in a template's angle brackets says nothing."""
+    value = value.strip()
+    return not value or (value.startswith("<") and value.endswith(">"))
+
+
+def event_key(value):
+    """An event as the expiry gate reads it - the backticked name where there
+    is one, else the text up to its dash or its sentence's end - folded, so
+    `v1 release` names one event however it is cased or spaced."""
+    value = (value or "").strip()
+    if _placeholder(value):
+        return None
+    span = re.match(r"`([^`]+)`", value)
+    if span:
+        value = span.group(1)
+    else:
+        value = re.split(r"\s+—\s+|\.(?=\s|$)", value)[0]
+    value = re.sub(r"\s+", " ", value.strip(" \"'")).lower()
+    return value or None
+
+
+def parse_flow_file(text):
+    """The authored half of a goal's flow file, and its generated block as it
+    stands: {status, goal, targets, event, rows, block}. `rows` is one
+    (cell, ids, phases) per row of *The flows, as chosen*, in order; `block`
+    is None where nothing was ever generated."""
+    fields, status, current = {}, None, None
+    lines = text.split("\n")
+    for line in lines:
+        if line.startswith("## "):
+            break
+        body = line[1:].strip() if line.startswith(">") else ""
+        if not body or body == "---":
+            current = None
+            continue
+        st, field = HEADER_STATUS.match(body), HEADER_FIELD.match(body)
+        if st:
+            words = st.group("value").split()
+            status, current = (words[0] if words else None), None
+        elif field:
+            current = field.group("label")
+            fields[current] = [body[field.end():]]
+        elif body.startswith("**"):
+            current = None
+        elif current:
+            fields[current].append(body)
+    value = dict((k, " ".join(v).strip()) for k, v in fields.items())
+    goal = value.get("Goal", "")
+    targets = [] if _placeholder(value.get("Targets", "")) else \
+        TASK_ID.findall(value.get("Targets", ""))
+
+    rows, section = [], None
+    for n, line in enumerate(lines):
+        if re.match(r"^## The flows, as chosen\b", line):
+            section = n + 1
+            break
+    if section is not None:
+        rest = []
+        for line in lines[section:]:
+            if line.startswith("## ") or FLOW_OPEN.match(line):
+                break
+            rest.append(line)
+        body, inside = re.sub(r"<!--.*?-->", "", "\n".join(rest), flags=re.S), False
+        for line in body.split("\n"):
+            if not line.lstrip().startswith("|"):
+                if inside:
+                    break                       # the first table is the authored one
+                continue
+            inside, cells = True, _cells(line)
+            if all(TABLE_RULE.match(c) for c in cells if c) or cells[0].strip("* ").lower() == "flow":
+                continue
+            takes = cells[1] if len(cells) > 1 else ""
+            rows.append((cells[0], TASK_ID.findall(PHASE_TAKEN.sub(" ", takes)),
+                         PHASE_TAKEN.findall(takes)))
+
+    opened = FLOW_OPEN.search(text)
+    block = None
+    if opened:
+        close = text.find(FLOW_CLOSE, opened.end())
+        if close >= 0:
+            block = text[opened.start():close + len(FLOW_CLOSE)]
+    return {"status": status, "goal": "" if _placeholder(goal) else goal,
+            "targets": targets, "event": event_key(value.get("Event")),
+            "rows": rows, "block": block}
+
+
+class FlowContext(object):
+    """What a flow's block reads beside the task lines: the tracker's text, the
+    question, deferral and amendment registers where each is a file of its
+    own, and `rel` - the plan directory as a link from the flow file sees it."""
+
+    def __init__(self, tracker_text, questions="", deferrals="", records="", rel=".."):
+        self.tracker, self.questions = tracker_text or "", questions or ""
+        self.deferrals, self.records, self.rel = deferrals or "", records or "", rel
+
+
+def flow_context(texts, rel=".."):
+    """A FlowContext from {file name: text} - doctor's collected plan set, or
+    the files `flow` reads."""
+    return FlowContext(texts.get(TRACKER_FILE, ""), texts.get(QUESTIONS_FILE, ""),
+                       texts.get(DEFERRALS_FILE, ""), texts.get(AMENDMENTS_FILE, ""), rel)
+
+
+def _closure(by_id, ids):
+    """`ids` and everything they depend on, transitively, whatever its state."""
+    seen, stack = set(), list(ids)
+    while stack:
+        tid = stack.pop()
+        if tid in seen or tid not in by_id:
+            continue
+        seen.add(tid)
+        stack.extend(by_id[tid].deps)
+    return seen
+
+
+def _short_name(cell):
+    """`A` from `A — <its name>`, the handle `waits on:` names a flow by."""
+    return cell.split(" — ", 1)[0].strip("* ") if " — " in cell else cell.strip("* ")
+
+
+def lay_out(tasks, goal, ctx=None):
+    """Every flow laid out over its whole membership, as though nothing were
+    done, with the errors that stop it running.
+
+    Returns {flows, errors, warnings, targets, needed, full, twice, resolve}.
+    Each flow is a dict: `members` in id order, `rounds` (its waves of
+    chunks), `waits` ({earlier flow: {member: [deps]}}), `beyond` (members no
+    target needs) and `notes` (its own ⚠ lines). `errors` is (kind, message) -
+    `task`, `later`, `uncovered`, `no-goal` or `cycle` - and `warnings` holds
+    `stranded`, so `doctor` reports what this prints.
+    """
+    by_id = index(tasks)
+    phases = {}
+    for t in tasks:
+        if t.state != "cancelled":
+            phases.setdefault(t.id.split(".")[0], []).append(t.id)
+    errors, warnings, flows, owner, twice = [], [], [], {}, []
+
+    for k, (cell, ids, whole) in enumerate(goal["rows"]):
+        f = {"cell": cell, "short": _short_name(cell), "members": [], "notes": [],
+             "phases": [p for p in whole if p in phases]}
+        flows.append(f)
+
+        def take(tid):
+            if tid in owner:
+                if owner[tid] != k:
+                    twice.append((tid, owner[tid], k))
+                return
+            owner[tid] = k
+            f["members"].append(tid)
+
+        for p in whole:
+            if p not in phases:
+                errors.append(("task", "Flow %s takes phase %s, which holds no task"
+                               % (f["short"], p)))
+                f["notes"].append("%s phase %s — holds no task — an error" % (ERROR_MARK, p))
+                continue
+            for tid in phases[p]:
+                take(tid)
+        for tid in ids:
+            t = by_id.get(tid)
+            if t is None or t.state == "cancelled":
+                what = "does not exist" if t is None else "is cancelled"
+                errors.append(("task", "Flow %s takes %s, which %s" % (f["short"], tid, what)))
+                f["notes"].append("%s %s — %s — an error" % (
+                    ERROR_MARK, tid, "no such task" if t is None else "cancelled"))
+                continue
+            take(tid)
+        f["members"].sort(key=sort_key)
+
+    targets, goal_notes = [], []
+    for tid in goal["targets"]:
+        t = by_id.get(tid)
+        if t is None or t.state == "cancelled":
+            what = "does not exist" if t is None else "is cancelled"
+            errors.append(("task", "the goal's targets name %s, which %s" % (tid, what)))
+            goal_notes.append("%s %s — a target, and %s — an error" % (
+                ERROR_MARK, tid, "no such task" if t is None else "cancelled"))
+        elif tid not in targets:
+            targets.append(tid)
+    if goal.get("goal") is not None and (not goal["goal"] or not goal["targets"]):
+        missing = " and ".join(w for w, gone in (("no Goal. line", not goal["goal"]),
+                                                  ("no target id", not goal["targets"])) if gone)
+        errors.append(("no-goal", "the file names no goal — %s" % missing))
+        goal_notes.append("%s the file names no goal — %s — an error" % (ERROR_MARK, missing))
+
+    full = _closure(by_id, targets)
+    needed = sorted((tid for tid in full if by_id[tid].state in OPEN_STATES), key=sort_key)
+    reach = dict((t, _closure(by_id, [t])) for t in targets)
+    for tid in needed:
+        if tid in owner:
+            continue
+        if tid in targets:
+            why = "a target, taken by no flow"
+        else:
+            why = "needed by %s, taken by no flow" % ", ".join(
+                t for t in targets if tid in reach[t])
+        errors.append(("uncovered", "%s is %s" % (tid, why)))
+        goal_notes.append("%s %s — %s — an error" % (ERROR_MARK, tid, why))
+
+    for k, f in enumerate(flows):
+        mine = set(f["members"])
+        f["rounds"], stuck = rounds(tasks, f["members"])
+        if stuck:
+            errors.append(("cycle", "Flow %s: %s close a dependency cycle"
+                           % (f["short"], ", ".join(stuck))))
+            f["notes"].append("%s %s — a dependency cycle, never startable — an error"
+                              % (ERROR_MARK, ", ".join(stuck)))
+        f["waits"] = {}
+        for m in f["members"]:
+            for d in by_id[m].deps:
+                if d in mine or d not in owner:
+                    continue
+                if owner[d] < k:
+                    f["waits"].setdefault(owner[d], {}).setdefault(m, []).append(d)
+                elif by_id[d].state in OPEN_STATES:
+                    later = flows[owner[d]]["short"]
+                    errors.append(("later", "Flow %s: %s waits on %s, open in Flow %s, "
+                                   "a later flow" % (f["short"], m, d, later)))
+                    f["notes"].append("%s %s waits on %s, open in a later flow (%s) — an error"
+                                      % (ERROR_MARK, m, d, later))
+        f["beyond"] = [m for m in f["members"] if m not in full]
+        # A member no target needs, waiting on open work no flow takes: the
+        # goal can still be reached, so a warning - but the flow will not
+        # finish what it took.
+        for m in f["beyond"]:
+            if by_id[m].state not in OPEN_STATES:
+                continue
+            for d in by_id[m].deps:
+                if d in by_id and d not in owner and by_id[d].state in OPEN_STATES:
+                    warnings.append(("stranded", "Flow %s: %s waits on %s, open and taken by "
+                                     "no flow" % (f["short"], m, d)))
+                    f["notes"].append("%s %s waits on %s, open and taken by no flow — a "
+                                      "warning, since no target needs %s" % (ERROR_MARK, m, d, m))
+
+    plan = {"flows": flows, "errors": errors, "warnings": warnings,
+            "targets": targets, "needed": needed,
+            "full": full, "twice": twice, "notes": goal_notes, "owner": owner,
+            "event": goal.get("event"), "proposed": goal.get("proposed", False)}
+    plan["resolve"] = resolve_first(plan, by_id, ctx or FlowContext(""))
+    return plan
+
+
+def _anchor_of(heading):
+    """A heading's anchor as the plan set reads it: its explicit `{#id}`, else
+    its slug - doctor's rule."""
+    explicit = doctor.EXPLICIT_ANCHOR.search(heading)
+    return explicit.group(1) if explicit else doctor.slug(heading)
+
+
+def _headings(text):
+    """(offset, level, heading text) for every heading outside a code fence."""
+    out, offset, fence = [], 0, False
+    for line in text.split("\n"):
+        if line.lstrip().startswith("```"):
+            fence = not fence
+        elif not fence:
+            m = re.match(r"^(#{1,6})\s+(.*?)\s*$", line)
+            if m:
+                out.append((offset, len(m.group(1)), m.group(2)))
+        offset += len(line) + 1
+    return out
+
+
+def _question(ctx, kind, number):
+    """(open, title, file, anchor) for one question: its heading, or its row
+    in a register table, in `09` and then in the tracker. One never found is
+    open - nothing says it was answered - and is linked to where it was looked
+    for."""
+    wanted = (kind, number)
+    for name, text in ((QUESTIONS_FILE, ctx.questions), (TRACKER_FILE, ctx.tracker)):
+        if not text:
+            continue
+        heads = _headings(text)
+        for _, _, head in heads:
+            m = re.match(r"^(?:~~)?\**(QS?)-?(\d+)\**\s*(?:—\s*)?(.*)$", head)
+            if m and (m.group(1), m.group(2)) == wanted:
+                title = re.sub(r"\{#[^}]*\}", "", m.group(3)).replace("~~", "")
+                title = title.strip(" ✅⭐⏳⏸🔶⚠💤")
+                done = "✅" in head or m.group(3).lstrip().startswith("~~")
+                return not done, title, name, _anchor_of(head)
+        offset = 0
+        for line in text.split("\n"):
+            cells = _cells(line) if line.lstrip().startswith("|") else []
+            m = re.match(r"^(QS?)-?(\d+)$", cells[0].strip("*~ ")) if cells else None
+            if m and (m.group(1), m.group(2)) == wanted:
+                above = [h for h in heads if h[0] <= offset]
+                section = above[-1][2] if above else ""
+                title = cells[1].replace("~~", "").strip() if len(cells) > 1 else ""
+                return ("resolved" not in section.lower(), title, name,
+                        _anchor_of(section) if section else "")
+            offset += len(line) + 1
+    return True, "", QUESTIONS_FILE if ctx.questions else TRACKER_FILE, ""
+
+
+def _gate_table(tracker_text):
+    """([(gate, scope, runs)], the heading the table sits under) - the table
+    whose header names Gate, Scope and Runs - or ([], None)."""
+    heading, fence, lines = None, False, tracker_text.split("\n")
+    for k, line in enumerate(lines):
+        if line.lstrip().startswith("```"):
+            fence = not fence
+            continue
+        if fence:
+            continue
+        if re.match(r"^#{1,6}\s", line):
+            heading = line.lstrip("#").strip()
+            continue
+        if not line.lstrip().startswith("|"):
+            continue
+        head = [c.strip("*` ").lower() for c in _cells(line)]
+        if not all(w in head for w in ("gate", "scope", "runs")):
+            continue
+        col = dict((w, head.index(w)) for w in ("gate", "scope", "runs"))
+        rows = []
+        for row in lines[k + 1:]:
+            if not row.lstrip().startswith("|"):
+                break
+            cells = _cells(row)
+            if all(TABLE_RULE.match(c) for c in cells if c):
+                continue
+            get = dict((w, cells[i].strip("*` ").lower() if i < len(cells) else "")
+                       for w, i in col.items())
+            rows.append((cells[col["gate"]].strip("*` "), get["scope"], get["runs"]))
+        return rows, heading
+    return [], None
+
+
+def resolve_first(plan, by_id, ctx):
+    """[(blocker, blocks, recorded in)] - what stops a flow's open tasks before
+    they can be done well, each linked to the one place it is recorded."""
+    rel = ctx.rel.rstrip("/") + "/" if ctx.rel else ""
+    flows, rows = plan["flows"], []
+    open_members = [(f, m) for f in flows for m in f["members"]
+                    if by_id[m].state in OPEN_STATES]
+
+    asked = {}
+    for _, m in open_members:
+        for d in by_id[m].deps:
+            q = QUESTION_ID.search(d) if d not in by_id else None
+            if q:
+                asked.setdefault((q.group(1), q.group(2)), []).append(m)
+    for kind, number in sorted(asked, key=lambda q: (q[0], int(q[1]))):
+        still, title, name, anchor = _question(ctx, kind, number)
+        if not still:
+            continue
+        qid = "%s%s%s" % (kind, "-" if kind == "QS" else "", number)
+        where = "the open-questions register" if name == QUESTIONS_FILE else \
+            "the tracker's open questions"
+        rows.append(("%s%s" % (qid, " — " + title if title else ""),
+                     ", ".join(sorted(set(asked[(kind, number)]), key=sort_key)),
+                     "[%s](%s%s%s)" % (where, rel, name, "#" + anchor if anchor else "")))
+
+    if plan["event"] and ctx.deferrals:
+        entries = doctor.parse_deferrals(ctx.deferrals)
+        heads = dict((m.group(1), _anchor_of(m.group(0).lstrip("#").strip()))
+                     for m in re.finditer(r"^### (DEF-\d+)\b.*$", ctx.deferrals, re.M))
+        for rid in sorted(entries, key=lambda r: int(r.split("-")[1])):
+            e = entries[rid]
+            if not e["open"] or e["status"] in ("accepted", "closed"):
+                continue
+            if event_key(e["expires"]) != plan["event"]:
+                continue
+            rows.append(("%s — open, expiring at `%s`" % (rid, plan["event"]),
+                         "the goal's event", "[its entry in 13](%s%s#%s)"
+                         % (rel, DEFERRALS_FILE, heads.get(rid, rid.lower()))))
+
+    gates, heading = _gate_table(ctx.tracker)
+    table = "[the gate table](%s%s%s)" % (rel, TRACKER_FILE,
+                                          "#" + _anchor_of(heading) if heading else "")
+    for gate, scope, runs in gates:
+        if runs != "user":
+            continue
+        if scope == "task":
+            holding = [f["short"] for f in flows
+                       if any(by_id[m].state in OPEN_STATES for m in f["members"])]
+            if holding:
+                rows.append(("`%s` — a gate the person runs, on every task" % gate,
+                             "every open task — Flow %s" % ", ".join(holding), table))
+        elif scope == "phase":
+            owed = []
+            for f in flows:
+                for p in f["phases"]:
+                    if any(by_id[m].state in OPEN_STATES for m in f["members"]
+                           if m.split(".")[0] == p):
+                        owed.append("phase %s's close — Flow %s" % (p, f["short"]))
+            if owed:
+                rows.append(("`%s` — a gate the person runs, when a phase closes" % gate,
+                             "; ".join(owed), table))
+
+    # A task's own `Gates: +name` runs that gate at the task, whatever the
+    # table scopes it to - so a user gate opted into blocks the task that
+    # opted. A task-scoped one is listed above for every open task already.
+    scoped = dict((gate, (scope, runs)) for gate, scope, runs in gates)
+    opted = {}
+    for _, m in open_members:
+        for gate in re.findall(r"\+([\w.-]+)", by_id[m].annotations.get("Gates") or ""):
+            scope, runs = scoped.get(gate, (None, None))
+            if runs == "user" and scope != "task":
+                opted.setdefault(gate, set()).add(m)
+    for gate, _, _ in gates:
+        if gate in opted:
+            rows.append(("`%s` — a gate the person runs, opted into by the task" % gate,
+                         ", ".join(sorted(opted.pop(gate), key=sort_key)), table))
+
+    unread =[m for _, m in open_members
+              if _placeholder(re.sub(r"^\s*—\s*$", "", by_id[m].annotations.get("Read") or ""))]
+    if unread:
+        rows.append(("a task with no `Read:`", ", ".join(sorted(unread, key=sort_key)),
+                     "its task line, in [%s](%s%s)" % (TRACKER_FILE, rel, TRACKER_FILE)))
+    return rows
+
+
+def _mark(by_id):
+    def show(tid):
+        return tid + DONE_MARK if tid in by_id and by_id[tid].state == "done" else tid
+    return show
+
+
+def _cell(text):
+    return text.replace("|", "/")
+
+
+def _wave_runs(cut):
+    """A wave's chunks: together, or in sequence, and why - `wave`'s marks."""
+    if len(cut) == 1:
+        return "alone — %s" % (cut[0].why if not cut[0].together else "the wave's only chunk")
+    if all(ch.together for ch in cut):
+        return "together — Writes: declared and disjoint"
+    if not any(ch.together for ch in cut) and all(ch.why.startswith("no Writes: on ")
+                                                  for ch in cut):
+        return "in sequence — no Writes: on %s" % ", ".join(
+            m for ch in cut for m in ch.why[len("no Writes: on "):].split(", "))
+    return "; ".join("chunk %d together" % n if ch.together else
+                     "chunk %d in sequence — %s" % (n, ch.why) for n, ch in enumerate(cut, 1))
+
+
+def _arrows(waves, show):
+    """`a → b → { c ∥ d }`: → in sequence, ∥ together, drawn only where
+    `wave` lets two chunks run beside each other."""
+    steps = []
+    for cut in waves:
+        group = [ch for ch in cut if ch.together] if sum(ch.together for ch in cut) > 1 else []
+        placed = False
+        for ch in cut:
+            if ch not in group:
+                steps.append(" → ".join(show(m) for m in ch.members))
+            elif not placed:
+                steps.append("{ %s }" % " ∥ ".join(
+                    ("(%s)" if len(c.members) > 1 else "%s") % " → ".join(show(m) for m in c.members)
+                    for c in group))
+                placed = True
+    return " → ".join(steps)
+
+
+def flows_body(plan, tasks):
+    """The generated half's body, between its markers."""
+    by_id = index(tasks)
+    show = _mark(by_id)
+    flows = plan["flows"]
+    out = ["", "## Flows", ""]
+    for f in flows:
+        out += ["### Flow %s" % f["cell"], ""]
+        if not f["members"]:
+            out += ["takes nothing — its row names no task and no phase that holds one", ""]
+        else:
+            out += ["```", _arrows(f["rounds"], show), "```", "",
+                    "| Wave | Tasks | Together or in sequence, and why |", "|---|---|---|"]
+            for w, cut in enumerate(f["rounds"], 1):
+                out.append("| %d | %s | %s |" % (w, " · ".join(
+                    " → ".join(show(m) for m in ch.members) for ch in cut),
+                    _cell(_wave_runs(cut))))
+            out += ["", "| Wave | Chunk | Tasks | Why they share context |", "|---|---|---|---|"]
+            for w, cut in enumerate(f["rounds"], 1):
+                for n, ch in enumerate(cut, 1):
+                    out.append("| %d | %d | %s | %s |" % (w, n, " → ".join(
+                        show(m) for m in ch.members), _cell(ch.reason)))
+            out.append("")
+        waits = []
+        for k in sorted(f["waits"]):
+            pairs = f["waits"][k]
+            waits.append("%s — %s" % (flows[k]["short"], "; ".join(
+                "%s needs %s" % (show(m), ", ".join(show(d) for d in sorted(pairs[m], key=sort_key)))
+                for m in sorted(pairs, key=sort_key))))
+        out += ["waits on: %s" % (" · ".join(waits) or "—"), "",
+                "beyond the targets: %s" % (", ".join(show(m) for m in f["beyond"]) or "—"), ""]
+        for note in f["notes"]:
+            out += [note, ""]
+
+    out += ["### Coverage", ""]
+    for note in plan["notes"]:
+        out += [note, ""]
+    if not plan["notes"]:
+        out += ["Every open task the targets need is taken by a flow.", ""]
+
+    out += ["## Resolve first", ""]
+    if plan["resolve"]:
+        out += ["| Blocker | Blocks | Recorded in |", "|---|---|---|"]
+        out += ["| %s | %s | %s |" % (_cell(b), _cell(k), r) for b, k, r in plan["resolve"]]
+        out.append("")
+    else:
+        out += ["Nothing to resolve first.", ""]
+
+    members = [m for f in flows for m in f["members"]]
+    done = [m for m in members if by_id[m].state == "done"]
+    depth = layers([by_id[m] for m in members])
+    declared = [m for m in members if write_scope(by_id[m]) is not None]
+    targets = plan["targets"]
+    out += ["## How the flows were computed", "",
+            "- **The target set** — %s, and every open task %s depends on, transitively: "
+            "%d in all." % (", ".join(targets) or "no target",
+                            "it" if len(targets) == 1 else "they",
+                            len(set(targets) | set(plan["needed"]))),
+            "- **Members** — %d over %d flow(s), %d done and marked%s. The waves, chunks and "
+            "arrows are computed over every member as though none were done, so a box "
+            "flipping changes a mark and never the layout; what a run dispatches is "
+            "`tracker.py wave`'s, over open tasks." % (len(members), len(flows), len(done),
+                                                       DONE_MARK),
+            "- **Waves** — %d layer(s) deep by `Deps:` among the members; each wave is what "
+            "can start once the waves before it are done, cut into chunks by the one "
+            "function `wave` uses." % (max(depth.values()) if depth else 0),
+            "- **Writes:** declared on %d of %d member(s); two chunks run together only where "
+            "every member's is declared and disjoint." % (len(declared), len(members))]
+    for tid, first, again in plan["twice"]:
+        out.append("- **Taken twice** — %s, by Flow %s and Flow %s; it runs in Flow %s, the "
+                   "first." % (tid, flows[first]["short"], flows[again]["short"],
+                               flows[first]["short"]))
+    if not plan["event"]:
+        out.append("- **No event** — the goal names none, so no deferral is listed to "
+                   "resolve first.")
+    if plan["proposed"]:
+        out.append("- **Proposed from the tracker alone** — a phase the targets need whole is "
+                   "taken whole; then tasks citing one design doc in `Read:`, a design doc "
+                   "winning over an amendment and a tie going to the lower id; then tasks one "
+                   "amendment added; each task left on its own. The flows are listed so each "
+                   "one's open dependencies sit in an earlier flow or are done.")
+    out.append("")
+    return "\n".join(out)
+
+
+def flows_block(plan, tasks, date):
+    """The generated half, markers and all."""
+    return generated_block("flows", flows_body(plan, tasks), date)
+
+
+def flow_structure(block):
+    """What a block lays out - each flow, its arrows, waves and chunks, what it
+    waits on and what lies beyond the targets - as lines, ignoring the date and
+    the done marks. The ⚠ lines and everything from *Coverage* on report the
+    tracker's state, which moves with every box a run flips; the structure
+    moves only when a task is added, cancelled or regrouped, or a dependency
+    or a scope changes - which is when a block is stale."""
+    opened = FLOW_OPEN.search(block)
+    body = block[opened.end():] if opened else block
+    end = body.find(FLOW_CLOSE)
+    out = []
+    for line in (body[:end] if end >= 0 else body).split("\n"):
+        line = line.replace(DONE_MARK, "").rstrip()
+        if line.startswith("### Coverage"):
+            break
+        if line and not line.lstrip().startswith(ERROR_MARK):
+            out.append(line)
+    return out
+
+
+def flow_path(name, docs):
+    """A flow file: the path given, or a bare goal name resolved to the plan
+    set's `flows/FLOW-<NAME>.md` - None where neither is there."""
+    if os.path.isfile(name):
+        return name
+    if name.endswith(".md") or "/" in name or os.sep in name:
+        return None
+    stem = name[len("FLOW-"):] if name.upper().startswith("FLOW-") else name
+    for candidate in (stem, stem.upper()):
+        path = os.path.join(docs, "flows", "FLOW-%s.md" % candidate)
+        if os.path.isfile(path):
+            return path
+    return None
+
+
+# A proposed grouping, from the tracker alone: the unit somebody would review
+# together. A phase the targets need whole - every task it holds that is not
+# cancelled, a target or a dependency of one - is taken whole; the rest are
+# grouped by a design doc cited in `Read:`, then by the amendment that added
+# them, a design doc winning and a tie going to the group whose ids run lower;
+# a task sharing neither is its own flow.
+
+def _design_docs(task):
+    out = []
+    for _, key in read_entries(task):
+        path = key[2] if key[0] == "link" else key[1]
+        name = path.partition("#")[0].replace("\\", "/").rsplit("/", 1)[-1]
+        if DESIGN_DOC.match(name) and name not in out:
+            out.append(name)
+    return out
+
+
+def _added_by(task, records):
+    """The amendment that added a task: the tag after its id, else the first
+    record whose blend table adds it."""
+    tag = ADDED_BY.match(task.title or "")
+    if tag:
+        return tag.group(1)
+    for ref in sorted(records, key=lambda r: int(r.split("-")[1])):
+        if task.id in records[ref]["added"]:
+            return ref
+    return None
+
+
+def _plain(text, width=60):
+    """A name for a flow: no markup, no pipe, cut at a word inside `width`."""
+    text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"\s+", " ", text.replace("**", "").replace("`", "").replace("~~", ""))
+    text = text.replace("|", "/").strip(" .")
+    if len(text) > width:
+        text = text[:width].rsplit(" ", 1)[0].rstrip(" ,;:") + "…"
+    return text
+
+
+def _task_name(task):
+    title = ADDED_BY.sub("", task.title or "")
+    return _plain(re.split(r"\.\s|\s—\s", title, 1)[0])
+
+
+def propose_flows(tasks, targets, ctx):
+    """The rows of *The flows, as chosen* a person would correct, as
+    (cell, ids, phases), listed so each flow's open dependencies sit in an
+    earlier flow or are done - which `lay_out` then checks rather than trusts.
+    The same tracker always proposes the same grouping."""
+    by_id = index(tasks)
+    full = _closure(by_id, targets)
+    is_open = lambda tid: by_id[tid].state in OPEN_STATES        # noqa: E731
+    phases = {}
+    for t in tasks:
+        if t.state != "cancelled":
+            phases.setdefault(t.id.split(".")[0], []).append(t.id)
+    titles = dict((m.group("phase"), _plain(re.sub(r"\s*_\(.*\)_\s*$", "", m.group("title"))))
+                  for m in PHASE_HEADING.finditer(ctx.tracker))
+    records = all_records(ctx.tracker, ctx.records, set(by_id))
+    names = {}
+    for m in RECORD_HEADING.finditer(ctx.tracker + "\n" + ctx.records):
+        names.setdefault(m.group("ref"), _plain(RECORD_DATE.sub("", re.sub(
+            r"\{#[^}]*\}", "", m.group("title")))))
+
+    groups = []                                   # (name, ids, phases, members)
+    for p in sorted(phases, key=int):
+        if all(tid in full for tid in phases[p]) and any(is_open(t) for t in phases[p]):
+            groups.append((titles.get(p) or "phase %s" % p, [], [p], list(phases[p])))
+    taken = set(m for g in groups for m in g[3])
+    left = sorted((tid for tid in full if is_open(tid) and tid not in taken), key=sort_key)
+    docs = dict((tid, _design_docs(by_id[tid])) for tid in left)
+    added = dict((tid, [a for a in [_added_by(by_id[tid], records)] if a]) for tid in left)
+
+    unplaced = set(left)
+    while True:
+        best = None
+        for rank, concern in ((0, docs), (1, added)):
+            for key in set(k for tid in unplaced for k in concern[tid]):
+                these = sorted((t for t in unplaced if key in concern[t]), key=sort_key)
+                if len(these) < 2:
+                    continue
+                score = (rank, [sort_key(t) for t in these], key)
+                if best is None or score < best[0]:
+                    best = (score, key, these)
+        if best is None:
+            break
+        (rank, _, key), _, these = best
+        name = key[:-len(".md")] if rank == 0 else \
+            ("%s (%s)" % (names[key], key) if names.get(key) else "added by %s" % key)
+        groups.append((name, these, [], these))
+        unplaced.difference_update(these)
+    for tid in sorted(unplaced, key=sort_key):
+        t = by_id[tid]
+        if docs[tid]:
+            name = docs[tid][0][:-len(".md")]
+        elif added[tid]:
+            ref = added[tid][0]
+            name = "%s (%s)" % (names[ref], ref) if names.get(ref) else "added by %s" % ref
+        else:
+            name = _task_name(t) or tid
+        groups.append((name, [tid], [], [tid]))
+
+    home = dict((m, n) for n, g in enumerate(groups) for m in g[3])
+    after = dict((n, set()) for n in range(len(groups)))
+    for n, g in enumerate(groups):
+        for m in g[3]:
+            for d in by_id[m].deps:
+                if d in home and home[d] != n and is_open(d):
+                    after[n].add(home[d])
+    first = dict((n, min(sort_key(m) for m in g[3])) for n, g in enumerate(groups))
+    order, left_groups = [], set(range(len(groups)))
+    while left_groups:
+        ready = [n for n in left_groups if not after[n] & left_groups]
+        pick = min(ready or left_groups, key=lambda n: first[n])
+        order.append(pick)
+        left_groups.discard(pick)
+
+    rows = []
+    for k, n in enumerate(order):
+        name, ids, whole, _ = groups[n]
+        rows.append(("%s — %s" % (_letters(k), _cell(name)), ids, whole))
+    return rows
+
+
+def _letters(k):
+    """A, B, … Z, AA, AB, … - a flow's handle by its row."""
+    out = ""
+    k += 1
+    while k:
+        k, r = divmod(k - 1, 26)
+        out = chr(ord("A") + r) + out
+    return out
+
+
+def takes_cell(ids, phases):
+    return " · ".join(["phase %s" % p for p in phases] + ([", ".join(ids)] if ids else []))
 
 
 # --------------------------------------------------------------------------
@@ -1970,6 +2746,62 @@ def cmd_wave(args):
     return 0
 
 
+def plan_texts(docs):
+    """{file name: text} for the plan-set files a flow's block reads."""
+    out = {}
+    for name in (TRACKER_FILE, QUESTIONS_FILE, DEFERRALS_FILE, AMENDMENTS_FILE):
+        path = os.path.join(docs, name)
+        if os.path.isfile(path):
+            out[name] = read(path)
+    return out
+
+
+def cmd_flow(args):
+    """Print a goal's generated block - from its flow file, or, with
+    --targets, from a proposed grouping printed first as the authored table to
+    correct. Writes nothing. A membership error prints with its ⚠ line and
+    exits 1."""
+    if (args.goal is None) == (not args.targets):
+        sys.stderr.write("tracker.py flow: name a flow file or a goal, or --targets with "
+                         "task ids - one of the two.\n")
+        return 2
+    docs = plan_dir(args)
+    _, _, tasks = load(docs)
+    texts = plan_texts(docs)
+    if args.targets:
+        ids = [i for part in args.targets for i in re.split(r"[,\s]+", part) if i]
+        by_id = index(tasks)
+        missing = [i for i in ids if i not in by_id]
+        cancelled = [i for i in ids if i in by_id and by_id[i].state == "cancelled"]
+        if missing or cancelled:
+            said = []
+            if missing:
+                said.append("no such task(s): %s" % ", ".join(missing))
+            if cancelled:
+                said.append("cancelled, so never a target: %s" % ", ".join(cancelled))
+            print("; ".join(said))
+            return 1
+        ctx = flow_context(texts)
+        rows = propose_flows(tasks, ids, ctx)
+        goal = {"goal": None, "targets": ids, "event": None, "rows": rows, "proposed": True}
+        print("## The flows, as chosen\n\n| Flow | Takes |\n|---|---|")
+        for cell, row_ids, phases in rows:
+            print("| %s | %s |" % (cell, takes_cell(row_ids, phases)))
+        print("")
+    else:
+        path = flow_path(args.goal, docs)
+        if path is None:
+            print("no flow file for '%s' - looked for that path, and for flows/FLOW-%s.md "
+                  "in %s" % (args.goal, args.goal, docs))
+            return 1
+        rel = os.path.relpath(os.path.abspath(docs), os.path.dirname(os.path.abspath(path)))
+        ctx = flow_context(texts, rel.replace(os.sep, "/"))
+        goal = parse_flow_file(read(path))
+    plan = lay_out(tasks, goal, ctx)
+    print(flows_block(plan, tasks, args.date))
+    return 1 if plan["errors"] else 0
+
+
 def cmd_theme(args):
     """Preview by default; --write is the opt-in, as the one command that writes."""
     if args.set not in THEMES:
@@ -2033,6 +2865,13 @@ def build_parser():
     w = sub.add_parser("wave", help="every startable chunk, why it was cut, and whether it "
                                     "runs together or alone")
     w.add_argument("--phase", help="limit to one phase")
+    f = sub.add_parser("flow", help="a goal's flows, printed as their generated block - "
+                                    "never written")
+    f.add_argument("goal", nargs="?",
+                   help="a flow file, or a goal's name - flows/FLOW-<NAME>.md in the plan set")
+    f.add_argument("--targets", nargs="+", metavar="ID",
+                   help="propose a grouping for a goal not yet written, from its target ids")
+    f.add_argument("--date", default="", help="absolute date to stamp the block with")
     th = sub.add_parser("theme", help="convert every glyph to a declared theme, in one pass")
     th.add_argument("--set", required=True, metavar="THEME",
                     help="the theme to convert to: %s" % ", ".join(sorted(THEMES)))
@@ -2050,7 +2889,7 @@ def build_parser():
 COMMANDS = {"lint": cmd_lint, "graph": cmd_graph, "next": cmd_next,
             "impact": cmd_impact, "id": cmd_id, "stats": cmd_stats,
             "chunk": cmd_chunk, "chart": cmd_chart, "theme": cmd_theme,
-            "wave": cmd_wave, "unplanned": cmd_unplanned}
+            "wave": cmd_wave, "flow": cmd_flow, "unplanned": cmd_unplanned}
 
 
 def main(argv=None):

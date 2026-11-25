@@ -9,7 +9,8 @@ is tagged in the source, references nothing points at,
 retired vocabulary that crept back, a Read: dispatched into superseded history,
 an area claiming `planned` with nothing that checked it, a reader-role that
 breaks its own six-field format, a machine path in anything the repository
-would publish - and, where `--root` has a history of its own, done tasks
+would publish, a goal's flow file whose generated block is stale or whose
+flows cannot reach the goal - and, where `--root` has a history of its own, done tasks
 against the commits that cite them and each environment's commit against the
 default branch. What those two establish without being a defect is one `info`
 line above the summary, which stays the last line.
@@ -656,7 +657,9 @@ MUST_BE_TAGGED = ("silent-wrong", "data-shape", "security")
 
 
 def parse_deferrals(text):
-    """Return {id: {'class':…, 'open': bool}} from a 13-DEFERRALS file."""
+    """Return {id: {'class':…, 'open': bool, …}} from a 13-DEFERRALS file.
+    `expires` is the rest of the entry's `Expires.` line, and `status` the
+    first word of its `Status.` - `accepted` is an open entry nobody owes."""
     open_part = text.split("## Closed")[0]
     entries = {}
     for part in (("open", open_part), ("closed", text[len(open_part):])):
@@ -666,9 +669,13 @@ def parse_deferrals(text):
             body_i = chunks[i + 1]
             cls = re.search(r"\*\*Class\.\*\*\s*`([a-z-]+)`", body_i)
             car = re.search(r"\*\*Carrier\.\*\*\s*task\s*\*\*(\d+\.\d+)\*\*", body_i)
+            exp = re.search(r"\*\*Expires\.\*\*[ \t]*(.*)", body_i)
+            status = re.search(r"\*\*Status\.\*\*[\s*]*([A-Za-z]+)", body_i)
             entries[chunks[i]] = {"class": cls.group(1) if cls else None,
                                   "carrier": car.group(1) if car else None,
-                                  "open": state == "open"}
+                                  "open": state == "open",
+                                  "expires": exp.group(1).strip() if exp else None,
+                                  "status": status.group(1).lower() if status else None}
     return entries
 
 
@@ -1830,9 +1837,74 @@ def check_history(files, root):
     return found + drift, notes + more
 
 
+# --------------------------------------------------------------------------
+# A goal's flow file, against the tracker it is a view of.
+#
+# The file's generated half is regenerated here with the one generator,
+# tracker.py's, and compared by structure - what each flow holds and how it is
+# laid out - never by the date or the done marks, so a box a run flips between
+# waves is not a stale block and a task added, cancelled, regrouped or
+# rewired is. tracker.py imports this module at its top, so the import runs
+# inside the check, when both are already loaded: one generator, no second
+# module, no subprocess whose output would have to be parsed back.
+
+FLOW_FINDING = {"task": "flow-task", "later": "flow-later", "uncovered": "flow-uncovered",
+                "no-goal": "flow-no-goal"}
+
+
+def check_flows(files):
+    """Errors: a stale generated block, a goal or flow naming a task that does
+    not exist or is cancelled, a flow waiting on an open task in a later flow,
+    a needed task no flow takes, a file naming no goal. Warnings: a member no
+    target needs waiting on an open task no flow takes - the goal can still be
+    reached - and every target done while the status still reads `Active` -
+    the status lags legitimately. A plan set with no `flows/` reports nothing."""
+    names = sorted(n for n in files if n.startswith("flows/")
+                   and re.match(r"^FLOW-.+\.md$", n[len("flows/"):]))
+    if not names or TRACKER_FILE not in files:
+        return []
+    import tracker                                           # at call time - see above
+    tasks, _ = tracker.parse_tasks(files[TRACKER_FILE],
+                                   tracker.parse_declaration(files.get("00-README.md", "")))
+    by_id = tracker.index(tasks)
+    ctx = tracker.flow_context(files)
+    out = []
+    for name in names:
+        goal = tracker.parse_flow_file(files[name])
+        plan = tracker.lay_out(tasks, goal, ctx)
+        for kind, message in plan["errors"]:
+            if kind in FLOW_FINDING:     # a dependency cycle is lint's to report
+                out.append(Finding("error", FLOW_FINDING[kind], name, message))
+        for _, message in plan["warnings"]:
+            out.append(Finding("warn", "flow-stranded", name,
+                               message + " — the goal can still be reached, and the flow "
+                               "will not finish what it took"))
+        fresh = tracker.flow_structure(tracker.flows_block(plan, tasks, ""))
+        if goal["block"] is None:
+            out.append(Finding("error", "flow-stale", name,
+                               "no generated block — regenerate it with tracker.py flow"))
+        else:
+            held = tracker.flow_structure(goal["block"])
+            if held != fresh:
+                at = next((k for k, (a, b) in enumerate(zip(held, fresh)) if a != b),
+                          min(len(held), len(fresh)))
+                line = (fresh[at] if at < len(fresh) else held[at]).strip()
+                out.append(Finding("error", "flow-stale", name,
+                                   "the generated block no longer matches the tracker, first "
+                                   "at: %s — regenerate it with tracker.py flow; a box flipped "
+                                   "since is never the reason" % _trim(line, 80)))
+        targets = plan["targets"]
+        if (goal["status"] or "").lower() == "active" and targets \
+                and all(by_id[t].state == "done" for t in targets):
+            out.append(Finding("warn", "flow-reached", name,
+                               "every target is done and the status still reads Active — "
+                               "it should read Reached, with the date"))
+    return out
+
+
 CHECKS = ("anchors", "forbidden-source", "forbidden-read", "registers",
           "stale-rationale", "authority-unverified", "deferral-tags", "orphans",
-          "vocabulary", "roles", "absolute-path", "commits", "drift")
+          "vocabulary", "roles", "absolute-path", "commits", "drift", "flows")
 
 
 def run(docs, root, notes=None):
@@ -1854,6 +1926,7 @@ def run(docs, root, notes=None):
     findings += check_absolute_paths(root)
     findings += check_retired_vocabulary(files)
     findings += check_roles(files)
+    findings += check_flows(files)
     order = {"error": 0, "warn": 1}
     findings.sort(key=lambda f: (order[f.severity], f.check, f.where or ""))
     return files, findings
