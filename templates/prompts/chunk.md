@@ -5,7 +5,8 @@
      and a prompt that was not prepared produces work that was not either.
 
      Once `tracker.py chunk <ids>` exists this file is generated, with the Read: lists already
-     resolved to anchors. Until then it is filled by hand from the task lines. -->
+     resolved to anchors. Until then it is filled by hand from the task lines. docs/ below means
+     wherever the plan set lives. -->
 
 Implement tasks **<IDS>** from `docs/10-PROGRESS-TRACKER.md`.
 

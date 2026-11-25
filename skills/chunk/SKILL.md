@@ -18,7 +18,7 @@ gates match and what "green" means. **For `--phase`, and only then**, also read
 
 | Check | If so |
 |---|---|
-| **No `docs/10-PROGRESS-TRACKER.md`** | **Stop.** There is nothing to execute against. `/kf:bootstrap` installs a plan set. |
+| **No plan set found** — no top-level directory holds `10-PROGRESS-TRACKER.md` — **or two** | **Stop.** None: there is nothing to execute against, and `/kf:bootstrap` installs a plan set. Two: name both and ask which is live. |
 | **A named task has an open dependency** | **Stop and say which.** Blocked is computed from `Deps:`, so this is a fact about the tracker, not a judgement call. |
 | **More than three ids** | **Ask before proceeding.** The limit is about what a person can review, not a quota — but it is not waived silently. |
 | **A named task is already `done`** | **Stop.** Re-doing it means editing a closed task's line. A defect becomes a new `Fix (corrects N.M)` task. |

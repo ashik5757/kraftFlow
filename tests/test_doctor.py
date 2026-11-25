@@ -1195,12 +1195,13 @@ class TestWhereThereIsNoPlanSet(unittest.TestCase):
     """A public clone has no plan set when the repository withholds it, and
     neither has an adopter's repository before `bootstrap`. That is *nothing to
     check*, which a pipeline has to tell from a failed check, so it exits 66 -
-    under `--strict` too. A plan directory that is there without its tracker is
-    a broken one, and it exits 1. **Neither may be a traceback**, and a broken
-    one may no longer pass as *0 file(s) checked*.
+    under `--strict` too. Two plan sets is a question only the person can
+    answer, so it exits 65. A directory `--docs` names that is there without
+    its tracker is a broken one, and it exits 1. **None may be a traceback**,
+    and a broken one may no longer pass as *0 file(s) checked*.
 
-    The script runs as a subprocess in a fresh temporary directory, so `docs`
-    and `.` are the default relative paths and nothing here depends on this
+    The script runs as a subprocess in a fresh temporary directory, so `.` is
+    the default root, the search reads it, and nothing here depends on this
     checkout."""
 
     def setUp(self):
@@ -1227,9 +1228,71 @@ class TestWhereThereIsNoPlanSet(unittest.TestCase):
         for word in words:
             self.assertIn(word, proc.stderr)
 
-    def test_an_absent_plan_directory_is_nothing_to_check_with_a_code_of_its_own(self):
+    def test_no_plan_set_found_is_nothing_to_check_with_a_code_of_its_own(self):
         self.assertOneSentence(self.run_doctor(), 66,
-                               "no plan set at 'docs'", "nothing to check", "/kf:bootstrap")
+                               "no plan set found here", "10-PROGRESS-TRACKER.md",
+                               "nothing to check", "/kf:bootstrap", "--docs")
+
+    def test_a_docs_directory_without_a_tracker_is_a_projects_own_docs(self):
+        """Found by search, a `docs/` with no tracker in it is the project's own
+        documentation - a site, an older plan - and not a broken plan set, even
+        where it holds a file a plan set might."""
+        self.write("docs/index.md", "# Our documentation\n")
+        self.write("docs/13-DEFERRALS.md", REGISTER)
+        for argv in ([], ["--strict"]):
+            with self.subTest(argv=argv):
+                self.assertOneSentence(self.run_doctor(*argv), 66, "no plan set found")
+
+    def test_a_plan_set_in_another_top_level_directory_is_found(self):
+        """Beside a `docs/` that is the project's own, the plan set is read from
+        the directory holding the tracker - and only that one is checked."""
+        self.write("docs/index.md", "# Our documentation\n")
+        self.write("docs/guide.md", "# A guide\n")
+        self.write("plan/10-PROGRESS-TRACKER.md", "# 10\n")
+        proc = self.run_doctor()
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""))
+        self.assertIn("1 file(s) checked · 0 error(s)", proc.stdout)
+
+    def test_two_plan_sets_are_named_and_neither_is_checked(self):
+        """A tracker in `docs/` does not end the search: every top-level
+        directory is checked, `docs/` is named first and the rest in order, and
+        the code is its own - under `--strict` too."""
+        for directory in ("zeta", "docs", "alpha"):
+            self.write(directory + "/10-PROGRESS-TRACKER.md", "# 10\n")
+        expected = self.run_doctor().stderr
+        for argv in ([], ["--strict"]):
+            with self.subTest(argv=argv):
+                proc = self.run_doctor(*argv)
+                self.assertOneSentence(proc, 65, "3 plan sets found here", "--docs")
+                self.assertEqual(proc.stderr, expected)
+        names = [expected.index("'%s'" % d) for d in ("docs", "alpha", "zeta")]
+        self.assertEqual(names, sorted(names), expected)
+
+    def test_docs_names_one_outright_and_nothing_is_searched(self):
+        self.write("docs/10-PROGRESS-TRACKER.md", "# 10\n")
+        self.write("old-plan/10-PROGRESS-TRACKER.md", "# 10\n")
+        self.write("old-plan/01-OVERVIEW.md", "# 01\n")
+        for directory, count in (("docs", 1), ("old-plan", 2)):
+            with self.subTest(docs=directory):
+                proc = self.run_doctor("--docs", directory)
+                self.assertEqual((proc.returncode, proc.stderr), (0, ""))
+                self.assertIn("%d file(s) checked" % count, proc.stdout)
+
+    def test_the_search_reads_the_root_not_the_working_directory(self):
+        """`--root` names the repository, so its top-level directories are the
+        candidates - and the plan set named is a path `--docs` would take."""
+        self.write("docs/10-PROGRESS-TRACKER.md", "# 10\n")
+        self.write("docs/01-OVERVIEW.md", "# 01\n")
+        self.write("app/plan/10-PROGRESS-TRACKER.md", "# 10\n")
+        proc = self.run_doctor("--root", "app")
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""))
+        self.assertIn("1 file(s) checked", proc.stdout)
+        self.write("app/docs/10-PROGRESS-TRACKER.md", "# 10\n")
+        self.assertOneSentence(self.run_doctor("--root", "app"), 65,
+                               "2 plan sets found under 'app', in '%s' and '%s'"
+                               % (os.path.join("app", "docs"), os.path.join("app", "plan")))
+        self.assertOneSentence(self.run_doctor("--root", "nowhere"), 66,
+                               "no plan set found under 'nowhere'")
 
     def test_strict_changes_nothing_when_there_is_nothing_to_check(self):
         """With nothing read there is no warning for `--strict` to promote."""
@@ -1242,21 +1305,22 @@ class TestWhereThereIsNoPlanSet(unittest.TestCase):
         self.assertOneSentence(self.run_doctor("--docs", "plans/here"), 66,
                                "no plan set at 'plans/here'")
 
-    def test_a_plan_directory_without_its_tracker_is_broken_and_fails(self):
-        """The condition is the directory itself. A `docs/` that has lost its
-        tracker is a broken checkout, not a public one - and run on, an empty
-        one passed as *0 file(s) checked, 0 error(s)*."""
+    def test_a_named_plan_directory_without_its_tracker_is_broken_and_fails(self):
+        """Where `--docs` names it, the condition is the directory itself. A
+        plan directory that has lost its tracker is a broken checkout, not a
+        public one - and run on, an empty one passed as *0 file(s) checked,
+        0 error(s)*."""
         os.makedirs(os.path.join(self.dir, "docs"))
         for argv in ([], ["--strict"]):
             with self.subTest(argv=argv):
-                self.assertOneSentence(self.run_doctor(*argv), 1,
+                self.assertOneSentence(self.run_doctor("--docs", "docs", *argv), 1,
                                        "'docs'", "10-PROGRESS-TRACKER.md", "broken")
         self.write("docs/13-DEFERRALS.md", REGISTER)
-        self.assertOneSentence(self.run_doctor(), 1, "10-PROGRESS-TRACKER.md")
+        self.assertOneSentence(self.run_doctor("--docs", "docs"), 1, "10-PROGRESS-TRACKER.md")
 
     def test_a_plan_directory_with_its_tracker_is_checked_as_before(self):
-        """The tracker is the one file required. Everything else a set may
-        lack is a finding, as it was."""
+        """Found in `docs/` by its tracker, the one file required. Everything
+        else a set may lack is a finding, as it was."""
         self.write("docs/10-PROGRESS-TRACKER.md", "# 10\n")
         proc = self.run_doctor()
         self.assertEqual((proc.returncode, proc.stderr), (0, ""))

@@ -19,6 +19,7 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 
+import doctor  # noqa: E402
 import tracker  # noqa: E402
 
 SCRIPT = os.path.join(ROOT, "scripts", "tracker.py")
@@ -1095,12 +1096,13 @@ class TestWhereThereIsNoPlanSet(unittest.TestCase):
     """A public clone has no plan set when the repository withholds it, and
     neither has an adopter's repository before `bootstrap`. That is *nothing to
     check*, which a pipeline has to tell from a failed check, so it exits 66.
-    A plan directory that is there without a file every plan set has is a
-    broken one, and it exits 1. **Neither may be a traceback** - that is red
+    Two plan sets is a question only the person can answer, so it exits 65. A
+    directory `--docs` names that is there without a file every plan set has
+    is a broken one, and it exits 1. **None may be a traceback** - that is red
     for the wrong reason, and it reads exactly like a check that failed.
 
-    The script runs as a subprocess in a fresh temporary directory, so `docs`
-    is the default relative path and nothing here depends on this checkout."""
+    The script runs as a subprocess in a fresh temporary directory, so the
+    search reads that directory and nothing here depends on this checkout."""
 
     def setUp(self):
         self.dir = tempfile.mkdtemp()
@@ -1126,9 +1128,72 @@ class TestWhereThereIsNoPlanSet(unittest.TestCase):
         for word in words:
             self.assertIn(word, proc.stderr)
 
-    def test_an_absent_plan_directory_is_nothing_to_check_with_a_code_of_its_own(self):
+    def plan_set(self, directory):
+        self.write(directory + "/00-README.md", ASCII_README)
+        self.write(directory + "/10-PROGRESS-TRACKER.md",
+                   tracker_text("- [ ] **1.1** a.", "  - **Deps:** —"))
+
+    def test_no_plan_set_found_is_nothing_to_check_with_a_code_of_its_own(self):
         self.assertOneSentence(self.run_tracker("lint"), 66,
-                               "no plan set at 'docs'", "nothing to check", "/kf:bootstrap")
+                               "no plan set found here", "10-PROGRESS-TRACKER.md",
+                               "nothing to check", "/kf:bootstrap", "--docs")
+
+    def test_a_docs_directory_without_a_tracker_is_a_projects_own_docs(self):
+        """Found by search, a `docs/` with no tracker in it is the project's own
+        documentation - a site, an older plan - and not a broken plan set."""
+        self.write("docs/index.md", "# Our documentation\n")
+        self.write("docs/00-README.md", ASCII_README)
+        for argv in READERS:
+            with self.subTest(command=argv[0]):
+                self.assertOneSentence(self.run_tracker(*argv), 66, "no plan set found")
+
+    def test_only_a_top_level_directory_is_a_candidate(self):
+        """The plan set is a top-level directory, so a tracker further down - a
+        worked example, a template - is never the one read."""
+        self.plan_set("examples/shop/docs")
+        self.write("templates/docs/10-PROGRESS-TRACKER.md", "# 10\n")
+        self.assertOneSentence(self.run_tracker("lint"), 66, "no plan set found")
+
+    def test_a_plan_set_in_another_top_level_directory_is_found(self):
+        """Beside a `docs/` that is the project's own, the plan set is read from
+        the directory holding the tracker."""
+        self.write("docs/index.md", "# Our documentation\n")
+        self.plan_set("plan")
+        proc = self.run_tracker("lint")
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""))
+        self.assertIn("0 error(s)", proc.stdout)
+        proc = self.run_tracker("chunk", "1.1")
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""))
+        self.assertIn("`plan/10-PROGRESS-TRACKER.md`", proc.stdout)
+
+    def test_two_plan_sets_are_named_and_neither_is_read(self):
+        """A tracker in `docs/` does not end the search: every top-level
+        directory is checked, `docs/` is named first and the rest in order, and
+        the code is its own - neither a pass nor nothing to check."""
+        for directory in ("zeta", "docs", "alpha"):
+            self.plan_set(directory)
+        expected = self.run_tracker("lint").stderr
+        for argv in READERS:
+            with self.subTest(command=argv[0]):
+                proc = self.run_tracker(*argv)
+                self.assertOneSentence(proc, 65, "3 plan sets found here", "--docs")
+                self.assertEqual(proc.stderr, expected)
+        names = [expected.index("'%s'" % d) for d in ("docs", "alpha", "zeta")]
+        self.assertEqual(names, sorted(names), expected)
+
+    def test_two_plan_sets_neither_in_docs_are_named_in_order(self):
+        self.plan_set("plan-b")
+        self.plan_set("plan-a")
+        self.assertOneSentence(self.run_tracker("lint"), 65,
+                               "2 plan sets found here, in 'plan-a' and 'plan-b'")
+
+    def test_docs_names_one_outright_and_nothing_is_searched(self):
+        self.plan_set("docs")
+        self.plan_set("old-plan")
+        for directory in ("docs", "old-plan"):
+            with self.subTest(docs=directory):
+                proc = self.run_tracker("--docs", directory, "lint")
+                self.assertEqual((proc.returncode, proc.stderr), (0, ""))
 
     def test_every_command_that_reads_the_plan_set_says_the_same(self):
         """Fixed once, in the loader they share - so `graph` is not the one
@@ -1144,18 +1209,20 @@ class TestWhereThereIsNoPlanSet(unittest.TestCase):
         self.assertOneSentence(self.run_tracker("--docs", "plans/here", "graph"), 66,
                                "no plan set at 'plans/here'")
 
-    def test_a_plan_directory_without_its_tracker_is_broken_and_fails(self):
-        """The condition is the directory itself. A `docs/` that has lost its
-        tracker is a broken checkout, not a public one: read as *nothing to
-        check*, it would pass a pipeline on nothing."""
+    def test_a_named_plan_directory_without_its_tracker_is_broken_and_fails(self):
+        """Where `--docs` names it, the condition is the directory itself. A
+        plan directory that has lost its tracker is a broken checkout, not a
+        public one: read as *nothing to check*, it would pass a pipeline on
+        nothing."""
         self.write("docs/00-README.md", ASCII_README)
         for argv in READERS:
             with self.subTest(command=argv[0]):
-                self.assertOneSentence(self.run_tracker(*argv), 1,
+                self.assertOneSentence(self.run_tracker("--docs", "docs", *argv), 1,
                                        "'docs'", "10-PROGRESS-TRACKER.md", "broken")
 
     def test_a_plan_directory_without_its_readme_is_broken_and_fails(self):
-        """Every command reads the glyph declaration in `00-README.md`."""
+        """Every command reads the glyph declaration in `00-README.md`, so a
+        directory the search finds by its tracker is broken without one."""
         self.write("docs/10-PROGRESS-TRACKER.md", ASCII_TRACKER)
         self.assertOneSentence(self.run_tracker("lint"), 1, "00-README.md", "broken")
         self.assertOneSentence(self.run_tracker("graph"), 1, "00-README.md", "broken")
@@ -1166,10 +1233,8 @@ class TestWhereThereIsNoPlanSet(unittest.TestCase):
         self.assertEqual(proc.returncode, 2)
         self.assertNotIn("Traceback", proc.stderr)
 
-    def test_a_complete_plan_set_is_read_as_before(self):
-        self.write("docs/00-README.md", ASCII_README)
-        self.write("docs/10-PROGRESS-TRACKER.md",
-                   tracker_text("- [ ] **1.1** a.", "  - **Deps:** —"))
+    def test_a_complete_plan_set_in_docs_is_found_and_read_as_before(self):
+        self.plan_set("docs")
         proc = self.run_tracker("lint")
         self.assertEqual((proc.returncode, proc.stderr), (0, ""))
         self.assertIn("0 error(s)", proc.stdout)
@@ -1242,6 +1307,35 @@ class TestLintFromTheCommandLine(unittest.TestCase):
         self.assertEqual(self.dead("[ops](../references/ops.md#where-it-ends-end)"), (0, 0))
         self.assertEqual(self.dead("[ops](../references/ops.md#end)"), (1, 1))
         self.assertEqual(self.dead("[ops](../references/gone.md#6-cicd)"), (1, 1))
+
+
+class TestOneSearchRule(unittest.TestCase):
+    def test_the_search_is_doctors(self):
+        """`lint` and `doctor` must read the same plan set, so one search finds
+        it, and it lives in doctor.py - with the exception it raises and the
+        codes it exits with. The behaviour of each entry point is held by its
+        own command-line tests."""
+        self.assertIs(tracker.doctor, doctor)
+        for name in ("find_plan_set", "EX_DATAERR", "DEFAULT_PLAN_DIR"):
+            with self.subTest(name=name):
+                self.assertNotIn(name, vars(tracker))
+        self.assertIs(tracker.PlanSetUnreadable, doctor.PlanSetUnreadable)
+        self.assertIs(tracker.EX_NOINPUT, doctor.EX_NOINPUT)
+
+        asked = []
+        real = doctor.find_plan_set
+
+        def found(where):
+            asked.append(where)
+            return "plan"
+        doctor.find_plan_set = found
+        self.addCleanup(setattr, doctor, "find_plan_set", real)
+        args = tracker.build_parser().parse_args(["lint"])
+        self.assertEqual(tracker.plan_dir(args), "plan")
+        self.assertEqual(asked, [os.curdir])
+        named = tracker.build_parser().parse_args(["--docs", "mine", "lint"])
+        self.assertEqual(tracker.plan_dir(named), "mine")
+        self.assertEqual(asked, [os.curdir])         # named outright, nothing searched
 
 
 class TestOneAnchorRule(unittest.TestCase):

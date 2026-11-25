@@ -19,6 +19,9 @@ previous team's docs>. Where it disagrees with this plan, **the plan wins**.
 
 Conflicts between inputs resolve in this order, deterministically:
 
+<!-- docs/ means wherever the plan set lives - the top-level directory holding
+     10-PROGRESS-TRACKER.md - and docs/_<OtherTeam>/ is relative to that directory. -->
+
 ```
 1. docs/ (this plan)              <- wins over everything below
 2. <the upstream spec, version and date>

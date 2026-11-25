@@ -19,12 +19,18 @@ Python 3 standard library only. Reads; never writes.
 Usage:
     python scripts/doctor.py [--docs DIR] [--root DIR] [--strict]
 
+Without --docs the plan set is found by search: the one top-level directory of
+--root that holds 10-PROGRESS-TRACKER.md. Every top-level directory is checked,
+and docs/ is named first.
+
 Exit codes:
     0   clean
-    1   an error, a warning under --strict, or a plan directory that is there
-        without its tracker
+    1   an error, a warning under --strict, or a directory --docs names that is
+        there without its tracker
     2   a command line this script cannot use
-    66  no plan directory at all, so there was nothing to check
+    65  more than one plan set found, each one named; name one with --docs
+    66  no plan set found, or none at the directory --docs names, so there was
+        nothing to check
 """
 
 import argparse
@@ -57,6 +63,15 @@ TRACKER_FILE = "10-PROGRESS-TRACKER.md"
 # read*, and it is not 1 on purpose: a pipeline has to tell a checkout with
 # nothing to check from a check that failed.
 EX_NOINPUT = 66
+
+# The sysexits value for "the input data was incorrect", written out for the
+# same reason. Here it means *more than one plan set was found*: a state of the
+# repository rather than of the command line, so not argparse's 2, and a
+# failure rather than nothing to check, so not 66.
+EX_DATAERR = 65
+
+# The one directory named first when the search finds more than one.
+DEFAULT_PLAN_DIR = "docs"
 
 
 def _utf8_stdout():
@@ -216,16 +231,58 @@ def link_anchors(docs, target):
     return github_anchors(text) if leaves_plan_set(target) else anchors_of(text)
 
 
+def find_plan_set(root):
+    """The plan directory, found by search when `--docs` names none.
+
+    **A candidate is a top-level directory of `root`, and it is a plan set
+    when it directly holds the tracker.** Every one is checked, always: a
+    tracker in `docs/` does not end the search, because beside a live plan set
+    is exactly where a stale copy would hide. `docs/` is looked at first, and
+    that fixes only the order two are named in.
+
+    One found is the plan set. **None is nothing to check** - a public clone of
+    a repository that withholds its plan set, an adopter's repository before
+    `bootstrap` - and a `docs/` with no tracker in it is a project's own docs,
+    not a broken plan set. **Two or more is a question only the person can
+    answer**, so every one is named and none is read.
+
+    Written once, here: tracker.py calls it, so `lint` and `doctor` always
+    read the same plan set.
+    """
+    try:
+        names = sorted(os.listdir(root))
+    except OSError:
+        names = []
+    found = [n for n in names if os.path.isfile(os.path.join(root, n, TRACKER_FILE))]
+    found.sort(key=lambda n: n != DEFAULT_PLAN_DIR)          # stable: the rest stay sorted
+    here = os.path.normpath(root) == os.curdir
+    paths = [n if here else os.path.join(root, n) for n in found]
+    place = "here" if here else "under '%s'" % root
+    if not paths:
+        raise PlanSetUnreadable(
+            "no plan set found %s - no top-level directory holds %s - so there "
+            "is nothing to check; run /kf:bootstrap to write one, or name its "
+            "directory with --docs" % (place, TRACKER_FILE), EX_NOINPUT)
+    if len(paths) > 1:
+        named = ["'%s'" % p for p in paths]
+        raise PlanSetUnreadable(
+            "%d plan sets found %s, in %s and %s; name the one to read with "
+            "--docs" % (len(paths), place, ", ".join(named[:-1]), named[-1]),
+            EX_DATAERR)
+    return paths[0]
+
+
 def collect(docs):
     """Return {relative path: text} for every markdown file in the plan set.
 
-    **The condition for *no plan set* is the directory itself.** Absent, there
-    is nothing to check - a public clone of a repository that withholds its
-    plan set, or an adopter's repository before `bootstrap` - and that exits
-    EX_NOINPUT. Present without its tracker, the one file every plan set has,
-    it is a broken plan set rather than an absent one, and it fails - an empty
-    one used to pass, as *0 file(s) checked, 0 error(s)*. An absent directory
-    used to reach `os.listdir` and print a traceback where a sentence belonged.
+    `docs` is the plan directory, found by search or named by `--docs`.
+    **Named and absent, there is nothing to check**, and it exits EX_NOINPUT
+    as finding none does. **Named and present without its tracker, the one
+    file every plan set has, it is a broken plan set** rather than an absent
+    one, and it fails - an empty one used to pass, as *0 file(s) checked,
+    0 error(s)*. The search finds no directory without its tracker, so that
+    reading holds only where `--docs` named one. An absent directory used to
+    reach `os.listdir` and print a traceback where a sentence belonged.
     """
     if not os.path.exists(docs):
         raise PlanSetUnreadable(
@@ -1737,15 +1794,19 @@ def run(docs, root, notes=None):
 def main(argv=None):
     _utf8_stdout()
     p = argparse.ArgumentParser(prog="doctor.py", description=__doc__.split("\n")[0])
-    p.add_argument("--docs", default="docs")
-    p.add_argument("--root", default=".")
+    p.add_argument("--docs", default=None,
+                   help="the plan directory (default: the one top-level directory "
+                        "of --root holding %s, found by search)" % TRACKER_FILE)
+    p.add_argument("--root", default=".",
+                   help="the repository (default: the current directory)")
     p.add_argument("--strict", action="store_true",
                    help="fail on warnings too — the CI mode")
     args = p.parse_args(argv)
 
     notes = []
     try:
-        files, findings = run(args.docs, args.root, notes)
+        docs = args.docs if args.docs is not None else find_plan_set(args.root)
+        files, findings = run(docs, args.root, notes)
     except PlanSetUnreadable as why:
         # Ahead of --strict on purpose: with nothing read there is no warning
         # for it to promote, and the code has to mean the same in CI.

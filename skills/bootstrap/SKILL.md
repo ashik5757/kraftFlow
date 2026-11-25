@@ -15,7 +15,7 @@ disable-model-invocation: true
 
 | Check | If so |
 |---|---|
-| **`docs/10-PROGRESS-TRACKER.md` already exists** | **Stop.** This project is already bootstrapped. Adding a phase is `/kf:plan`; changing live tasks is `/kf:amend`. |
+| **A plan set is found** — `docs/` or any top-level directory holding `10-PROGRESS-TRACKER.md` | **Stop, naming every one found.** This project is already bootstrapped. Adding a phase is `/kf:plan`; changing live tasks is `/kf:amend`. |
 | **The system is deployed, with users or real data** | **That is Path D — say so and switch to it.** Never approximate it with Path B, which assumes no users and no real data: that assumption is what authorises destructive work. |
 | **A prior `CLAUDE.md`, `AGENTS.md` or `.cursorrules` exists** | Ask whether to absorb it into the `R-#` set or replace it. **Never leave two rule files side by side** — that is the exact state the guardrails interview exists to prevent. |
 
@@ -74,7 +74,7 @@ Each step feeds the next. Skipping one makes a later one guesswork.
 
 | Write | Never write |
 |---|---|
-| the derived set in `docs/`, from `${CLAUDE_PLUGIN_ROOT}/templates/docs/` | **any code, ever** |
+| the derived set in `docs/` — wherever the plan set lives — from `${CLAUDE_PLUGIN_ROOT}/templates/docs/` | **any code, ever** |
 | `CLAUDE.md` from `${CLAUDE_PLUGIN_ROOT}/templates/CLAUDE.md` | tests |
 | `.claude/settings.json` from the template for the chosen git rung — `${CLAUDE_PLUGIN_ROOT}/templates/claude-settings.json` for `none`, else `claude-settings-<rung>.json` beside it | configuration beyond those three |
 

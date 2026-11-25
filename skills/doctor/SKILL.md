@@ -19,8 +19,8 @@ own claims** — the things that are individually valid and collectively wrong.
 ```
 python "${CLAUDE_PLUGIN_ROOT}/scripts/doctor.py"              # report; exits 1 on errors only
 python "${CLAUDE_PLUGIN_ROOT}/scripts/doctor.py" --strict     # warnings fail too — the CI mode
-# exit 66: no plan directory at --docs — nothing to check; report it so, never as a pass
-# exit 1, one sentence: the directory is there without its tracker — broken, not absent
+# exit 66: no plan set found — nothing to check; report it so, never as a pass
+# exit 65: two plan sets found, each named — stop and ask which is live; never a pass
 ```
 
 **Where the script is absent, run the checks by hand.** Every one is something a careful reader

@@ -65,7 +65,8 @@ Resolve the `Read:` annotation and read those sections. **Not the files they liv
 sections.** The property this whole method exists to produce is that *a fresh agent, given only
 `docs/` and a task id, can implement that task correctly without reading the rest of the
 codebase*, and a chunk that opens five files out of curiosity has already spent the budget that
-property buys.
+property buys. **`docs/` here means wherever the plan set lives** — the top-level directory
+holding `10-PROGRESS-TRACKER.md`.
 
 **What is assumed for every task is stated once in the tracker and is not in any `Read:` list.**
 Read it once per session, not once per task.

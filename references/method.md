@@ -33,6 +33,10 @@ against it: a change that makes task lines less self-contained is a regression, 
 looks. The practical payoff is that context windows stay small and work stays resumable — across
 sessions, across agents, and across months.
 
+**`docs/` here means wherever the plan set lives** — the top-level directory holding
+`10-PROGRESS-TRACKER.md`, found by search (`references/doc-set.md` §1) — and a path under it,
+`docs/_prior/` among them, is relative to that directory.
+
 ---
 
 ## 2. The source-of-truth ladder

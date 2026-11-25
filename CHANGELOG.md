@@ -25,6 +25,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `references/doc-set.md` places what lives beside the numbered set — `docs/plans/` and
   `docs/flows/` — and says neither outranks the tracker; `references/tracker.md` lists the
   `flows` generated block.
+- **The plan set is found wherever it lives.** Given no `--docs`, `tracker.py` and `doctor.py`
+  look in every top-level directory for the one holding `10-PROGRESS-TRACKER.md`, so a project
+  whose `docs/` is already its own documentation can keep its plan set beside it. **Two found is
+  a new exit code, `65`**, after one sentence naming both; none found is still `66`, *nothing to
+  check*.
 
 ### Changed
 
@@ -32,6 +37,15 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   that used it is retitled *Order*, the design-doc template's section *Design flows that must
   change* is now *Behaviours that must change*, and the frontend guidance for the security file
   speaks of *the sign-in sequence*.
+- **Every skill looks for the plan set the same way.** A stop check reads *no plan set found*
+  rather than naming `docs/10-PROGRESS-TRACKER.md`, and stops on two, naming both; `method`
+  applies wherever a plan set is found; each reference and template says once that `docs/` means
+  wherever the plan set lives.
+- **A `docs/` without a tracker is no longer a broken plan set** — it is a project's own docs,
+  and reads as none found (`66`). A directory `--docs` names without its tracker still fails
+  with `1`.
+- **`doctor.py --root DIR` without `--docs` reads the plan set it finds under `DIR`**, where it
+  read `./docs` before.
 
 ## [0.1.0] - 2026-11-25
 

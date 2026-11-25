@@ -397,7 +397,9 @@ stale rather than quietly wrong**:
 | `flows` | a goal's flows — each one's waves and chunks, the arrows, what must be resolved first, and how they were computed — **in the goal's flow file under `docs/flows/`, not in the tracker** | `tracker.py` |
 
 **`flows` is the one block kept outside the tracker**, because a goal is not a task and changes on
-its own schedule; its rules are `references/orchestration.md` §7.
+its own schedule; its rules are `references/orchestration.md` §7. **`docs/` here means wherever
+the plan set lives** — the top-level directory holding `10-PROGRESS-TRACKER.md` — and
+`docs/flows/` is relative to that directory.
 
 **Scope is the total as it stood, never the total today drawn at every point.** Drawn that way
 the line is flat across the whole history, and the failure is silent: a flat line reads as a plan

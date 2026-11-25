@@ -36,7 +36,7 @@ allocates.
 
 | Artifact | Holds |
 |---|---|
-| `docs/plans/PLAN-<TOPIC>.md` | the design, from `${CLAUDE_PLUGIN_ROOT}/templates/docs/plans/PLAN-TOPIC.md` |
+| `docs/plans/PLAN-<TOPIC>.md` — `docs/` meaning wherever the plan set lives | the design, from `${CLAUDE_PLUGIN_ROOT}/templates/docs/plans/PLAN-TOPIC.md` |
 | New `D-#` entries | every choice this change settles |
 | New `Q-#` / `QS-#` entries | every choice it leaves open — **each with a ⭐ default** |
 | `01 §4.1` updates | only if a locked word moved meaning |

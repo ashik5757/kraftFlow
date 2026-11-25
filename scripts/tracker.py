@@ -10,14 +10,21 @@ The grammar it implements is specified in references/tracker.md. Where the two
 disagree, the reference wins and this file is the defect.
 
 Usage:
-    python scripts/tracker.py lint [--docs DIR]
+    python scripts/tracker.py [--docs DIR] <command> ...
+
+Without --docs the plan set is found by search: the one top-level directory
+here that holds 10-PROGRESS-TRACKER.md. Every top-level directory is checked,
+and docs/ is named first.
 
 Exit codes:
     0   clean
     1   a check failed, a task named does not exist, or the plan directory is
-        there without a file every plan set has
+        there without a file every plan set has - without its tracker, only
+        where --docs names it, since the search finds no such directory
     2   a command line this script cannot use
-    66  no plan directory at all, so there was nothing to check
+    65  more than one plan set found, each one named; name one with --docs
+    66  no plan set found, or none at the directory --docs names, so there was
+        nothing to check
 """
 
 import argparse
@@ -29,10 +36,11 @@ import re
 import sys
 
 # The anchor rules - what a link inside a plan set may name, and what a link
-# into a file that ships may name - live in doctor.py beside this file, and are
-# imported rather than copied: two implementations of one rule agree only where
-# their tests happen to reach. The cost is that this script needs doctor.py
-# next to it, and both ship together in `scripts/`.
+# into a file that ships may name - and the search that finds the plan set live
+# in doctor.py beside this file, and are imported rather than copied: two
+# implementations of one rule agree only where their tests happen to reach. The
+# cost is that this script needs doctor.py next to it, and both ship together
+# in `scripts/`.
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
@@ -1270,19 +1278,11 @@ TRACKER_FILE = "10-PROGRESS-TRACKER.md"
 README_FILE = "00-README.md"
 AMENDMENTS_FILE = "12-AMENDMENTS.md"
 
-# The sysexits value for "an input file did not exist", written out because
-# `os.EX_NOINPUT` exists only on Unix. Here it means *there is no plan set to
-# read*, and it is not 1 on purpose: a pipeline has to tell a checkout with
-# nothing to check from a check that failed.
-EX_NOINPUT = 66
-
-
-class PlanSetUnreadable(Exception):
-    """Why the plan set cannot be read: one sentence, and the exit code."""
-
-    def __init__(self, sentence, code):
-        Exception.__init__(self, sentence)
-        self.code = code
+# Why a plan set cannot be read, and the code it exits with, are doctor's, as
+# the search that finds the plan set is - so a code cannot mean one thing to
+# `lint` and another to `doctor`. Named here because this script raises them too.
+PlanSetUnreadable = doctor.PlanSetUnreadable
+EX_NOINPUT = doctor.EX_NOINPUT
 
 
 def read(path):
@@ -1290,15 +1290,26 @@ def read(path):
         return fh.read()
 
 
+def plan_dir(args):
+    """The plan directory: the one `--docs` names, else the one doctor's
+    search finds from here. Looked for when a command first reads it, so a
+    command line the command cannot use is still a usage error, decided before
+    anything is read."""
+    if args.docs is None:
+        args.docs = doctor.find_plan_set(os.curdir)
+    return args.docs
+
+
 def read_plan_set(docs):
     """(tracker text, README text) - the two files every command here reads.
 
-    **The condition for *no plan set* is the directory itself.** Absent, there
-    is nothing to check - a public clone of a repository that withholds its
-    plan set, or an adopter's repository before `bootstrap` - and that exits
-    EX_NOINPUT. Present without either file, it is a broken plan set rather
-    than an absent one, and it fails as a failed check does. Both used to reach
-    `open` and print a traceback where a sentence belonged.
+    `docs` is the plan directory, found by search or named by `--docs`.
+    **Named and absent, there is nothing to check**, and it exits EX_NOINPUT
+    as finding none does. **Present without either file, it is a broken plan
+    set** rather than an absent one, and it fails as a failed check does - the
+    tracker missing only where `--docs` named the directory, since the search
+    finds none without one. Both used to reach `open` and print a traceback
+    where a sentence belonged.
     """
     if not os.path.exists(docs):
         raise PlanSetUnreadable(
@@ -1342,10 +1353,11 @@ def read_anchors(tracker_text, readme_text, docs):
 
 
 def cmd_lint(args):
-    tracker_text, readme_text = read_plan_set(args.docs)
+    docs = plan_dir(args)
+    tracker_text, readme_text = read_plan_set(docs)
     findings = lint(tracker_text, readme_text,
-                    anchors=read_anchors(tracker_text, readme_text, args.docs),
-                    records_text=separate_records(args.docs))
+                    anchors=read_anchors(tracker_text, readme_text, docs),
+                    records_text=separate_records(docs))
     errors = [f for f in findings if f.severity == "error"]
     warns = [f for f in findings if f.severity == "warn"]
     for f in findings:
@@ -1365,7 +1377,7 @@ def load(docs):
 
 
 def cmd_graph(args):
-    _, _, tasks = load(args.docs)
+    _, _, tasks = load(plan_dir(args))
     length, chains = longest_chains(tasks)
     depth = layers(tasks)
     print("tasks: %d · layers: %d" % (len(tasks), max(depth.values()) if depth else 0))
@@ -1384,7 +1396,7 @@ def cmd_graph(args):
 
 
 def cmd_next(args):
-    _, _, tasks = load(args.docs)
+    _, _, tasks = load(plan_dir(args))
     ready = startable(tasks)
     print("startable now (%d): %s" % (len(ready), ", ".join(ready) or "nothing"))
     waiting = awaiting_verification(tasks)
@@ -1397,7 +1409,7 @@ def cmd_next(args):
 
 
 def cmd_impact(args):
-    _, _, tasks = load(args.docs)
+    _, _, tasks = load(plan_dir(args))
     if args.id not in index(tasks):
         print("no such task: %s" % args.id)
         return 1
@@ -1408,13 +1420,13 @@ def cmd_impact(args):
 
 
 def cmd_id(args):
-    _, _, tasks = load(args.docs)
+    _, _, tasks = load(plan_dir(args))
     print(next_id(tasks, args.phase))
     return 0
 
 
 def cmd_stats(args):
-    _, _, tasks = load(args.docs)
+    _, _, tasks = load(plan_dir(args))
     by_state, by_phase = stats(tasks)
     total = len(tasks)
     done = by_state.get("done", 0)
@@ -1431,7 +1443,7 @@ def cmd_stats(args):
 
 def cmd_chunk(args):
     """Generate a chunk prompt with the Read: lists already resolved."""
-    _, _, tasks = load(args.docs)
+    _, _, tasks = load(plan_dir(args))
     by_id = index(tasks)
     missing = [i for i in args.ids if i not in by_id]
     if missing:
@@ -1444,7 +1456,7 @@ def cmd_chunk(args):
 
     out = ["# Chunk — %s" % ", ".join(args.ids), ""]
     out.append("Implement tasks **%s** from `%s/10-PROGRESS-TRACKER.md`."
-               % (", ".join(args.ids), args.docs))
+               % (", ".join(args.ids), plan_dir(args)))
     out += ["", "## The tasks, as written", ""]
     for t in chosen:
         out.append("- [%s] **%s** %s" % (t.glyph, t.id, t.title))
@@ -1502,12 +1514,13 @@ def cmd_chunk(args):
 
 
 def cmd_chart(args):
-    text, _, tasks = load(args.docs)
+    docs = plan_dir(args)
+    text, _, tasks = load(docs)
     if args.by_phase:
         print(chart_by_phase(tasks))
         return 0
-    rows = series(tasks, text, separate_records(args.docs),
-                  commit_dates(plan_root(args.docs)))
+    rows = series(tasks, text, separate_records(docs),
+                  commit_dates(plan_root(docs)))
     if args.ascii:
         print(chart_ascii(rows))
         return 0
@@ -1520,7 +1533,7 @@ def _show_scopes(scopes):
 
 
 def cmd_wave(args):
-    _, _, tasks = load(args.docs)
+    _, _, tasks = load(plan_dir(args))
     phase = args.phase
     dispatch, held = wave(tasks, phase)
     where = " in phase %s" % phase if phase is not None else ""
@@ -1554,9 +1567,10 @@ def cmd_theme(args):
     if args.set not in THEMES:
         print("unknown theme %r - known: %s" % (args.set, ", ".join(sorted(THEMES))))
         return 2
-    tracker_path = os.path.join(args.docs, TRACKER_FILE)
-    readme_path = os.path.join(args.docs, README_FILE)
-    tracker_text, readme_text = read_plan_set(args.docs)
+    docs = plan_dir(args)
+    tracker_path = os.path.join(docs, TRACKER_FILE)
+    readme_path = os.path.join(docs, README_FILE)
+    tracker_text, readme_text = read_plan_set(docs)
     readme, tracker, rep = retheme(tracker_text, readme_text, args.set)
 
     print("theme: %s → %s" % (rep["from"], rep["to"]))
@@ -1591,7 +1605,9 @@ def cmd_theme(args):
 
 def build_parser():
     p = argparse.ArgumentParser(prog="tracker.py", description=__doc__.split("\n")[0])
-    p.add_argument("--docs", default="docs", help="the plan directory (default: docs)")
+    p.add_argument("--docs", default=None,
+                   help="the plan directory (default: the one top-level directory "
+                        "holding %s, found by search)" % TRACKER_FILE)
     sub = p.add_subparsers(dest="command")
     sub.add_parser("lint", help="check the tracker against the grammar")
     g = sub.add_parser("graph", help="layers, longest chains, startable, blocked")

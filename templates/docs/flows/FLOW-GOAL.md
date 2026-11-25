@@ -2,7 +2,7 @@
 
 <!-- Lives in docs/flows/, named FLOW-<GOAL>.md — one file per goal, beside docs/plans/ and on the
      same reasoning: the numbered set is bounded and goals are not, and a goal changes on its own
-     schedule, so its file should change alone.
+     schedule, so its file should change alone. docs/ means wherever the plan set lives.
 
      TWO HALVES. The authored half is the header below and "The flows, as chosen": the goal, its
      targets, what it was resolved from, and what each flow takes, in the order the flows run.

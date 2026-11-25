@@ -32,7 +32,7 @@ and re-preview**: an approval is for a list of ids, not for a direction of trave
 
 | Check | If so |
 |---|---|
-| **No tracker** | **Stop.** There is nothing to blend into. |
+| **No plan set found, or two** | **Stop.** None: there is nothing to blend into. Two: name both and ask which is live. |
 | **No existing task is affected** | **This is `/kf:plan`, not `amend`.** An addition that touches nothing needs no `A-#`. |
 | **Two unrelated changes arrived together** | **Two amendments, run separately.** One record covering two changes explains neither. |
 | **One change, two design docs** | **One amendment.** A re-plan is a single blend however many documents describe it. |

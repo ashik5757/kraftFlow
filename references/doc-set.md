@@ -36,6 +36,13 @@
 home, the answer is never "wherever it fits" — it is to find the file whose question it answers,
 or to discover that it answers a question the set does not yet ask.
 
+**The set lives in one top-level directory, and is found by search:** the directory holding
+`10-PROGRESS-TRACKER.md`, every top-level directory checked and `docs/`, the default, named first.
+None found is a repository not planned with kraftFlow; **two found stop every skill and script,
+naming both** — the plugin's scripts take `--docs` to name one outright. **`docs/` here means
+wherever the plan set lives**, and a path under it — `docs/plans/`, `docs/flows/` or
+`docs/_prior/` — is relative to that directory.
+
 ### Three rules that apply to every file
 
 - **Numbers are identity.** A number never renumbers, and a new concern takes the next free

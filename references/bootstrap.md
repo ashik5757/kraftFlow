@@ -141,6 +141,10 @@ the answer. Why separate is the default is argued in `references/doc-set.md` §3
 | `CLAUDE.md` | tests |
 | `.claude/settings.json` | configuration beyond its own three outputs |
 
+**`docs/` here means wherever the plan set lives** — the top-level directory holding
+`10-PROGRESS-TRACKER.md` — and a path under it, `docs/_prior/` among them, is relative to that
+directory.
+
 > **The project skeleton is task 0.1 of the tracker it just generated, and it goes through the
 > ordinary execution loop like everything else.** Letting the planner also build means the first
 > code in the repository has no task id and no as-built note — which is precisely the precedent

@@ -1,10 +1,10 @@
 # PLAN-<TOPIC>
 
-<!-- Lives in docs/plans/ and keeps the PLAN- prefix. The directory is the authority boundary:
-     00-15 are permanently authoritative; a PLAN- doc expires once its phase ships and becomes
-     history. The prefix stays despite the redundancy, because task lines cite docs by name
-     constantly and "plans/PLAN-REFUNDS.md" is unambiguous in a commit message where
-     "plans/refunds.md" is not. -->
+<!-- Lives in docs/plans/ — docs/ meaning wherever the plan set lives — and keeps the PLAN- prefix.
+     The directory is the authority boundary: 00-15 are permanently authoritative; a PLAN- doc
+     expires once its phase ships and becomes history. The prefix stays despite the redundancy,
+     because task lines cite docs by name constantly and "plans/PLAN-REFUNDS.md" is unambiguous in
+     a commit message where "plans/refunds.md" is not. -->
 
 > **Status: <Active | Shipped in phase <N> | Superseded by <doc>>** · <YYYY-MM-DD>
 >

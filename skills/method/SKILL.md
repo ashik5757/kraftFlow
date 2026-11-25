@@ -1,21 +1,23 @@
 ---
 name: method
-description: The standing discipline for any repository planned with kraftFlow — one whose docs/ holds a numbered plan set and a 10-PROGRESS-TRACKER.md. Holds four rules that apply to all work, not just work done through a kf skill — never answer a design question silently, never flip a task box without an as-built note, never fix a past task by editing its line, and never hand off without real Checks numbers.
-when_to_use: Use in any repo containing docs/10-PROGRESS-TRACKER.md, whenever work is about to change code, docs or the tracker. This includes ordinary work nobody invoked a skill for — a bug fix, a small refactor, a dependency bump, a doc edit, answering "how does this work". Especially relevant before marking a task done, writing a changelog entry, opening a deferral, or handing off.
+description: The standing discipline for any repository planned with kraftFlow — one with a numbered plan set and its 10-PROGRESS-TRACKER.md in docs/ or another top-level directory. Holds four rules that apply to all work, not just work done through a kf skill — never answer a design question silently, never flip a task box without an as-built note, never fix a past task by editing its line, and never hand off without real Checks numbers.
+when_to_use: Use in any repo whose docs/, or another top-level directory, holds 10-PROGRESS-TRACKER.md, whenever work is about to change code, docs or the tracker. This includes ordinary work nobody invoked a skill for — a bug fix, a small refactor, a dependency bump, a doc edit, answering "how does this work". Especially relevant before marking a task done, writing a changelog entry, opening a deferral, or handing off.
 ---
 
 # The standing discipline
 
-This repository is planned with kraftFlow: **`docs/` is the authority and the code is its
-output.** These rules apply to *all* work here, whether or not a `kf` skill was invoked — **a
-bug fix nobody thought to run a slash command for is exactly when a box gets flipped with no
-note.**
+This repository is planned with kraftFlow: **`docs/` — wherever the plan set lives — is the
+authority and the code is its output.** These rules apply to *all* work here, whether or not a
+`kf` skill was invoked — **a bug fix nobody thought to run a slash command for is exactly when a
+box gets flipped with no note.**
 
 ## Does this apply here?
 
-**Yes if `docs/10-PROGRESS-TRACKER.md` exists.** If it does not, this repository is not planned
-with kraftFlow — say nothing and work normally. Do not impose the method on a project that has
-not adopted it, and do not offer to bootstrap one unasked.
+**Yes if a plan set is found** — `docs/` or any top-level directory holding
+`10-PROGRESS-TRACKER.md`, every one checked. **Two found stop the work:** name both and ask which
+is live. If none is found, this repository is not planned with kraftFlow — say nothing and work
+normally. Do not impose the method on a project that has not adopted it, and do not offer to
+bootstrap one unasked.
 
 ## Four reflexes
 
