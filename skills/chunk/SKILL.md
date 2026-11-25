@@ -78,28 +78,20 @@ is not a deferral, and filing it as one inflates the register until nobody reads
 
 ## Conductor mode — `--phase N`
 
-**Only on `--phase`; without it none of this applies and execution is sequential.** A worker
-runs this same loop on one id — same `Read:` list, same rules, same gates. Nothing about a chunk
-changes except that several happen at once. Modes are `sequential` (default) ·
-`parallel N` · `wave` — a standing project setting, and **`N` is asked, never defaulted.**
+**Each chunk goes to its own worker, one at a time by default, and this session only conducts** —
+reads the tracker, dispatches, flips boxes, allocates ids, talks to the person — **and never runs
+a task itself.** A worker runs this loop on its chunk's ids and returns a result per task, never
+an edit. A standing preference from the guardrails interview may keep chunks in the session.
+**A bare `/kf:chunk <ids>` always runs here**, however many ids, once confirmed past three.
 
-**Two invariants, and a conductor that delegates either has stopped being one:** only the
-conductor writes the tracker — workers return a result, never an edit — and **only the conductor
-allocates ids**, since two workers opening the same `DEF-#` corrupts a register in a way nothing
-downstream can detect.
+**The loop:** `python "${CLAUDE_PLUGIN_ROOT}/scripts/tracker.py" wave --phase N` → dispatch under
+the mode, `sequential` (default) · `parallel N` · `wave`, **`N` asked, never defaulted** →
+**barrier** → flip boxes → recompute. **Only the conductor writes the tracker and allocates ids.**
 
-**The loop:** `python "${CLAUDE_PLUGIN_ROOT}/scripts/tracker.py" wave --phase N` → dispatch →
-**barrier** → flip boxes → recompute. **Recompute only after the whole wave returns:** the next
-wave is computed from box states, and a box state is true only once the conductor has written it.
-
-**On failure: finish what is in flight, dispatch nothing new, report.** Dispatched workers run
-to completion — **a cancelled worker leaves a half-written file with no record of what it
-reached.** The failed task stays `active`: never `done`, never `unverified`.
-
-**Phase gates run once, after the last wave** — `/kf:verify --phase N` — and **a red phase gate
-does not reach back into the tasks.** Each keeps the box its own gates earned. **One handoff,
-not N**, naming ids rather than a fraction: *"7 done; 4.6 failed on `unit`; 4.8 never dispatched
-— scope intersects 4.6."*
+**On a red, the chunk stops** — the failed task stays `active`, later members are not started —
+and the run dispatches nothing new; workers in flight finish. Phase gates run once, after the
+last wave. **One handoff, not N.** Every reason and the detail:
+`${CLAUDE_PLUGIN_ROOT}/references/orchestration.md` §1–§6.
 
 ## Finish
 

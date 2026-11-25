@@ -794,73 +794,250 @@ class TestWriteScopes(unittest.TestCase):
         self.assertIsNone(tracker.write_scope(tasks[0]))
 
 
+def task(tid, deps="\u2014", read=None, writes=None, glyph=" "):
+    """One task line and its annotations, for the chunk fixtures."""
+    ann = "**Deps:** %s" % deps
+    if read is not None:
+        ann += " \u00b7 **Read:** %s" % read
+    if writes is not None:
+        ann += " \u00b7 **Writes:** %s" % writes
+    return ["- [%s] **%s** t." % (glyph, tid), "  - " + ann]
+
+
+def cut(*specs, **kw):
+    """The member lists of the startable chunks, in order."""
+    lines = [line for spec in specs for line in spec]
+    return [ch.members for ch in tracker.chunks(wave_tasks(*lines), **kw)]
+
+
+class TestChunks(unittest.TestCase):
+    """A chunk is one to three open tasks that share context, startable only
+    when every open dependency of its members lies inside it. What joins tasks,
+    strongest first: a dependency, intersecting `Writes:`, a shared `Read:`
+    entry; a tie goes to the lower id."""
+
+    def test_a_chain_longer_than_three_is_cut_from_its_startable_end(self):
+        chain = cut(task("1.1"), task("1.2", "1.1"), task("1.3", "1.2"), task("1.4", "1.3"))
+        self.assertEqual(chain, [["1.1", "1.2", "1.3"]])
+
+    def test_the_chain_is_cut_from_its_startable_end_whatever_the_ids(self):
+        """Ids say nothing about order: 1.5 is the end that can start."""
+        chain = cut(task("1.1", "1.3"), task("1.2", "1.5"), task("1.3", "1.2"), task("1.5"))
+        self.assertEqual(chain, [["1.5", "1.2", "1.3"]])
+
+    def test_a_fan_out(self):
+        """2.28 and 2.30 each depend only on 2.27, so one worker reads 2.27's
+        context once for all three."""
+        fan = tracker.chunks(wave_tasks(*(task("2.27") + task("2.28", "2.27")
+                                          + task("2.30", "2.27"))))
+        self.assertEqual([ch.members for ch in fan], [["2.27", "2.28", "2.30"]])
+        self.assertEqual(fan[0].reason, "a fan-out: 2.27 \u2192 2.28, 2.30")
+
+    def test_a_fan_in_brings_the_dependency_it_still_lacks(self):
+        """1.1 and 1.2 can both start; 1.3 needs both, so it comes with the
+        one its seed's chunk lacks."""
+        fan = tracker.chunks(wave_tasks(*(task("1.1") + task("1.2")
+                                          + task("1.3", "1.1, 1.2"))))
+        self.assertEqual([ch.members for ch in fan], [["1.1", "1.2", "1.3"]])
+        self.assertEqual(fan[0].reason, "a fan-in: 1.1, 1.2 \u2192 1.3")
+
+    def test_a_task_is_not_cut_while_an_open_dependency_lies_outside_its_chunk(self):
+        """1.2 needs 1.1 and 1.5, and 1.5 needs a chain of two more: no chunk
+        of three holds them all, so 1.2 waits rather than reaching a worker
+        that would wait on another."""
+        got = cut(task("1.1"), task("1.2", "1.1, 1.5"), task("1.3"),
+                  task("1.4", "1.3"), task("1.5", "1.4"))
+        self.assertEqual(got, [["1.1"], ["1.3", "1.4", "1.5"]])
+        self.assertNotIn("1.2", [m for ch in got for m in ch])
+
+    def test_an_open_dependency_in_another_phase_keeps_a_task_out(self):
+        got = cut(task("1.1"), task("2.1", "1.1"), task("2.2"), phase=2)
+        self.assertEqual(got, [["2.2"]])
+
+    def test_a_dependency_beats_a_shared_read_for_a_contested_task(self):
+        """1.4 shares a `Read:` with 1.1 and depends on 1.3. Taken by its
+        reading it would drag 1.3 into 1.1's chunk and strand 1.2; taken by
+        its dependency, both chains stay whole."""
+        read = "[05 \u00a74](05-PUBLIC-SURFACE.md#billing) (x)"
+        got = cut(task("1.1", read=read), task("1.2", "1.1"), task("1.3"),
+                  task("1.4", "1.3", read=read))
+        self.assertEqual(got, [["1.1", "1.2"], ["1.3", "1.4"]])
+
+    def test_a_shared_read_entry_joins(self):
+        got = tracker.chunks(wave_tasks(*(
+            task("1.1", read="[orchestration.md \u00a74](../references/orchestration.md) (x)")
+            + task("1.2", read="[orchestration.md \u00a74](../references/orchestration.md) (y)")
+            + task("1.3", read="[orchestration.md \u00a71](../references/orchestration.md) (x)"))))
+        self.assertEqual([ch.members for ch in got], [["1.1", "1.2"], ["1.3"]])
+        self.assertEqual(got[0].reason, "one Read: section: orchestration.md \u00a74")
+        self.assertEqual(got[1].reason,
+                         "on its own \u2014 shares context with no other open task here")
+
+    def test_a_backticked_path_joins_and_one_inside_a_parenthesis_does_not(self):
+        self.assertEqual(cut(task("1.1", read="`references/preflight.md` (x)"),
+                             task("1.2", read="`references/preflight.md` (y)")),
+                         [["1.1", "1.2"]])
+        self.assertEqual(cut(task("1.1", read="[a](a.md) (the `docs/_prior/` rule)"),
+                             task("1.2", read="[b](b.md) (the `docs/_prior/` rule)")),
+                         [["1.1"], ["1.2"]])
+
+    def test_a_register_as_a_whole_never_joins_and_one_record_does(self):
+        """Two tasks citing the decision register cite different decisions;
+        two citing one record share its context."""
+        for whole in ("[10 \u00a7Decisions](10-PROGRESS-TRACKER.md#decision-register) (x)",
+                      "[10 \u00a7Questions](10-PROGRESS-TRACKER.md#open-questions) (x)",
+                      "[08](08-TRACEABILITY.md) (x)", "[09](09-OPEN-QUESTIONS.md) (x)",
+                      "[13](13-DEFERRALS.md) (x)"):
+            self.assertEqual(cut(task("1.1", read=whole), task("1.2", read=whole)),
+                             [["1.1"], ["1.2"]], whole)
+        for record in ("[10 \u00a7D-39](10-PROGRESS-TRACKER.md#d-39) (x)",
+                       "[10 \u00a7Q10](10-PROGRESS-TRACKER.md#q10) (x)",
+                       "[13 \u00a7DEF-5](13-DEFERRALS.md#def-5) (x)",
+                       "[10 \u00a7A-21](10-PROGRESS-TRACKER.md#a-21) (x)"):
+            self.assertEqual(cut(task("1.1", read=record), task("1.2", read=record)),
+                             [["1.1", "1.2"]], record)
+
+    def test_intersecting_writes_join(self):
+        """They would run in sequence anyway, so one worker runs them."""
+        got = tracker.chunks(wave_tasks(*(task("1.1", writes="`src/a/**`")
+                                          + task("1.2", writes="`src/a/thing.py`")
+                                          + task("1.3", writes="05 \u00a74"))))
+        self.assertEqual([ch.members for ch in got], [["1.1", "1.2"], ["1.3"]])
+        self.assertEqual(got[0].reason, "one write scope: `src/a/thing.py`")
+
+    def test_an_undeclared_scope_is_never_a_join(self):
+        self.assertEqual(cut(task("1.1", writes="`src/a/**`"), task("1.2")),
+                         [["1.1"], ["1.2"]])
+
+    def test_a_tie_goes_to_the_lower_id(self):
+        """1.3 reads what 1.1 and 1.2 each read, and room is left for it in
+        only one of their chunks: it joins the chunk whose first id is lower."""
+        got = cut(task("1.1", read="`x.md` (x)"), task("1.2", read="`y.md` (y)"),
+                  task("1.3", read="`x.md` (x), `y.md` (y)"),
+                  task("1.4", "1.1"), task("1.5", "1.2"))
+        self.assertEqual(got, [["1.1", "1.3", "1.4"], ["1.2", "1.5"]])
+
+    def test_done_and_cancelled_tasks_are_never_cut(self):
+        self.assertEqual(cut(task("1.1", glyph="x"), task("1.2", "1.1"), task("1.3", glyph="-")),
+                         [["1.2"]])
+
+    def test_the_same_tracker_always_cuts_the_same_chunks(self):
+        """Determinism is the property the flow generator rests on: two runs,
+        the task lines in either order, and two hash seeds all agree."""
+        specs = [task("1.1", read="`x.md` (x)"), task("1.2", "1.1"), task("1.3", read="`x.md` (x)"),
+                 task("1.4", "1.3, 1.5"), task("1.5", writes="`src/a`"),
+                 task("1.6", writes="`src/a/b`"), task("1.7", read="`x.md` (x)")]
+        once = cut(*specs)
+        self.assertEqual(once, [["1.1", "1.2", "1.7"], ["1.3", "1.5", "1.4"], ["1.6"]])
+        self.assertEqual(cut(*specs), once)
+        self.assertEqual(cut(*reversed(specs)), once)
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        os.makedirs(os.path.join(folder, "docs"))
+        for name, body in (("00-README.md", ASCII_README), ("10-PROGRESS-TRACKER.md",
+                           tracker_text(*[line for spec in specs for line in spec]))):
+            with open(os.path.join(folder, "docs", name), "w", encoding="utf-8") as fh:
+                fh.write(body)
+        outputs = []
+        for seed in ("1", "2"):
+            env = dict(os.environ, PYTHONHASHSEED=seed, PYTHONIOENCODING="utf-8")
+            outputs.append(subprocess.run([sys.executable, SCRIPT, "wave"], cwd=folder, env=env,
+                                          stdout=subprocess.PIPE, encoding="utf-8").stdout)
+        self.assertEqual(outputs[0], outputs[1])
+        self.assertIn("1. 1.1, 1.2, 1.7", outputs[0])
+
+
 class TestWave(unittest.TestCase):
-    def test_disjoint_startable_tasks_dispatch_together(self):
-        tasks = wave_tasks(
-            "- [ ] **1.1** a.", "  - **Deps:** \u2014 \u00b7 **Writes:** `src/a/**`",
-            "- [ ] **1.2** b.", "  - **Deps:** \u2014 \u00b7 **Writes:** `src/b/**`")
-        dispatch, held = tracker.wave(tasks)
-        self.assertEqual([t for t, _ in dispatch], ["1.1", "1.2"])
-        self.assertEqual(held, [])
+    """Every startable chunk, each marked together - every member's `Writes:`
+    declared and disjoint from the together chunks before it - or alone."""
 
-    def test_intersecting_scopes_are_never_dispatched_together(self):
-        tasks = wave_tasks(
-            "- [ ] **1.1** a.", "  - **Deps:** \u2014 \u00b7 **Writes:** `src/a/**`",
-            "- [ ] **1.2** b.", "  - **Deps:** \u2014 \u00b7 **Writes:** `src/a/thing.py`")
-        dispatch, held = tracker.wave(tasks)
-        self.assertEqual([t for t, _ in dispatch], ["1.1"])
-        self.assertEqual(held[0][0], "1.2")
-        self.assertIn("intersects 1.1", held[0][1])
+    def test_disjoint_chunks_run_together(self):
+        got = tracker.wave(wave_tasks(*(task("1.1", writes="`src/a/**`")
+                                        + task("1.2", writes="`src/b/**`"))))
+        self.assertEqual([(ch.members, ch.together) for ch in got],
+                         [(["1.1"], True), (["1.2"], True)])
 
-    def test_an_undeclared_scope_is_never_parallelised(self):
+    def test_an_undeclared_scope_keeps_its_chunk_alone(self):
         """The safe default. Reading an absent annotation as `writes nothing`
         would make switching concurrency on silently reinterpret every task
         line already in the tracker."""
-        tasks = wave_tasks(
-            "- [ ] **1.1** a.", "  - **Deps:** \u2014 \u00b7 **Writes:** `src/a/**`",
-            "- [ ] **1.2** b.", "  - **Deps:** \u2014")
-        dispatch, held = tracker.wave(tasks)
-        self.assertEqual([t for t, _ in dispatch], ["1.1"])
-        self.assertIn("no Writes:", held[0][1])
+        got = tracker.wave(wave_tasks(*(task("1.1", writes="`src/a/**`") + task("1.2"))))
+        self.assertTrue(got[0].together)
+        self.assertFalse(got[1].together)
+        self.assertEqual(got[1].why, "no Writes: on 1.2")
 
-    def test_a_blocked_task_is_not_in_the_wave(self):
-        tasks = wave_tasks(
-            "- [ ] **1.1** a.", "  - **Deps:** \u2014 \u00b7 **Writes:** `src/a/**`",
-            "- [ ] **1.2** b.", "  - **Deps:** 1.1 \u00b7 **Writes:** `src/b/**`")
-        dispatch, held = tracker.wave(tasks)
-        self.assertEqual([t for t, _ in dispatch], ["1.1"])
-        self.assertEqual(held, [])
+    def test_one_undeclared_member_keeps_the_whole_chunk_alone(self):
+        got = tracker.wave(wave_tasks(*(task("1.1", writes="`src/a/**`")
+                                        + task("1.2", "1.1"))))
+        self.assertEqual([ch.members for ch in got], [["1.1", "1.2"]])
+        self.assertEqual(got[0].why, "no Writes: on 1.2")
 
-    def test_a_doc_section_collision_is_caught(self):
-        """Two tasks rewriting one table conflict as badly as two rewriting
-        one module."""
-        tasks = wave_tasks(
-            "- [ ] **1.1** a.", "  - **Deps:** \u2014 \u00b7 **Writes:** 05 \u00a74",
-            "- [ ] **1.2** b.", "  - **Deps:** \u2014 \u00b7 **Writes:** 05")
-        dispatch, held = tracker.wave(tasks)
-        self.assertEqual([t for t, _ in dispatch], ["1.1"])
-        self.assertIn("intersects 1.1", held[0][1])
+    def test_a_scope_intersecting_a_full_chunk_runs_alone_and_names_it(self):
+        """1.4 would join 1.1's chunk by its scope, but that chunk is full of
+        its own chain - so it runs alone, and says which chunk it collides with.
+        A doc section collides with its doc as a directory does with a file."""
+        got = tracker.wave(wave_tasks(*(
+            task("1.1", writes="05") + task("1.2", "1.1", writes="`src/b`")
+            + task("1.3", "1.2", writes="`src/c`") + task("1.4", writes="05 \u00a74"))))
+        self.assertEqual([ch.members for ch in got], [["1.1", "1.2", "1.3"], ["1.4"]])
+        self.assertTrue(got[0].together)
+        self.assertFalse(got[1].together)
+        self.assertEqual(got[1].why, "its Writes: intersect chunk 1 (1.1)")
 
     def test_the_phase_filter(self):
-        tasks = wave_tasks(
-            "- [ ] **1.1** a.", "  - **Deps:** \u2014 \u00b7 **Writes:** `src/a/**`",
-            "- [ ] **2.1** b.", "  - **Deps:** \u2014 \u00b7 **Writes:** `src/b/**`")
-        dispatch, _ = tracker.wave(tasks, phase=2)
-        self.assertEqual([t for t, _ in dispatch], ["2.1"])
+        got = tracker.wave(wave_tasks(*(task("1.1", writes="`src/a/**`")
+                                        + task("2.1", writes="`src/b/**`"))), phase=2)
+        self.assertEqual([ch.members for ch in got], [["2.1"]])
 
-    def test_this_repository_has_no_parallel_wave_and_says_so(self):
-        """No task here carries a Writes: annotation, so the honest answer is
-        that sequential is the only safe schedule - not an empty wave."""
+    def test_the_command_marks_together_and_alone(self):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        os.makedirs(os.path.join(folder, "docs"))
+        lines = (task("1.1", writes="`src/a`") + task("1.2", "1.1", writes="`src/b`")
+                 + task("1.3") + task("2.1", writes="`src/a/x.py`") + task("2.2", writes="`src/z`")
+                 + task("2.3", "2.2", writes="`src/y`") + task("2.4", "2.3", writes="`src/w`"))
+        for name, body in (("00-README.md", ASCII_README),
+                           ("10-PROGRESS-TRACKER.md", tracker_text(*lines))):
+            with open(os.path.join(folder, "docs", name), "w", encoding="utf-8") as fh:
+                fh.write(body)
+
+        def run(*argv):
+            return subprocess.run([sys.executable, SCRIPT, "wave"] + list(argv), cwd=folder,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                  encoding="utf-8", errors="replace").stdout
+
+        out = run()
+        self.assertIn("startable chunks (3):", out)
+        self.assertIn("  1. 1.1, 1.2, 2.1\n     cut:  a chain: 1.1 \u2192 1.2; "
+                      "one write scope: `src/a/x.py`\n     runs: together \u2014 writes "
+                      "src/a, src/b, src/a/x.py", out)
+        self.assertIn("  2. 1.3\n", out)
+        self.assertIn("     runs: alone \u2014 no Writes: on 1.3", out)
+        self.assertIn("  3. 2.2, 2.3, 2.4\n     cut:  a chain: 2.2 \u2192 2.3 \u2192 2.4\n"
+                      "     runs: together", out)
+        self.assertIn("together (2): chunk 1, chunk 3", out)
+        self.assertNotIn("tracker state", out)
+        out = run("--phase", "1")
+        self.assertIn("startable chunks in phase 1 (2):", out)
+        self.assertIn("together (1): chunk 1", out)
+
+    def test_this_repository_lists_every_chunk_alone_and_says_why(self):
+        """No task here carries a Writes: annotation, so every chunk is listed
+        and each runs alone - the honest answer, not an empty wave."""
         if not os.path.isdir(PLAN_SET):
             self.skipTest(NO_PLAN_SET)
         docs = PLAN_SET
         text = tracker.read(os.path.join(docs, "10-PROGRESS-TRACKER.md"))
         decl = tracker.parse_declaration(tracker.read(os.path.join(docs, "00-README.md")))
         tasks, _ = tracker.parse_tasks(text, decl)
-        dispatch, held = tracker.wave(tasks)
-        self.assertEqual(dispatch, [])
-        self.assertTrue(held)
-        self.assertTrue(all("no Writes:" in why for _, why in held))
+        got = tracker.wave(tasks)
+        self.assertTrue(got)
+        self.assertTrue(all(1 <= len(ch.members) <= 3 for ch in got))
+        self.assertEqual([ch for ch in got if ch.together], [])
+        self.assertTrue(all(ch.why.startswith("no Writes:") for ch in got))
+        listed = [m for ch in got for m in ch.members]
+        self.assertEqual(len(listed), len(set(listed)))
+        self.assertTrue(set(tracker.startable(tasks)) <= set(listed))
 
 
 class TestThemeConversion(unittest.TestCase):

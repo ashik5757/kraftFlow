@@ -603,11 +603,15 @@ def awaiting_verification(tasks):
 
 
 # --------------------------------------------------------------------------
-# the wave
+# chunks, and the wave
 #
-# `Deps:` proves ordering safety and says nothing about two tasks editing one
-# file. A wave is the startable set narrowed to what is also write-scope
-# disjoint, which is the conductor's dispatch list.
+# A chunk is one to three open tasks that share context, run by one worker in
+# dependency order. It is cut from the tracker, never authored, and it is
+# startable only when every open dependency of its members lies inside it - so
+# no worker waits on another mid-chunk. The wave is every startable chunk,
+# each marked whether it may run beside the ones before it: `Deps:` proves
+# ordering safety and says nothing about two chunks editing one file, which is
+# what `Writes:` is for.
 
 def scope_tokens(raw):
     """One `Writes:` entry as a token path, for prefix comparison.
@@ -657,31 +661,278 @@ def conflicts(a, b):
     return False
 
 
-def wave(tasks, phase=None):
-    """Return (dispatch, held) for the next parallel set.
+def show_scope(scope):
+    """A token path as it is written: `src/billing`, `05 §4`."""
+    return "/".join(scope).replace("/§", " §")
 
-    `dispatch` is [(id, scopes)]; `held` is [(id, reason)]. A task with no
-    `Writes:` is never dispatched alongside anything - it runs alone, because
-    an undeclared scope is never read as an empty one.
+
+# A `Read:` entry is a link - its label and its target - or a backticked path.
+# The parenthesis after an entry says why it is read and is not part of it.
+READ_LINK = re.compile(r"\[(?P<label>[^\]]*)\]\((?P<target>[^)\s]+)\)")
+
+# A link to a register as a whole is a look-up of different ids, not shared
+# context: two tasks citing the decision register cite different decisions. A
+# link to one record in it - `#d-22`, `#q4`, `#def-7` - is one record's
+# context, and joins like any other entry.
+REGISTER_ANCHORS = ("decision-register", "open-questions")
+REGISTER_FILES = ("08-TRACEABILITY.md", "09-OPEN-QUESTIONS.md", "13-DEFERRALS.md")
+
+
+def is_register(target):
+    """True for a link to a decision, question or deferral register as a whole."""
+    path, _, fragment = target.partition("#")
+    if fragment:
+        return fragment in REGISTER_ANCHORS
+    return path.replace("\\", "/").rsplit("/", 1)[-1] in REGISTER_FILES
+
+
+def read_entries(task):
+    """The task's `Read:` entries that can join it to another, in order, as
+    (shown, key) pairs. A register as a whole is left out, and so is anything
+    inside an entry's parenthesis - a path named while saying why is not one
+    the task reads."""
+    raw = task.annotations.get("Read") or ""
+    out, i = [], 0
+    while i < len(raw):
+        ch = raw[i]
+        if ch == "[":
+            m = READ_LINK.match(raw, i)
+            if m:
+                label, target = m.group("label").strip(), m.group("target").strip()
+                if not is_register(target):
+                    out.append((label, ("link", label, target)))
+                i = m.end()
+                continue
+        elif ch == "`":
+            end = raw.find("`", i + 1)
+            if end > i + 1:
+                path = raw[i + 1:end].strip()
+                out.append(("`%s`" % path, ("path", path)))
+                i = end + 1
+                continue
+        elif ch == "(":
+            depth, i = 1, i + 1
+            while i < len(raw) and depth:
+                depth += {"(": 1, ")": -1}.get(raw[i], 0)
+                i += 1
+            continue
+        i += 1
+    return out
+
+
+# What joins two tasks, in the order a contested task is settled: a dependency
+# first, because it is the only relation that saves a wait; intersecting
+# `Writes:` next, since those run in sequence anyway; a shared `Read:` entry
+# last, since it saves only reading.
+DEPENDENCY, SHARED_WRITES, SHARED_READ = 0, 1, 2
+
+
+def _join(a, b, scopes, reads):
+    """(rank, detail) for the strongest reason two open tasks share context,
+    or None. An undeclared scope is never a reason."""
+    if a.id in b.deps or b.id in a.deps:
+        return DEPENDENCY, None
+    sa, sb = scopes[a.id], scopes[b.id]
+    if sa and sb:
+        for x in sa:
+            for y in sb:
+                if x[:len(y)] == y or y[:len(x)] == x:
+                    return SHARED_WRITES, max(x, y, key=len)
+    theirs = set(key for _, key in reads[b.id])
+    shared = [shown for shown, key in reads[a.id] if key in theirs]
+    if shared:
+        return SHARED_READ, shared
+    return None
+
+
+def _run_order(members, needs):
+    """The members in dependency order, ties to the lower id; None when the
+    members' dependencies reach outside them or close a cycle."""
+    if any(d not in members for m in members for d in needs[m]):
+        return None
+    left, order = set(members), []
+    while left:
+        ready = [m for m in left if not any(d in left for d in needs[m])]
+        if not ready:
+            return None
+        first = min(ready, key=sort_key)
+        order.append(first)
+        left.discard(first)
+    return order
+
+
+def _shape(order, needs):
+    """The dependency edges inside a chunk, in words, or None for none."""
+    inside = set(order)
+    edges = set((d, m) for m in order for d in needs[m] if d in inside)
+    edges = set((x, z) for x, z in edges        # x -> z is implied by x -> y -> z
+                if not any((x, y) in edges and (y, z) in edges for y in inside))
+    if not edges:
+        return None
+    outs, ins = {}, {}
+    for x, z in edges:
+        outs.setdefault(x, []).append(z)
+        ins.setdefault(z, []).append(x)
+    if all(len(v) == 1 for v in outs.values()) and all(len(v) == 1 for v in ins.values()):
+        path = [x for x in order if x in outs and x not in ins][:1]
+        while path[-1] in outs:
+            path.append(outs[path[-1]][0])
+        return "a chain: " + " → ".join(path)
+    if len(outs) == 1:
+        (x, zs), = outs.items()
+        return "a fan-out: %s → %s" % (x, ", ".join(sorted(zs, key=sort_key)))
+    (z, xs), = ins.items()
+    return "a fan-in: %s → %s" % (", ".join(sorted(xs, key=sort_key)), z)
+
+
+def _reason(order, joins, links, needs):
+    if len(order) == 1:
+        others = sorted(links[order[0]], key=sort_key)
+        if not others:
+            return "on its own — shares context with no other open task here"
+        return ("on its own — shares context with %s, but no join keeps a chunk "
+                "at three tasks or fewer and startable" % ", ".join(others))
+    parts = [_shape(order, needs)]
+    for rank, detail in joins:
+        if rank == SHARED_WRITES:
+            parts.append("one write scope: `%s`" % show_scope(detail))
+        elif rank == SHARED_READ:
+            parts.append(("one Read: section: %s" if len(detail) == 1 else
+                          "Read: sections in common: %s") % ", ".join(detail))
+    seen = []
+    for part in parts:
+        if part and part not in seen:
+            seen.append(part)
+    return "; ".join(seen)
+
+
+class Chunk(object):
+    """One to three open tasks one worker runs, `members` in run order.
+    `wave` fills in whether it may run beside the chunks before it."""
+    __slots__ = ("members", "reason", "together", "why", "scopes")
+
+    def __init__(self, members, reason):
+        self.members, self.reason = members, reason
+        self.together, self.why, self.scopes = False, None, None
+
+    def __repr__(self):                                      # pragma: no cover
+        return "<Chunk %s>" % ", ".join(self.members)
+
+
+def chunks(tasks, phase=None):
+    """Cut the open tasks into chunks and return the startable ones, in order.
+
+    Every startable task seeds a chunk. A chunk grows by a task that shares
+    context with a member - a dependency in either direction, intersecting
+    `Writes:`, or a shared `Read:` entry - bringing with it the open
+    dependencies it still lacks, and only while the result stays at three tasks
+    or fewer and startable. A chain longer than three is therefore cut from its
+    startable end, and the rest waits for a later wave. Each step takes the
+    best join anywhere: the strongest reason first, then the chunk with the
+    lower first id, then the lower candidate - so a contested task goes where
+    its strongest reason points, and **the same tracker always cuts the same
+    chunks**. With `phase`, only that phase's open tasks are cut.
     """
     by_id = index(tasks)
-    ready = startable(tasks)
-    if phase is not None:
-        ready = [t for t in ready if t.split(".")[0] == str(phase)]
+    pool = sorted(set(t.id for t in tasks if t.state in OPEN_STATES
+                      and (phase is None or t.id.split(".")[0] == str(phase))), key=sort_key)
+    inside = set(pool)
+    needs = dict((tid, [d for d in by_id[tid].deps
+                        if d in by_id and by_id[d].state in OPEN_STATES]) for tid in pool)
+    scopes = dict((tid, write_scope(by_id[tid])) for tid in pool)
+    reads = dict((tid, read_entries(by_id[tid])) for tid in pool)
+    links = dict((tid, {}) for tid in pool)
+    for n, a in enumerate(pool):
+        for b in pool[n + 1:]:
+            why = _join(by_id[a], by_id[b], scopes, reads)
+            if why:
+                links[a][b] = links[b][a] = why
 
-    dispatch, held = [], []
-    for tid in ready:
-        scopes = write_scope(by_id[tid])
-        if scopes is None:
-            held.append((tid, "no Writes: — an undeclared scope is never parallelised, "
-                              "so it runs alone"))
+    home = dict((tid, frozenset([tid])) for tid in pool)
+    joins = dict((home[tid], []) for tid in pool)
+
+    def first(group):
+        return min(sort_key(m) for m in group)
+
+    def grow(group, task):
+        """`group` with `task`'s chunk and every chunk holding an open
+        dependency they still lack - or None past three, outside the pool, or
+        round a cycle."""
+        members, todo = set(group), [task]
+        while todo:
+            x = todo.pop()
+            if x in members:
+                continue
+            if x not in inside:
+                return None
+            for m in home[x]:
+                members.add(m)
+                todo.extend(needs[m])
+            if len(members) > 3:
+                return None
+        return members if _run_order(members, needs) else None
+
+    while True:
+        best = None
+        for group in set(home.values()):
+            if _run_order(group, needs) is None:
+                continue
+            for s in group:
+                for c, why in links[s].items():
+                    if c in group:
+                        continue
+                    key = (why[0], first(group), sort_key(c), sort_key(s))
+                    if best is not None and key >= best[0]:
+                        continue
+                    merged = grow(group, c)
+                    if merged is not None:
+                        best = (key, frozenset(merged), why)
+        if best is None:
+            break
+        _, merged, why = best
+        absorbed = sorted(set(home[m] for m in merged), key=first)
+        joins[merged] = [j for old in absorbed for j in joins.pop(old)] + [why]
+        for m in merged:
+            home[m] = merged
+
+    out = []
+    for group in sorted(set(home.values()), key=first):
+        order = _run_order(group, needs)
+        if order is not None:
+            out.append(Chunk(order, _reason(order, joins[group], links, needs)))
+    return out
+
+
+def wave(tasks, phase=None):
+    """Every startable chunk, in order, each marked `together` - it may run
+    beside the together chunks listed before it - or alone, with `why`.
+
+    A chunk runs together only when every member declares `Writes:` and the
+    union is disjoint from every earlier together chunk's. A member with no
+    `Writes:` keeps its chunk alone, because an undeclared scope is never read
+    as an empty one.
+    """
+    by_id = index(tasks)
+    cut, cleared = chunks(tasks, phase), []
+    for n, ch in enumerate(cut, 1):
+        undeclared = [m for m in ch.members if write_scope(by_id[m]) is None]
+        if undeclared:
+            ch.why = "no Writes: on %s" % ", ".join(undeclared)
             continue
-        clash = [other for other, got in dispatch if conflicts(scopes, got)]
+        ch.scopes = []
+        for m in ch.members:
+            ch.scopes += [sc for sc in write_scope(by_id[m]) if sc not in ch.scopes]
+        clash = []
+        for k, other in cleared:
+            hit = [m for m in other.members if conflicts(ch.scopes, write_scope(by_id[m]))]
+            if hit:
+                clash.append("chunk %d (%s)" % (k, ", ".join(hit)))
         if clash:
-            held.append((tid, "write scope intersects %s" % ", ".join(clash)))
+            ch.why = "its Writes: intersect %s" % "; ".join(clash)
             continue
-        dispatch.append((tid, scopes))
-    return dispatch, held
+        ch.together = True
+        cleared.append((n, ch))
+    return cut
 
 
 def impact(tasks, tid):
@@ -1529,36 +1780,37 @@ def cmd_chart(args):
 
 
 def _show_scopes(scopes):
-    return ", ".join("/".join(sc) for sc in scopes)
+    return ", ".join(show_scope(sc) for sc in scopes)
 
 
 def cmd_wave(args):
     _, _, tasks = load(plan_dir(args))
     phase = args.phase
-    dispatch, held = wave(tasks, phase)
+    cut = wave(tasks, phase)
     where = " in phase %s" % phase if phase is not None else ""
 
-    print("wave%s (%d): %s" % (where, len(dispatch),
-                               ", ".join(t for t, _ in dispatch) or "nothing"))
-    for tid, scopes in dispatch:
-        print("  %-6s writes %s" % (tid, _show_scopes(scopes)))
+    print("startable chunks%s (%d):%s" % (where, len(cut), "" if cut else " nothing"))
+    for n, ch in enumerate(cut, 1):
+        print("  %d. %s" % (n, ", ".join(ch.members)))
+        print("     cut:  %s" % ch.reason)
+        print("     runs: %s" % ("together — writes %s" % _show_scopes(ch.scopes)
+                                 if ch.together else "alone — %s" % ch.why))
+    if not cut:
+        print("\nNo open task%s can start: each waits on an open dependency, or "
+              "none is open." % where)
+        return 0
 
-    print("\nheld back (%d):" % len(held))
-    for tid, why in held:
-        print("  %-6s %s" % (tid, why))
-    if not held:
-        print("  nothing")
-
-    if not dispatch and held:
-        print("\nNothing is dispatchable in parallel. %d task(s) run alone, "
-              "starting with %s." % (len(held), held[0][0]))
-        if all("no Writes:" in why for _, why in held):
-            # The honest output, not an empty one - the same thing `chunk`
-            # does when no Read: list resolves. A wave command that printed
-            # "nothing" here would read as "nothing can start", which is the
-            # opposite of true.
-            print("No task carries a Writes: annotation, so sequential is the "
-                  "only safe schedule. That is a tracker state, not a bug.")
+    together = ["chunk %d" % n for n, ch in enumerate(cut, 1) if ch.together]
+    print("\ntogether (%d): %s" % (len(together), ", ".join(together) or "nothing"))
+    print("sequential takes the %d chunk(s) in the order listed; parallel N and wave "
+          "take the together set, and run each alone chunk by itself." % len(cut))
+    if not together and all(ch.why.startswith("no Writes:") for ch in cut):
+        # The honest output, not an empty one - the same thing `chunk` does
+        # when no Read: list resolves. Every chunk is listed, because even a
+        # sequential run sends each one to a worker; what is missing is only
+        # the permission to run two at once.
+        print("No chunk declares Writes: on every member, so none may run beside "
+              "another. That is a tracker state, not a bug.")
     return 0
 
 
@@ -1622,7 +1874,8 @@ def build_parser():
     c = sub.add_parser("chunk", help="generate a chunk prompt with Read: resolved")
     c.add_argument("ids", nargs="+")
     c.add_argument("--gates", nargs="*", help="extra gate names to list")
-    w = sub.add_parser("wave", help="the next set that is startable AND write-scope disjoint")
+    w = sub.add_parser("wave", help="every startable chunk, why it was cut, and whether it "
+                                    "runs together or alone")
     w.add_argument("--phase", help="limit to one phase")
     th = sub.add_parser("theme", help="convert every glyph to a declared theme, in one pass")
     th.add_argument("--set", required=True, metavar="THEME",

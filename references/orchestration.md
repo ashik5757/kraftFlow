@@ -2,12 +2,13 @@
 
 > **What this file is.** How one session runs a whole phase, or a goal's flows, by dispatching
 > workers — the conductor/worker split, the two invariants that make it safe, the `Writes:` scope
-> that makes parallel writes safe, and what happens when a worker fails. Load it only when running
-> more than one task at a time.
+> that makes parallel writes safe, and what happens when a worker fails. Load it only for a run of
+> more than one chunk.
 >
-> **Sequential is the default and needs none of this.** A project that never turns concurrency
-> on behaves exactly as it does today, and nothing here becomes a tax on it. The chunk loop
-> itself belongs to `references/execute.md`; the gate scopes to `references/validation.md`.
+> **Sequential is the default, and it is still one at a time.** A project that never turns
+> concurrency on runs one chunk after another, and `Writes:`, the modes and worktrees are never a
+> tax on it. The chunk loop itself belongs to `references/execute.md`; the gate scopes to
+> `references/validation.md`.
 
 ---
 
@@ -16,10 +17,29 @@
 The tracker has always known which tasks could run at once — `Deps:` makes it a directed acyclic
 graph, and the startable set is already computed. **This is the piece that acts on it.**
 
-A session takes a phase and dispatches one worker per task. **A worker is not a new execution
-model:** it runs the ordinary chunk loop on one task id, with the same resolved `Read:` list, the
-same rules in force, the same gates. Everything that makes a chunk trustworthy is unchanged —
-the only new thing is that several are happening at once.
+**A run of more than one chunk — `--phase` today — dispatches each chunk to a worker by default,
+one at a time, and the session that started it only conducts**: it reads the tracker,
+dispatches, flips boxes, allocates ids and talks to the person, and **never runs a task itself.**
+What a chunk is, and how one is cut, is §4.
+
+**A worker is not a new execution model:** it runs the ordinary chunk loop on its chunk's ids,
+with the same resolved `Read:` lists, the same rules in force, the same gates, and returns a
+result per member task. Everything that makes a chunk trustworthy is unchanged — what changes is
+where it runs, and, under a mode that allows it, how many run at once.
+
+**Why the conducting session runs no task.** Its context stays the conductor's — the tracker,
+the dispatch list, the boxes — and never fills with a task's reading, so a long run does not
+exhaust it. And every chunk starts from what is written rather than from what the session
+happens to remember, which tests on each chunk that the plan is enough for a fresh agent.
+
+| Run | Where its chunks run |
+|---|---|
+| **a run the conductor computes** — `--phase` | each chunk in its own worker, by default |
+| **a project whose standing preference keeps chunks in the session** | the session runs each chunk itself, one at a time, under the same invariants (§2) — so only `sequential` applies |
+| **a bare `/kf:chunk <ids>`** | **the session, however many ids it names**, once the person has confirmed past three — the ids were chosen by hand, and that is the one-chunk path the skill has always had |
+
+The preference is asked in the guardrails interview (`references/guardrails.md` §1), ⭐ **each
+chunk in its own worker.**
 
 ---
 
@@ -68,17 +88,22 @@ and two tasks rewriting one table conflict as badly as two tasks rewriting one m
 > anyone thought about concurrency would suddenly authorise exactly the dispatches nobody
 > considered. **Opting in per task is slower and cannot surprise you.**
 
-**In sequential mode `Writes:` is optional and ignored.** A project that never parallelises
-should never pay for the annotation.
+**In sequential mode `Writes:` is optional.** A project that never parallelises should never pay
+for the annotation; where one is declared, it only puts tasks that write one place into one
+chunk (§4).
 
 ---
 
 ## 4. Scheduling
 
 ```
-wave = the tasks that are startable (deps closed) AND write-scope-disjoint
-loop: dispatch the wave → barrier → conductor flips boxes → recompute → repeat
+chunks = one to three open tasks that share context, each startable as a whole
+loop: dispatch chunks under the mode → barrier → conductor flips boxes → recompute → repeat
 ```
+
+**Every run of more than one chunk follows this loop, whatever it runs over** — a phase, or a
+goal's flows (§7). Each chunk goes to its own worker by default, one at a time under
+`sequential`, and the session that started the run conducts and runs no task itself (§1).
 
 ### The barrier is not an optimisation to remove
 
@@ -90,10 +115,10 @@ half updated — which is the same class of error as reading a file somebody is 
 
 ### What a worker returns, and what it must not do
 
-A worker returns **a structured result, never an edit**: the task id, what was created
-concretely, the test count, every gate it ran with the real numbers, anything it deliberately
-left out, any correction the user made, and — on failure — the actual output rather than a
-summary of it.
+A worker returns **a structured result per member task, never an edit**: the task id, what was
+created concretely, the test count, every gate it ran with the real numbers, anything it
+deliberately left out, any correction the user made, and — on failure — the actual output rather
+than a summary of it.
 
 **Ids are requested, never taken.** A worker that needs a `DEF-#`, `D-#` or `Q-#` returns the
 *entry*, unnumbered. The conductor allocates. This is the second invariant doing its only job,
@@ -107,25 +132,29 @@ and it is invisible until the day two workers each open the same number.
 
 | Mode | Behaviour | Pick it when |
 |---|---|---|
-| **`sequential`** *(default)* | one task at a time — today's behaviour, unchanged | always, until you have a reason |
-| `parallel N` | **at most N workers at once**, deps and scopes respected | you know what N your machine and your patience support |
-| `wave` | the whole safe set at once, barrier, recompute | you have measured, and the safe set is small |
+| **`sequential`** *(default)* | **one chunk at a time, each in its own worker**, in the order `tracker.py wave` lists them | always, until you have a reason |
+| `parallel N` | **at most N chunks at once**, from the together set, each in its own worker | you know what N your machine and your patience support |
+| `wave` | the whole together set at once, barrier, recompute | you have measured, and the together set is small |
 
 **`N` is mandatory in `parallel N` and the mode is refused without it.** A cap that defaults to
 something is a cap nobody chose.
 
 > **`wave` is the uncapped mode, and it is the one that surprises people.** On a wide phase the
-> safe set can be fifteen tasks, and fifteen concurrent agents is a real cost that nobody
+> together set can be fifteen chunks, and fifteen concurrent agents is a real cost that nobody
 > authorised by typing one word. `parallel N` is the honest default for anybody who wants
 > concurrency; `wave` is what you pick after watching a phase run.
 
-**The preference is a standing project setting, not a per-run guess** — it comes out of the
-guardrails interview and lives with the other agent rules, so a project that chose `sequential`
-keeps it across sessions and whoever changes it changes it on the record.
+**Both preferences are standing project settings, not per-run guesses** — the mode, and whether
+chunks go to workers at all. They come out of the guardrails interview and live with the other
+agent rules, so a project that chose `sequential` keeps it across sessions and whoever changes it
+changes it on the record. **A project that keeps chunks in the session runs `sequential`
+whatever else it chose**: one session runs one chunk at a time.
 
 **Sequential is the default for the same reason git starts at `none` and no deploy target is
 enabled: the expensive, surprising option is the one you opt into.** A dozen concurrent agents is
-a real cost, and **a thirty-task phase must not become thirty agents because nobody set a cap.**
+a real cost, and **a thirty-task phase must not become thirty agents at once because nobody set a
+cap.** A worker is not that option: one at a time, it changes where a chunk runs, not how many
+run.
 
 ### Computing the wave
 
@@ -133,9 +162,43 @@ a real cost, and **a thirty-task phase must not become thirty agents because nob
 python "<the plugin's folder>/scripts/tracker.py" wave [--phase N]
 ```
 
-It prints the dispatch list with each task's scope, and **everything held back with the reason
-it was held** — an intersecting scope naming the task it collides with, or an undeclared one.
-*A list of what can go is half an answer; the other half is why the rest cannot.*
+**It prints every startable chunk** — its members in the order they run, the reason it was cut,
+and whether it may run **together** with the chunks listed before it or **alone**. With
+`--phase N`, only that phase's open tasks are cut.
+
+**A chunk is one to three open tasks that share context, run by one worker in dependency order.
+It is cut from the tracker, never authored, and it is startable only when every open dependency
+of its members lies inside it** — so no worker ever waits on another mid-chunk. Every startable
+task seeds one. A chunk grows by a task that shares context with a member, bringing the open
+dependencies that task still lacks, and only while it stays at three tasks or fewer and
+startable.
+
+| What joins two tasks | Ranked there because |
+|---|---|
+| **a dependency, in either direction** — a chain, a fan-out, a fan-in | it is the only relation that saves a wait: the next task could not start without it |
+| **intersecting `Writes:`** (§3) | those run in sequence anyway; an undeclared scope never joins |
+| **the same `Read:` entry** — one link, label and target, or one backticked path | it saves only reading |
+
+**Where a task could join more than one chunk, the higher row wins, and a tie goes to the lower
+task id — so one tracker always cuts the same chunks.** A chain longer than three is cut from its
+startable end: `a → b → c → d` gives `{a, b, c}` now and `d` in a later wave.
+
+**A register as a whole never joins.** A link to the decision or question register —
+`#decision-register`, `#open-questions` — or to `08`, `09` or `13` with no anchor is a look-up
+of different ids: two tasks citing the decision register cite different decisions. A link to one
+record in it — `#d-22`, `#def-7` — is that record's context, and joins like any other entry. A
+path named inside an entry's parenthesis is said in passing, not read, and never joins.
+
+Each chunk prints its reason in words — *a chain: a → b → c*, *one write scope: `src/x`*, *one
+Read: section: orchestration.md §4* — and a task cut on its own names what it shares context
+with, if anything. *A list of what can go is half an answer; the other half is why it was cut
+that way.*
+
+**A chunk runs together only when every member declares `Writes:` and its scopes are disjoint
+from every together chunk listed before it.** Otherwise it runs alone, and the line says why —
+the members with no `Writes:`, or the earlier chunk its scope collides with. `sequential` takes
+the chunks in the order listed; `parallel N` and `wave` take the together set, and run each
+alone chunk by itself.
 
 **The disjointness test is deliberately conservative: where it is unsure it reports a conflict,
 never a clearance.** Two rules carry that:
@@ -150,9 +213,11 @@ never a clearance.** Two rules carry that:
 > clearance costs a lost write, **discovered after the work rather than before it**, in a file
 > two agents both believed they owned. These are not comparable, so the test is not balanced.
 
-**A tracker where no task declares a scope yields an empty wave, and the command says why** —
-*sequential is the only safe schedule; that is a tracker state, not a bug.* Printing a bare
-*"nothing"* would read as *nothing can start*, which is the opposite of true.
+**A tracker where no task declares a scope lists every chunk, each alone, and the command says
+why** — *that is a tracker state, not a bug.* Every chunk is still listed, because even a
+sequential run sends each one to a worker; what is missing is only the permission to run two at
+once. Printing a bare *"nothing"* would read as *nothing can start*, which is the opposite of
+true.
 
 ### Worktree isolation — a preference, not a default
 
@@ -165,10 +230,10 @@ work rather than before it.
 
 ## 5. Failure, gates and the handoff
 
-- **On a worker failure: finish what is in flight, dispatch nothing new, report.** The failed
-  task stays `active` with the failure recorded — never `done`, never silently retried.
-  **A half-finished parallel phase with an honest tracker is recoverable; an optimistic one is
-  not**, because nobody can tell which of the thirty boxes to trust.
+- **On a worker failure: the failed chunk stops; finish what is in flight, dispatch nothing new,
+  report.** The failed task stays `active` with the failure recorded — never `done`, never
+  silently retried. **A half-finished parallel phase with an honest tracker is recoverable; an
+  optimistic one is not**, because nobody can tell which of the thirty boxes to trust.
 - **Task-scoped gates run per worker. Phase-scoped gates run once, by the conductor, after the
   last wave** — which is what the scope column was always describing, now with something that
   enforces it.
@@ -177,9 +242,23 @@ work rather than before it.
   **The conductor is the only thing that ever talks to the user**, for the same reason it is the
   only thing that writes the tracker: one voice, one record, no reconciliation.
 
+### A failure inside a chunk stops the chunk
+
+**A worker whose task goes red stops there.** Members before it keep the boxes their own gates
+earned; the failed one stays `active` with its output recorded; and **members after it are not
+started — even one that does not depend on it.** The worker returns them as not started, the
+handoff names them under *Not completed*, and the run dispatches nothing new.
+
+This is the phase's own policy applied inside a worker: nothing new starts after a red, and every
+box stays the one its own gates earned. Finishing the independent members would get more done
+per failure — and keep a worker going after a red the conductor has not yet seen. It is also
+what *a failure takes the whole chunk down with it* (`references/execute.md` §2) means once a
+chunk runs in a worker.
+
 ### *Finish in flight* means finish, not cancel
 
-**Workers already dispatched run to completion and their results are recorded normally.** The
+**Other workers already dispatched run their chunks to completion, and their results are
+recorded normally.** The
 instinct on a failure is to stop everything, and it costs more than it saves: **a cancelled
 worker leaves a half-written file with no record of what it got to**, which is strictly worse
 than the failure that prompted the cancellation. What stops is *new dispatch*.
@@ -300,12 +379,10 @@ The arrows say the same in one line — `a → b → { c ∥ d }`, where `→` i
 
 ### Each chunk to a worker; the starting session only conducts
 
-A flow runs under the `chunk` skill's conductor loop — §4's loop, over a flow instead of a phase.
-**It sends each chunk to a worker by default, one at a time, and the session that started the run
-only conducts**: it reads the tracker, dispatches, flips boxes, allocates ids and talks to the
-person — **it never runs a task itself.** Its context stays the conductor's, so a long run does
-not exhaust it, and every chunk starts from what is written. `sequential` stays the default and
-means one worker at a time; `parallel N` and `wave` keep their meanings (§4).
+A flow runs under the `chunk` skill's conductor loop — §4's loop, over a flow instead of a phase —
+and under the rule §4 states for every run of more than one chunk: **each chunk to a worker by
+default, one at a time, and the session that started the run only conducts — it never runs a
+task itself** (§1).
 
 ### The two membership errors
 

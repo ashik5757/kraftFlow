@@ -46,6 +46,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   with `1`.
 - **`doctor.py --root DIR` without `--docs` reads the plan set it finds under `DIR`**, where it
   read `./docs` before.
+- **`tracker.py wave` lists chunks, not single tasks.** A chunk is one to three tasks that share
+  context — a dependency in either direction, intersecting `Writes:`, or the same `Read:` entry —
+  startable only when every open dependency of its members lies inside it. `wave` prints every
+  startable chunk with the reason it was cut and whether it may run beside others or alone, so
+  the sequential run uses it too; the same tracker always cuts the same chunks.
+- **A phase run sends each chunk to its own worker, one at a time, and the session that started
+  it only conducts** — it never runs a task itself. A standing preference asked in the guardrails
+  interview may keep chunks in the session, and a `/kf:chunk <ids>` naming tasks by hand always
+  runs there. A failure inside a chunk stops that chunk at the failed task. The chunk skill's
+  conductor detail moved into `references/orchestration.md`.
 
 ## [0.1.0] - 2026-11-25
 

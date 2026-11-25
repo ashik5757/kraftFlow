@@ -284,7 +284,7 @@ answers its own question with the ⭐ has written a decision with nobody's name 
 | | the reader-roles | correction pass over a proposed subset; a custom role is a free answer | text |
 | | the derived doc set | correction pass | text, ending the turn |
 | | where `08`, `09` and `12` live | choice — ⭐ separate | picker, after the pass's reply |
-| | the guardrails interview | choices, each ⭐ in `references/guardrails.md` §1 — except a parallel cap and the target scale, which are free answers | picker |
+| | the guardrails interview | choices, each ⭐ in `references/guardrails.md` §1 — among them where a phase's chunks run, ⭐ each in its own worker — except a parallel cap and the target scale, which are free answers | picker |
 | | runner, linter and gate commands | correction pass; each gate's scope, `runs` and `required` are choices | text, then picker |
 | | the per-path interviews, and the rest of Path D's residue | free answers — except a spec contradicting itself, a choice whose ⭐ becomes the `Q-#`'s default if unanswered | text |
 | | Path D: which inherited deferrals are accepted | **consent**, per entry | typed |
