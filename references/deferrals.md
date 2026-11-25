@@ -178,9 +178,9 @@ entry**, and that is the point of the form rather than an omission from it:
 | **Carrier** | `unscheduled` on the day it is written — then triaged, not left there |
 
 **The triage has two outcomes, and `unscheduled` is neither.** An entry the person calls
-*intolerable* is carried by a phase-1 task the forward plan writes (`references/bootstrap.md`
-§6); one they *accept*, by naming it, takes the `accepted` status and the `D-#` recording that
-consent.
+*intolerable* is carried by a phase-0 task, after the map, which the forward plan writes
+(`references/bootstrap.md` §6); one they *accept*, by naming it, takes the `accepted` status and
+the `D-#` recording that consent.
 
 **Never mint a task id for one.** The obvious tidy-up is to attribute it to task 0.1, the task that
 adopted the plan, and it is wrong in a way that spreads: the register would then assert a decision

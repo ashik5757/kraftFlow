@@ -20,17 +20,29 @@ previous team's docs>. Where it disagrees with this plan, **the plan wins**.
 Conflicts between inputs resolve in this order, deterministically:
 
 <!-- docs/ means wherever the plan set lives - the top-level directory holding
-     10-PROGRESS-TRACKER.md - and docs/_<OtherTeam>/ is relative to that directory. -->
+     10-PROGRESS-TRACKER.md - and docs/_<OtherTeam>/, docs/_reference/ and docs/_prior/ are
+     relative to that directory. -->
+
+<!-- Built before it was planned? Bootstrap copied the project's own documents into the set,
+     never moved them: docs/_reference/ for what is still in force, docs/_prior/ for what is
+     superseded, each listed in its INDEX.md with the original's path and the date it was
+     copied. The copy is the version this plan follows. A spec copied to _reference/ is rank 2 -
+     point line 2 at the copy. Any other document still in force is rank 3, and a Read: may point
+     into it. Delete the _reference/ line, or the _prior/ sentence, when the directory does not
+     exist. -->
 
 ```
 1. docs/ (this plan)              <- wins over everything below
 2. <the upstream spec, version and date>
 3. docs/_<OtherTeam>/             <- inbound, read-only, reconciled against
+   docs/_reference/               <- this project's own documents still in force, copied in
 4. <the existing prototype code>  <- reference scaffold only; where it disagrees, the plan wins
 5. vendor / framework docs
 ```
 
 `temp/` is scratch and is **never** authoritative. Nothing in it may appear in a `Read:` list.
+`docs/_prior/` is this project's own past, copied in and **superseded** — read for content, never
+cited, and nothing in it may appear in a `Read:` list either.
 
 <!-- Adopted against a system already deployed? The ladder above is not true yet, and the
      authority register below is what overrides it, area by area. A live system's ladder puts

@@ -59,6 +59,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Bootstrap names the plan directory in the project's `CLAUDE.md`** — its opening sentence and
   every link into the plan set carry the directory chosen, as a hint every session reads; the
   plan set is still found by search.
+- **An already-built project's own documents are copied in, never moved** — on a prototype as on
+  a live system: a spec, older plans, notes or another tool's files go to `docs/_reference/` if
+  still in force and `docs/_prior/` if superseded, each directory with an `INDEX.md` naming every
+  original and the date it was copied. The plan follows the copy, and a new version of the
+  original is a re-baseline. `_reference/` takes its place on the source-of-truth ladder, and a
+  task may read it.
+- **An already-built project is asked what its first tracker covers** — ⭐ the next piece of work
+  and the parts it touches — and what the answer leaves out stays inventoried, marked as waiting,
+  with no tasks. On a live system, what the whole system owes — a drifted environment, a missing
+  gate, an intolerable inherited deferral — opens phase 0 after the map, whatever the focus.
 
 ### Fixed
 

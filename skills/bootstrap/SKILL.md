@@ -18,7 +18,7 @@ disable-model-invocation: true
 | **A plan set is found** — `docs/` or any top-level directory holding `10-PROGRESS-TRACKER.md` | **Stop, naming every one found.** This project is already bootstrapped. Adding a phase is `/kf:plan`; changing live tasks is `/kf:amend`. |
 | **`docs/` holds anything but dot-files** — absent, or holding only a `.gitkeep` or an operating-system file, it is used without asking | **Not a stop — ask where the plan set goes, before the interview and before any write:** ⭐ a new directory, offered as `docs-kf/` then `dev-docs/`, or a name of the person's own; or the same `docs/`, beside what is there. **Only free names are offered:** one already holding anything but dot-files is left out and the next moves up to ⭐; with both taken, the ⭐ is the first free of `docs-kf-2/`, `docs-kf-3/`, …, beside the same `docs/`. **On the same `docs/`, check every name the set could write at once** — `NN-*.md` for `00`–`15`, `plans/`, `flows/`, `_prior/`, `_reference/` — and on a clash name each taken one and put the question back, the new directory still offered. **A new directory must be new:** a name the person types that already holds anything but dot-files is refused, named, and another name asked. Nothing is overwritten, on either answer (`${CLAUDE_PLUGIN_ROOT}/references/bootstrap.md` §2). |
 | **The system is deployed, with users or real data** | **That is Path D — say so and switch to it.** Never approximate it with Path B, which assumes no users and no real data: that assumption is what authorises destructive work. |
-| **A prior `CLAUDE.md`, `AGENTS.md` or `.cursorrules` exists** | Ask whether to absorb it into the `R-#` set or replace it. **Never leave two rule files side by side** — that is the exact state the guardrails interview exists to prevent. |
+| **A prior `CLAUDE.md`, `AGENTS.md` or `.cursorrules` exists** | Ask whether to absorb it into the `R-#` set or replace it — never copy it into `_prior/`. **Never leave two rule files side by side** — that is the exact state the guardrails interview exists to prevent. |
 
 ## Pick the path
 
@@ -38,12 +38,20 @@ thing.
 > its phase 0 is a map rather than a skeleton. Read `${CLAUDE_PLUGIN_ROOT}/references/bootstrap.md`
 > §6 **before** running any of the nine steps against a live system.
 
-> **On Path D, phase 1 is written from the map's findings, never asked for.** Each drifted
-> environment becomes a task to reconcile it, each gate `— n/a: not built` a task to build it,
-> each inherited deferral triaged *intolerable* a task that carries it — an *accepted* one is a
-> consent, never a task — and each module with no owner a task to give it one: ordinary tasks
-> with `Deps:` and `Read:`, presented for correction before anything is written. **The person
-> supplies only the roadmap** — *what is next* — and it becomes the phases after phase 1.
+> **On Paths B and D, copy in what the project already has, never move it** — plan-like
+> documents in its own `docs/`, top-level markdown but `README`, `LICENSE`, `CHANGELOG` and
+> `CONTRIBUTING`, and other tools' folders: `_reference/` if still in force, `_prior/` if
+> superseded or unclear, a documentation site left in place. One correction pass, nothing copied
+> before the reply, an `INDEX.md` in each; **the plan follows the copy**, and a new original is
+> `/kf:amend --rebaseline <spec>`. **Then ask what the first tracker covers** — ⭐ the next work
+> and the parts it touches, the whole system, or one area; the rest stays inventoried, its rows
+> saying it waits, with no tasks (`${CLAUDE_PLUGIN_ROOT}/references/bootstrap.md` §6).
+
+> **On Path D, phase 0 is the map, then the system-wide findings, whatever the focus** — a task
+> to reconcile each drifted environment, to build each gate `— n/a: not built`, to carry each
+> deferral triaged *intolerable* (an *accepted* one is a consent, never a task). **Phase 1 holds
+> only the focus's area-bound findings**, such as a module with no owner — all presented for
+> correction first. **The person supplies only the roadmap**, and it becomes the phases after.
 
 ## The spine — in this order
 
@@ -67,7 +75,7 @@ thing.
    (`${CLAUDE_PLUGIN_ROOT}/references/validation.md` §7) for the user to confirm or edit. A gate
    that does not apply is `— n/a: <why>`, never omitted; one that should exist but does not yet
    is `— n/a: not built` **plus a task to build it.**
-9. **Emit phase 0**, startable the same day — on Path D, with phase 1 written from the map.
+9. **Emit phase 0**, startable the same day — on Path D, the map and the system-wide findings.
 
 Each step feeds the next. Skipping one makes a later one guesswork.
 

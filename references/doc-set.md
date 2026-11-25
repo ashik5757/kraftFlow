@@ -59,15 +59,17 @@ wherever the plan set lives**, and a path under it — `docs/plans/`, `docs/flow
   number past the end of the set, never the gap. A project that later integrates with something
   it does not control gets its `11` back, exactly where readers expect it.
 
-### Beside the set — `docs/plans/` and `docs/flows/`
+### Beside the set — `docs/plans/`, `docs/flows/`, `docs/_reference/` and `docs/_prior/`
 
-Two directories sit beside the numbered files, never among them, because **the numbered set is
-bounded and what they hold is not**:
+Up to four directories sit beside the numbered files, never among them, because **the numbered
+set is bounded and what they hold is not**:
 
 | Directory | Holds | Why it sits outside the set |
 |---|---|---|
 | `docs/plans/` | design docs, one per topic, named `PLAN-<TOPIC>.md` | a project writes one whenever a change needs designing, and the sixteen numbers would be buried under them |
 | `docs/flows/` | one file per goal, named `FLOW-<GOAL>.md` | goals are unbounded too, and each changes on its own schedule, so its file changes alone |
+| `docs/_reference/` | a project already built: its own documents still in force — a spec, a design the code still follows — copied in by bootstrap, never moved | they are the project's, not the plan's, and the copy is the version the plan follows |
+| `docs/_prior/` | the same project's superseded documents — older plans, notes, another tool's tracker — copied in the same way | they are history, read for content and never cited |
 
 **The directory is the authority boundary.** `00`–`15` stay authoritative for the life of the
 project; a `PLAN-` doc expires once its phase ships and becomes history, and a flow file is a view
@@ -76,8 +78,16 @@ maintained. **The prefix stays despite
 the redundancy**, because task lines and commit messages cite docs by name:
 `plans/PLAN-REFUNDS.md` is unambiguous in a commit message where `plans/refunds.md` is not.
 
-**Neither outranks the tracker. Where a flow file disagrees with it, the file is stale** — it is
-regenerated, and the tracker is never edited to match.
+**`_reference/` and `_prior/` exist only where bootstrap copied something into them**, and each
+keeps an `INDEX.md`, one row per copy: the original's path from the repository root and the date
+it was copied. Each copy keeps that path beneath its directory, so two files of one name never
+collide — except a root-level `INDEX.md`, copied as `INDEX.original.md` so the index keeps its
+name, with its row saying so. **`_reference/` sits on the ladder by what it holds** — a spec at rank 2, anything else
+at rank 3 — and a `Read:` may point into it; **`_prior/` is superseded**, and a `Read:` into it is
+a defect `doctor` reports (`references/method.md` §2, `references/bootstrap.md` §6).
+
+**None of the four outranks the tracker. Where a flow file disagrees with it, the file is stale**
+— it is regenerated, and the tracker is never edited to match.
 
 ---
 

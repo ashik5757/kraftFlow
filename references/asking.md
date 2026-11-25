@@ -250,6 +250,7 @@ Three rules keep a pass from becoming a way to ask a question without asking it:
 | `explain`'s lazy role definition | **in the same turn** — written, then answered from; never through the picker, whose dialog would make the turn wait | arrives later, as an edit to the role's row |
 | the gate commands proposed from presets | on the reply | edits the row |
 | Path D's inferred modules, stack and boundary | on the reply, area by area | edits the map |
+| the documents the project already has, on Paths B and D | on the reply — nothing is copied before it | moves a document between `_reference/`, `_prior/` and *left in place* |
 
 **A question in reply to a pass is answered, and the pass still stands open for correction.** No
 item was asked, so there is nothing to ask again.
@@ -280,6 +281,7 @@ answers its own question with the ⭐ has written a decision with nobody's name 
 | | a new directory's name of the person's own — or another, after one is refused as taken | free answer | the picker's **Other** row, or text |
 | | which path, when the input is ambiguous | choice — ⭐ the path the evidence supports, and D wherever real data is possible | picker |
 | | absorb or replace a prior rule file | choice — ⭐ absorb, which loses nothing | picker |
+| | Paths B and D: the documents the project already has | correction pass — each document found with the place proposed for it: `_reference/`, `_prior/`, or left in place; `_prior/` wherever superseded or in force cannot be told | text, ending the turn; nothing is copied before the reply |
 | | Path B: is there real data anywhere? | choice — ⭐ *yes, or not sure*, which switches to Path D | picker |
 | | the vocabulary lock | correction pass where the path has evidence; free answer on Path C | text |
 | | the scope boundary | choice — ⭐ *no*, written plainly in `01 §2`, so a wrong *no* is loud | picker |
@@ -288,6 +290,7 @@ answers its own question with the ⭐ has written a decision with nobody's name 
 | | where `08`, `09` and `12` live | choice — ⭐ separate | picker, after the pass's reply |
 | | the guardrails interview | choices, each ⭐ in `references/guardrails.md` §1 — among them where a phase's chunks run, ⭐ each in its own worker — except a parallel cap and the target scale, which are free answers | picker |
 | | runner, linter and gate commands | correction pass; each gate's scope, `runs` and `required` are choices | text, then picker |
+| | Paths B and D: what the first tracker covers | choice — ⭐ the work the person means to do next, and the parts of the system it touches; the whole system; or one area they name. On the ⭐, the work is a free answer and the parts it touches a correction pass; the area is a free answer | picker, once the system is inferred; the pass after the reply |
 | | the per-path interviews, and the rest of Path D's residue | free answers — except a spec contradicting itself, a choice whose ⭐ becomes the `Q-#`'s default if unanswered | text |
 | | Path D: which inherited deferrals are accepted | **consent**, per entry | typed |
 | `rules` | scope; bucket | choices — ⭐ the narrowest scope that covers the case; ⭐ the strongest bucket the rule can be expressed in | picker |
