@@ -1676,7 +1676,8 @@ class TestDefaultBranchUnresolved(DriftRepository, unittest.TestCase):
 
 class TestTheDriftSection(unittest.TestCase):
     """`15` gains its section at the end - its numbers are cited, so nothing
-    is inserted - and the plan sets that carry it say why it is empty."""
+    is inserted. The worked example's says why it is empty; this plan's
+    holds what its first release reached."""
 
     def sections(self, path):
         with io.open(path, encoding="utf-8") as fh:
@@ -1695,12 +1696,19 @@ class TestTheDriftSection(unittest.TestCase):
         self.assertEqual(numbers[-1], "8")
         self.assertEqual(doctor.environment_rows({"15-DEPLOYMENT.md": text}), ([], []))
 
-    def test_this_plan_carries_it_with_no_row(self):
+    def test_this_plan_carries_it_and_every_row_is_read(self):
+        """This plan's deploy record and its environments hold rows from the
+        first release on; each is read, and each names a commit."""
         if not os.path.isdir(PLAN_SET):
             self.skipTest(NO_PLAN_SET)
         text, numbers = self.sections(os.path.join(PLAN_SET, "15-DEPLOYMENT.md"))
         self.assertEqual(numbers[-1], "8")
-        self.assertEqual(doctor.environment_rows({"15-DEPLOYMENT.md": text}), ([], []))
+        observed, deployed = doctor.environment_rows({"15-DEPLOYMENT.md": text})
+        self.assertTrue(observed and deployed)
+        for env, date, commit, failed in observed + deployed:
+            self.assertRegex(date, r"^\d{4}-\d{2}-\d{2}$")
+            if not failed:
+                self.assertRegex(commit, r"^[0-9a-f]{7,40}$")
 
 
 if __name__ == "__main__":
