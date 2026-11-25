@@ -394,6 +394,10 @@ stale rather than quietly wrong**:
 |---|---|---|
 | `critical-path` | the longest chain, the startable set, the blocked set with blockers named | `tracker.py graph` |
 | `chart` | the burn-up over time: done, implemented (done plus unverified), and scope — **the tasks not cancelled, as they stood at each point** | `tracker.py chart` |
+| `flows` | a goal's flows — each one's waves and chunks, the arrows, what must be resolved first, and how they were computed — **in the goal's flow file under `docs/flows/`, not in the tracker** | `tracker.py` |
+
+**`flows` is the one block kept outside the tracker**, because a goal is not a task and changes on
+its own schedule; its rules are `references/orchestration.md` §7.
 
 **Scope is the total as it stood, never the total today drawn at every point.** Drawn that way
 the line is flat across the whole history, and the failure is silent: a flat line reads as a plan

@@ -248,7 +248,7 @@ command to copy from here.
 
 ---
 
-## 4. Flow — the order in which things become true
+## 4. Order — what must be true before something else happens
 
 **Each of these fixes an order: what must already be durable, already recorded, or already
 declared before something else is allowed to happen.** Get the order wrong and every individual

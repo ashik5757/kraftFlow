@@ -83,16 +83,16 @@
 
 ---
 
-## 5. Design flows that must change
+## 5. Behaviours that must change
 
-<!-- One subsection per flow, each labelled with its verb. The label is the information:
+<!-- One subsection per behaviour, each labelled with its verb. The label is the information:
      a reader scanning only the headings should learn the shape of the change. -->
 
-### <Flow> — rewrite
-### <Flow> — inverts
-### <Flow> — new
-### <Flow> — unchanged, and that is the point
-### <Flow> — needs a decision, not just a field
+### <Behaviour> — rewrite
+### <Behaviour> — inverts
+### <Behaviour> — new
+### <Behaviour> — unchanged, and that is the point
+### <Behaviour> — needs a decision, not just a field
 
 <For each: what happens now, what happens after, and what breaks in between.>
 

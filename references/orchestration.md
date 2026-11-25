@@ -1,9 +1,9 @@
 # Orchestration
 
-> **What this file is.** How one session runs a whole phase by dispatching workers — the
-> conductor/worker split, the two invariants that make it safe, the `Writes:` scope that makes
-> parallel writes safe, and what happens when a worker fails. Load it only when running more
-> than one task at a time.
+> **What this file is.** How one session runs a whole phase, or a goal's flows, by dispatching
+> workers — the conductor/worker split, the two invariants that make it safe, the `Writes:` scope
+> that makes parallel writes safe, and what happens when a worker fails. Load it only when running
+> more than one task at a time.
 >
 > **Sequential is the default and needs none of this.** A project that never turns concurrency
 > on behaves exactly as it does today, and nothing here becomes a tax on it. The chunk loop
@@ -219,3 +219,140 @@ intersects 4.6"* is the work itself.
 > **A half-finished parallel phase with an honest tracker is recoverable; an optimistic one is
 > not** — because nobody can tell which of the thirty boxes to trust, and checking them all by
 > hand costs more than the phase did.
+
+---
+
+## 7. Flows — a route toward a goal
+
+**A phase is where a task's number lives; a goal is what somebody wants reached, and the tasks it
+needs rarely sit in one phase.** A flow is the unit that runs them, under every rule above — the
+two invariants, the `Writes:` test, the barrier, the failure policy and one handoff.
+
+### A goal, and its target set
+
+**A goal is stored as its target tasks** — the tasks whose completion means it is reached —
+beside the goal in the person's own words, and the design docs it was resolved from where there
+were any. **Its target set is the targets plus every open task they depend on, transitively**;
+done tasks drop out, because nothing is left to run. However the goal arrived, its targets go back
+as a correction pass before anything is written (`references/asking.md` §6) — so an unclear goal
+is confirmed, never guessed.
+
+### A flow is a route, not a phase
+
+**A flow takes tasks from any phases — single tasks from several, one whole phase, or several
+whole phases — and runs them as one unit.** What each flow takes is authored, because the
+grouping is a choice, as a phase's is. **Its order is generated from `Deps:` and `Writes:`**,
+because an order written by hand is a second source of truth, and it rots silently.
+
+| A flow is not | Because |
+|---|---|
+| **a phase** | A phase is where a task's number lives, and it never changes. A flow is chosen for a goal, crosses or contains phases freely, and changes when the goal does. |
+| **the build order** | The build order orders the whole plan and stays the one order of record. A flow is a route through part of it. |
+| **a wave** | A wave is one dispatchable set inside a flow; a flow runs wave after wave. |
+
+### Proposing a grouping
+
+Where no grouping is authored yet, the `plan` skill proposes one **from the tracker alone**, and
+the person corrects it in one correction pass:
+
+- **Tasks that cite the same design doc in `Read:`, or that the same amendment added, are
+  proposed as one flow** — the unit somebody would review together.
+- **A phase the goal needs whole is proposed whole.**
+- **The flows are listed so each one's open dependencies sit in an earlier flow or are done** —
+  which the generator checks rather than trusts.
+
+A shared reference is not a rule — nearly every task cites one, so it would join everything — but
+the person may still group by one in the correction pass.
+
+### Order between flows is the row order
+
+**Flows run in the order the authored table lists them, and that row order is the only order
+between flows anybody writes.** No column says what a flow runs after — it would be a second
+hand-kept order, free to disagree with `Deps:`. Instead the generated block prints, for each flow,
+**which earlier flows it waits on and the task that makes it wait**.
+
+### A whole phase is taken as it stands
+
+**A flow that takes a whole phase takes that phase's open tasks as they stand at each
+regeneration, and runs all of them.** A task added to the phase later joins at the next
+regeneration; until then the block reads stale. **A task the targets do not need is listed as
+*beyond the targets* — run, never dropped silently**: taking a phase whole is a choice to run it,
+and a flow that quietly ran less would make *the whole phase* shorthand rather than a promise.
+
+### Inside a flow — waves, then chunks
+
+A flow's tasks are laid out **in waves by layer**: a task sits in the wave after the latest one
+that holds a task it depends on, and a task whose dependencies are all done, or in an earlier
+flow, sits in the first. **Each wave goes out as chunks** — one to three tasks that share context, run
+by one worker: a dependency chain, tasks whose `Writes:` intersect and so must run in sequence
+anyway, or tasks sharing a `Read:` section. Chunks are generated, never authored, and each is
+printed with the reason it was cut.
+
+- **A chunk is startable only when every open dependency of its members lies inside it**, so no
+  worker ever waits on another mid-chunk.
+- **Two chunks run together only where their `Writes:` are declared and disjoint** (§3), and only
+  under a mode that allows it (§4). An undeclared scope runs alone, inside a flow as everywhere.
+- **A chunk runs its own tasks in sequence**, so it may hold two tasks that write one file: they
+  never reach two workers at once.
+
+The arrows say the same in one line — `a → b → { c ∥ d }`, where `→` is *in sequence* and `∥` is
+*together*, drawn only where `Writes:` allow it.
+
+### Each chunk to a worker; the starting session only conducts
+
+A flow runs under the `chunk` skill's conductor loop — §4's loop, over a flow instead of a phase.
+**It sends each chunk to a worker by default, one at a time, and the session that started the run
+only conducts**: it reads the tracker, dispatches, flips boxes, allocates ids and talks to the
+person — **it never runs a task itself.** Its context stays the conductor's, so a long run does
+not exhaust it, and every chunk starts from what is written. `sequential` stays the default and
+means one worker at a time; `parallel N` and `wave` keep their meanings (§4).
+
+### The two membership errors
+
+| Error | Why it cannot stand |
+|---|---|
+| **A flow waiting on an open task in a later flow** | The row order cannot be run as written: the flow would reach the task and wait on work scheduled after it. |
+| **An open task the targets need that no flow takes** | Every flow would finish and the goal would still not be reached. |
+
+**Both are reported by the generator, loudly, and both are fixed in the authored half** — a task
+or a row moved — never by editing the generated one.
+
+### Resolve first — and where each is recorded
+
+**Some things stop a flow before its tasks can be done well**, and the flow file lists each under
+*Resolve first*, linked to the one place it is recorded:
+
+| Blocker | Recorded in |
+|---|---|
+| an open question a task names in its `Deps:` | the open-questions register — `09`, or its section of the tracker where that is folded |
+| an open deferral expiring at the event the flow file names | its entry in `13` |
+| a gate the person runs — `runs: user` | the gate table |
+| a task with no `Read:` | its own task line |
+
+**The event is optional, and a flow file naming none lists no deferral.** It is written as a
+deferral's expiry is — `v1 release`, `first real data` — and read as the expiry gate reads it
+(`references/deferrals.md` §8), so the flow that should clear a deferral meets it before the
+event rather than at it.
+
+### The generated half is dated, and never hand-edited
+
+**Everything derived in a flow file is one generated block**, between markers carrying the tool
+and a date, as every generated block is (`references/tracker.md` §7): the waves and chunks, the
+arrows, what each flow waits on, *Resolve first*, and how the flows were computed. It is
+regenerated by `tracker.py`, never by hand, so a hand edit there is overwritten. **A stale block
+is regenerated before a flow runs from it** — a schedule computed from old box states dispatches
+against a tracker that has moved.
+
+### A changed goal is never an amendment
+
+**A changed goal, or a regrouped flow, changes the authored half — the goal, its targets, or what
+a flow takes — gains a revision-log line, and regenerates the rest.** No task changes, so no
+amendment is owed; a new goal is a new file. A goal that needs a task the tracker lacks is a
+different change: the task is added first, through the `plan` skill, and the flow computed after.
+
+### A flow file never outranks the tracker
+
+**The tracker stays the only place a task lives**, and its build order the only order of record
+for the whole plan. A flow file is a view of one goal through it. **Where a flow file and the
+tracker disagree, the flow file is stale** — it is regenerated, and the tracker is never edited
+to match it.

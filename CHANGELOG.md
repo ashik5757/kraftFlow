@@ -12,7 +12,26 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+- **The flow rules**, in `references/orchestration.md` §7. A goal is stored as its target
+  tasks; a flow is a route toward it that takes tasks from any phases — single tasks, one whole
+  phase or several — and runs them as one unit, what it takes chosen and its order generated
+  from `Deps:` and `Writes:`. The section covers how a grouping is proposed, the order between
+  flows, waves and chunks inside one, the two membership errors, what must be resolved first, and
+  why a changed goal is never an amendment.
+- **The flow file's template**, `templates/docs/flows/FLOW-GOAL.md` — one file per goal, an
+  authored half and a dated generated half.
+- `references/doc-set.md` places what lives beside the numbered set — `docs/plans/` and
+  `docs/flows/` — and says neither outranks the tracker; `references/tracker.md` lists the
+  `flows` generated block.
+
+### Changed
+
+- **One word, one meaning:** *flow* now names only a route toward a goal. The patterns group
+  that used it is retitled *Order*, the design-doc template's section *Design flows that must
+  change* is now *Behaviours that must change*, and the frontend guidance for the security file
+  speaks of *the sign-in sequence*.
 
 ## [0.1.0] - 2026-11-25
 

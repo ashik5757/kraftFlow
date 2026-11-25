@@ -52,6 +52,26 @@ or to discover that it answers a question the set does not yet ask.
   number past the end of the set, never the gap. A project that later integrates with something
   it does not control gets its `11` back, exactly where readers expect it.
 
+### Beside the set — `docs/plans/` and `docs/flows/`
+
+Two directories sit beside the numbered files, never among them, because **the numbered set is
+bounded and what they hold is not**:
+
+| Directory | Holds | Why it sits outside the set |
+|---|---|---|
+| `docs/plans/` | design docs, one per topic, named `PLAN-<TOPIC>.md` | a project writes one whenever a change needs designing, and the sixteen numbers would be buried under them |
+| `docs/flows/` | one file per goal, named `FLOW-<GOAL>.md` | goals are unbounded too, and each changes on its own schedule, so its file changes alone |
+
+**The directory is the authority boundary.** `00`–`15` stay authoritative for the life of the
+project; a `PLAN-` doc expires once its phase ships and becomes history, and a flow file is a view
+of one goal through the tracker — its grouping chosen, and its order regenerated rather than
+maintained. **The prefix stays despite
+the redundancy**, because task lines and commit messages cite docs by name:
+`plans/PLAN-REFUNDS.md` is unambiguous in a commit message where `plans/refunds.md` is not.
+
+**Neither outranks the tracker. Where a flow file disagrees with it, the file is stale** — it is
+regenerated, and the tracker is never edited to match.
+
 ---
 
 ## 2. Per-file anatomy
@@ -450,7 +470,7 @@ not, and the deferral-compounding analysis depends on it existing in every proje
 
 | Column | Carries |
 |---|---|
-| **Frontend** | The auth flow and token lifecycle · **what the client enforces versus what it merely hides** — the most dangerous confusion in this column, and worth a blockquote in every project · per-route guards · what is safe to hold client-side |
+| **Frontend** | The sign-in sequence and token lifecycle · **what the client enforces versus what it merely hides** — the most dangerous confusion in this column, and worth a blockquote in every project · per-route guards · what is safe to hold client-side |
 | **CLI** | What the tool may touch on the machine · **destructive operations and which require confirmation** · credential handling and what is never echoed · privilege expectations |
 | **Library** | Trust boundaries — what the library assumes about its caller's input · what it validates versus what it trusts · **what a malicious input can and cannot cause** · dependency and supply-chain surface |
 | **Data pipeline** | Who may read which dataset · **PII classification per field, and where it is masked or dropped** · retention obligations · audit of access, not just of mutation |
