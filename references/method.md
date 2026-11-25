@@ -117,7 +117,9 @@ ignoring it.
 
 1. **The docs are the authority; the code is its output.** A doc that disagrees with the code is
    a defect, and it is fixed **in the same change**, not added to a list. Docs corrected later
-   are docs corrected never.
+   are docs corrected never. **Who starts the fix is where the change was made:** inside a task,
+   the task, in the same change; outside one — a commit citing no task — the person, through
+   `/kf:bootstrap --refresh`, and nothing else updates the docs for that work unasked.
 2. **Never answer a design question silently.** A resolved choice becomes a `D-#`; an unresolved
    one becomes a `Q-#` carrying a **⭐ recommended default**, so no task is ever blocked waiting
    for an answer. A choice made in conversation and written nowhere will be re-made differently

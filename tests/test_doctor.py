@@ -1491,6 +1491,21 @@ class TestCommitCitations(SeededRepository, unittest.TestCase):
                 self.assertEqual(len(notes), 1)
                 self.assertIn("has no history of its own", notes[0])
 
+    def test_the_commits_after_a_start_read_a_citation_as_the_cross_check_does(self):
+        """`tracker.py unplanned` reads commits through `commits_after`, and a
+        citation must mean one thing to both: two trailers, commas and all."""
+        first = self.commit("2026-01-01", "the start")
+        self.commit("2026-01-02", "two trailers", "Tasks: 1.1, 1.2\nTasks: 1.3")
+        self.commit("2026-01-03", "no trailer, naming 1.4 in prose")
+        after = doctor.commits_after(self.root, first)
+        self.assertEqual([(c.subject, c.ids, c.files, c.merge) for c in after],
+                         [("two trailers", ["1.1", "1.2", "1.3"], [], False),
+                          ("no trailer, naming 1.4 in prose", [], [], False)])
+        self.assertEqual([c.ids for c in after if c.ids],
+                         [ids for _sha, _when, ids in doctor.citing_commits(self.root)])
+        self.assertEqual(doctor.commit_named(self.root, first[:7])[0], first)
+        self.assertEqual(doctor.commit_named(self.root, "0000000"), ())
+
     def test_git_unreadable_is_reported_rather_than_passed(self):
         """The precedent the published-file check set: a check that did not
         run says so, as a warning, and never reports clean."""

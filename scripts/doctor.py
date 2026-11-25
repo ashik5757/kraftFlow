@@ -34,6 +34,7 @@ Exit codes:
 """
 
 import argparse
+import collections
 import io
 import os
 import re
@@ -1415,9 +1416,16 @@ OWN, FOREIGN, UNREADABLE = "own", "foreign", "unreadable"
 # anywhere else in a message cannot be told from a version number, so nothing
 # else counts as a citation.
 TRAILER = "Tasks"
-CITATION_LOG = ("--format=%H%x1f%cI%x1f%(trailers:key=" + TRAILER
-                + ",valueonly,unfold)%x1e")
+TRAILER_FIELD = "%(trailers:key=" + TRAILER + ",valueonly,unfold)"
+CITATION_LOG = "--format=%H%x1f%cI%x1f" + TRAILER_FIELD + "%x1e"
 ABSOLUTE_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def cited_ids(trailer_values):
+    """The task ids one commit cites, from the values of its `Tasks:`
+    trailers as git prints them: split on commas and whitespace, so
+    `2.4, 2.5` and two trailers of one id each read the same."""
+    return [tok for tok in re.split(r"[,\s]+", trailer_values) if tok]
 
 
 def _git_read(root, *args):
@@ -1473,9 +1481,69 @@ def citing_commits(root):
         fields = record.strip("\r\n").split("\x1f")
         if len(fields) != 3:
             continue
-        ids = [tok for tok in re.split(r"[,\s]+", fields[2]) if tok]
+        ids = cited_ids(fields[2])
         if ids:
             out.append((fields[0].strip(), fields[1].strip(), ids))
+    return out
+
+
+# The commits after a start point, each with the files it touched - what
+# `tracker.py unplanned` lists. Read here, beside the cross-check, so a
+# citation means one thing to both: the same trailer, split the same way.
+Commit = collections.namedtuple("Commit", "sha short when subject ids files merge")
+COMMIT_LOG = "--format=%x1e%H%x1f%h%x1f%P%x1f%cI%x1f%s%x1f" + TRAILER_FIELD + "%x1f"
+
+
+def commit_named(root, revision):
+    """(sha, short sha) of the commit `revision` names - () where it names
+    none, or more than one, and None where git cannot be read."""
+    got = _git_read(root, "rev-parse", "--verify", "-q", revision + "^{commit}")
+    if got is None:
+        return None
+    if got[0] != 0 or not got[1].strip():
+        return ()
+    sha = got[1].strip()
+    short = _git_read(root, "rev-parse", "--short", sha)
+    if short is None or short[0] != 0:
+        return None
+    return sha, short[1].strip()
+
+
+def first_added(root, path):
+    """The oldest commit in HEAD's history that adds `path`, relative to
+    `root` - a file moved there counts, as an add at its new path - as a full
+    sha; "" where no commit does, and None where git cannot be read."""
+    got = _git_read(root, "log", "--no-renames", "--diff-filter=A", "--format=%H",
+                    "HEAD", "--", path)
+    if got is None or got[0] != 0:
+        return None
+    shas = got[1].split()
+    return shas[-1] if shas else ""
+
+
+def commits_after(root, start):
+    """Every commit HEAD reaches and `start` does not, oldest first, as
+    Commit tuples - or None where git cannot be read.
+
+    `files` is every path the commit touched, relative to `root`; a rename is
+    read as a delete and an add, so a file moved out of a directory names
+    both sides. **A merge is marked and lists no file**: what it brings is in
+    its parents. `ids` is what its `Tasks:` trailer cites, read as
+    `citing_commits` reads it."""
+    got = _git_read(root, "-c", "core.quotepath=off", "-c", "log.showroot=true",
+                    "log", "--reverse", "--no-show-signature", "--no-renames",
+                    "--name-only", COMMIT_LOG, start + "..HEAD", "--")
+    if got is None or got[0] != 0:
+        return None
+    out = []
+    for record in got[1].split("\x1e")[1:]:
+        fields = record.split("\x1f", 6)
+        if len(fields) != 7:
+            continue
+        sha, short, parents, when, subject, trailers, rest = fields
+        files = [line.rstrip("\r") for line in rest.split("\n") if line.strip()]
+        out.append(Commit(sha.strip(), short.strip(), when.strip(), subject.strip(),
+                          cited_ids(trailers), files, len(parents.split()) > 1))
     return out
 
 

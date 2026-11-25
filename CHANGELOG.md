@@ -30,6 +30,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   whose `docs/` is already its own documentation can keep its plan set beside it. **Two found is
   a new exit code, `65`**, after one sentence naming both; none found is still `66`, *nothing to
   check*.
+- **`/kf:bootstrap --refresh` — the plan catching up with work done outside it, only when the
+  person asks.** A new `tracker.py unplanned` lists the commits that cite no task since the last
+  refresh — merges and commits inside the plan set left out — and bootstrap proposes, in one
+  preview, a doc update for what only adds to the plan and a reconcile task for what contradicts
+  it. Reconcile tasks form a new phase, an open task made wrong goes to `/kf:amend`, and nothing
+  is written before a typed consent naming the last commit read.
 
 ### Changed
 

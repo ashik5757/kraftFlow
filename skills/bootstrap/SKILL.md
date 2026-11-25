@@ -2,6 +2,7 @@
 name: bootstrap
 description: Install the kraftFlow plan set into a project — the numbered docs/ set, CLAUDE.md and the permission deny list — from a spec, from an existing prototype, from nothing but a conversation, or from a system already deployed and running. Runs the vocabulary lock, the scope-boundary question, the reader-role table, the run path and the guardrails interview, then emits a phase 0 that is startable the same day.
 when_to_use: Use when the user asks to set up, install, adopt or bootstrap kraftFlow in a project, or asks for a plan set, a numbered docs set or a dependency-mapped tracker to be created. Also when they describe having a spec, a half-built prototype, a live product already serving users, or only an idea, and want it turned into a buildable plan.
+argument-hint: "[--refresh]"
 disable-model-invocation: true
 ---
 
@@ -15,7 +16,7 @@ disable-model-invocation: true
 
 | Check | If so |
 |---|---|
-| **A plan set is found** — `docs/` or any top-level directory holding `10-PROGRESS-TRACKER.md` | **Stop, naming every one found.** This project is already bootstrapped. Adding a phase is `/kf:plan`; changing live tasks is `/kf:amend`. |
+| **A plan set is found** — `docs/` or any top-level directory holding `10-PROGRESS-TRACKER.md` | **Stop, naming every one found.** This project is already bootstrapped. Adding a phase is `/kf:plan`; changing live tasks is `/kf:amend`. **The one exception is `--refresh`, and only when the person asks** — the plan catching up with commits that cite no task, on the one plan set found (with none, there is nothing to refresh); none of the spine runs. Run `python "${CLAUDE_PLUGIN_ROOT}/scripts/tracker.py" unplanned` — a non-zero exit is said, and ends it — then rerun the inventory over those commits' changes alone. **One preview, a row per doc section or module touched, listing its commits:** what only adds to the plan is a doc update; what contradicts it — a decision, a module's owner, the target shape — is a reconcile task, the tasks a new phase; an open task made wrong goes to `/kf:amend`, never patched. **Nothing is written before a typed consent naming the last commit read** — *I consent to the refresh through `<sha>`* (`${CLAUDE_PLUGIN_ROOT}/references/bootstrap.md` §8). |
 | **`docs/` holds anything but dot-files** — absent, or holding only a `.gitkeep` or an operating-system file, it is used without asking | **Not a stop — ask where the plan set goes, before the interview and before any write:** ⭐ a new directory, offered as `docs-kf/` then `dev-docs/`, or a name of the person's own; or the same `docs/`, beside what is there. **Only free names are offered:** one already holding anything but dot-files is left out and the next moves up to ⭐; with both taken, the ⭐ is the first free of `docs-kf-2/`, `docs-kf-3/`, …, beside the same `docs/`. **On the same `docs/`, check every name the set could write at once** — `NN-*.md` for `00`–`15`, `plans/`, `flows/`, `_prior/`, `_reference/` — and on a clash name each taken one and put the question back, the new directory still offered. **A new directory must be new:** a name the person types that already holds anything but dot-files is refused, named, and another name asked. Nothing is overwritten, on either answer (`${CLAUDE_PLUGIN_ROOT}/references/bootstrap.md` §2). |
 | **The system is deployed, with users or real data** | **That is Path D — say so and switch to it.** Never approximate it with Path B, which assumes no users and no real data: that assumption is what authorises destructive work. |
 | **A prior `CLAUDE.md`, `AGENTS.md` or `.cursorrules` exists** | Ask whether to absorb it into the `R-#` set or replace it — never copy it into `_prior/`. **Never leave two rule files side by side** — that is the exact state the guardrails interview exists to prevent. |
@@ -30,8 +31,7 @@ disable-model-invocation: true
 | A deployed product with users and real data | **D — from a live system** |
 
 If it is ambiguous, ask. The paths differ in where content comes from, which files exist on day
-one, and what phase 0 contains — and picking wrong produces a plan that describes the wrong
-thing.
+one, and what phase 0 contains — and picking wrong produces a plan that describes the wrong thing.
 
 > **Path D changes the spine below, not just its inputs.** It starts at `PROJECT_PHASE =
 > production`, it writes an authority register instead of declaring the docs authoritative, and

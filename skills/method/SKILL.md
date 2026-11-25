@@ -35,7 +35,9 @@ bootstrap one unasked.
 - **No deferral without a register entry.** An as-built note saying "left out X" that cites no
   `DEF-#` is a violation.
 - **Docs change in the same commit as the code they describe.** A doc that disagrees with the
-  code is a defect, not a chore. Corrected-later means corrected-never.
+  code is a defect, not a chore. Corrected-later means corrected-never. **Who starts the fix:**
+  inside a task, the task, in the same change; for work done outside one, the person, through
+  `/kf:bootstrap --refresh` — name it, and never update the docs for that work unasked.
 - **Ids are permanent.** Never renumber, never reuse, never insert between two existing ids. A
   task belonging between `3.1` and `3.2` takes the next free number and is placed by its `Deps:`.
 - **A gate that did not run is not a gate that passed.** An unrunnable check reports red.

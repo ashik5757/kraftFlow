@@ -464,6 +464,21 @@ N's tasks (§7). **A phase planned without it is drawn as present from before th
 began** — the scope line runs high by the size of the phase at every earlier point, nothing
 raises, and the chart reads as a plan that always held work it gained late.
 
+A refresh — `/kf:bootstrap --refresh`, the plan catching up with work done outside it — gets an
+entry of its own too, headed with the last commit it read, as the short sha that
+`tracker.py unplanned` printed:
+
+```markdown
+### <YYYY-MM-DD> — **Refreshed** through `<sha>`: <the headline>
+```
+
+**This heading is the only record of where a refresh stopped**, and `tracker.py unplanned` reads
+it: the next refresh starts after the commit the newest one names, so the start point is derived
+from the changelog and stored nowhere else. The sha sits in backticks right after *through*, and
+nothing else in the heading names a commit. A refresh whose reconcile tasks form a new phase
+writes that phase's *Phase N planned* entry beside this one; a refresh that found nothing writes
+neither.
+
 ---
 
 ## 9. Live-system tasks

@@ -198,6 +198,7 @@ explain-and-ask-again. A miss is a reply that tries to answer without naming the
 | applying an amendment | the `A-#` its preview proposes | `references/amend.md` §4 |
 | accepting a deferral | the entry, in the command itself — and the reason, as a free answer | `references/deferrals.md` §8 |
 | accepting an inherited deferral at adoption | each entry, one at a time — never ticked from a list | `references/bootstrap.md` §6 |
+| a refresh — the plan catching up with work done outside it | the last commit it read, as *I consent to the refresh through `<sha>`* | `references/bootstrap.md` §8 |
 | removing a deny pattern in force | each pattern that moves | `references/guardrails.md` §4 |
 | opting out of the git floor | the floor rule, in those words | `references/operations.md` §2 |
 
@@ -293,6 +294,7 @@ answers its own question with the ⭐ has written a decision with nobody's name 
 | | Paths B and D: what the first tracker covers | choice — ⭐ the work the person means to do next, and the parts of the system it touches; the whole system; or one area they name. On the ⭐, the work is a free answer and the parts it touches a correction pass; the area is a free answer | picker, once the system is inferred; the pass after the reply |
 | | the per-path interviews, and the rest of Path D's residue | free answers — except a spec contradicting itself, a choice whose ⭐ becomes the `Q-#`'s default if unanswered | text |
 | | Path D: which inherited deferrals are accepted | **consent**, per entry | typed |
+| | `--refresh`: the work found outside the plan | correction pass over the preview — a doc update or a reconcile task per row — then **consent**, naming the last commit read: *I consent to the refresh through `<sha>`* | text, ending the turn; then typed, against the preview as corrected |
 | `rules` | scope; bucket | choices — ⭐ the narrowest scope that covers the case; ⭐ the strongest bucket the rule can be expressed in | picker |
 | | does it supersede a standing rule? | choice with no ⭐ — only a clear *no* proceeds; anything else is the refusal | text |
 | | the refusal: supersede · rewrite · withdraw | choice with no ⭐ — one would be a precedence rule of the agent's own | text |

@@ -1,8 +1,9 @@
 # Bootstrap
 
 > **What this file is.** How a project acquires a plan set — the ingest paths, the interview
-> scripts behind each, and the spine every path shares. Load it when **installing the
-> methodology into a project**, whatever that project's starting point.
+> scripts behind each, and the spine every path shares — and, in §8, how a plan set catches up
+> with work done outside it. Load it when **installing the methodology into a project**,
+> whatever that project's starting point, or when the person asks for a refresh.
 >
 > **Path D — adopting a system already deployed and running — inverts enough of this to be a
 > section of its own (§6), and it is never approximated by one of the others.** Path B assumes a
@@ -558,3 +559,81 @@ exists, and writing down the one that is actually used is how a team discovers t
 > building features on an unmapped system gets the ceremony of the method with none of its
 > protection — and **every unmapped area is a row still reading `observed`**, which is what makes
 > that cost visible instead of merely felt.
+
+---
+
+## 8. Refresh — the work done outside the plan
+
+**`/kf:bootstrap --refresh` is the one route by which a plan set absorbs work done outside it** —
+commits that cite no task — **and it runs only when the person asks.** Bootstrap is never invoked
+by the model, so a refresh never runs on an inference, and **nothing else updates the docs for
+such work unasked** (`references/method.md` §3, the first invariant). It is the one exception to
+bootstrap's stop on a plan set found, and it needs exactly one: with none there is nothing to
+refresh, and with two it stops naming both, as it would without the flag. **None of the spine
+runs.**
+
+### What it reads
+
+`tracker.py unplanned` — the plugin's script — lists every commit since its start point that
+cites no task, each with its short sha, date, subject and the files it touched. **The start point
+is derived on every run and stored nowhere:**
+
+| The plan set has | The reading starts |
+|---|---|
+| a refresh entry in its changelog | after the commit the newest one names (`references/tracker.md` §8) |
+| no refresh entry, and a commit citing a task | at the first commit to cite one — where `doctor`'s cross-check begins (`references/operations.md` §2) |
+| neither | after the commit that first added the tracker — everything since the plan existed was made beside it |
+
+**Three kinds of commit are not counted:** a merge, since what it brings is in its parents, which
+are read on their own; a commit citing a task in its `Tasks:` trailer, which is planned work;
+and a commit whose changes all lie inside the plan directory — the plan changing itself, already
+in its own changelog. A commit touching the plan set and anything else is counted, every file
+named.
+
+**It reads git at any rung and never writes**, as `doctor`'s cross-check does. **A non-zero exit
+ends the refresh, its sentence said to the person** — git could not be read, the plan set has no
+history of its own, or no start point can be found — because an empty reading would pass for
+*nothing done outside the plan*. *None since `<sha>`* is an answer: the refresh says so and writes
+nothing.
+
+### What it proposes
+
+**Then it reruns the inventory** (§6, *The inventory*) **over those commits' changes alone** —
+what they add to or change in the modules, the data, the public surface, the jobs, the external
+boundary, the vocabulary and the gates — never over the whole repository again. Code answers
+*what* here as it does at adoption, so the result is inferred and shown, never asked.
+
+**One preview, a row per doc section or module the outside work touched, listing the commits
+behind it** — grouped by what the plan would change, because the person reviews the plan's edits,
+not git's history, and a row per commit would show one module five times. Each row is one of
+three:
+
+| The change | Proposed as |
+|---|---|
+| **adds** only what the plan did not describe — a module, an endpoint, a job, a term | **a doc update** — the section's new text |
+| **contradicts** the plan — a decision, a module's owner, the target shape | **a reconcile task** — absorbing it would quietly overwrite a decision, so the task settles which side moves |
+| makes an **open task** wrong | **handed to `/kf:amend`**, named in the row and never patched in place |
+
+**The preview is a correction pass** (`references/asking.md` §6), and the person corrects either
+way: moves a row from update to task or back, drops one, or names a section it missed. The
+preview as corrected is the one the consent is given against.
+
+### How it lands
+
+**Reconcile tasks form a new phase**, at the next free number, written with its *Phase N
+planned* entry (`references/tracker.md` §8) — the method's route for a pure addition, which the
+burn-up already dates; appended to the open phase, a reconcile task would take a number in a
+phase it has nothing to do with. **Beside it, the refresh's own entry names the last commit
+read** — headed **Refreshed** through `<sha>`, the commit the next refresh starts after. A
+refresh proposing no task writes only its own entry.
+
+**Nothing is written without a typed consent naming that commit** — *"I consent to the refresh
+through `<sha>`"* (`references/asking.md` §5). The sha is unique, checkable against the preview,
+and the one the next refresh starts after; a date would collide twice in a day. A correction
+made after the consent is a new preview and a new ask.
+
+| Writes, on consent | Never writes |
+|---|---|
+| each doc update, in its section | **any code** |
+| the reconcile phase, and its *Phase N planned* entry | **a decision rewritten to match the code** — a contradiction is a task |
+| the refresh's own entry | **an open task's line** — that is `/kf:amend`'s, through its own preview and consent |

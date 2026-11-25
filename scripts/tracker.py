@@ -4,7 +4,8 @@
 Python 3 standard library only, no install step, no sidecar state. The markdown
 is the source of truth, and there is exactly one command that writes it:
 `theme --set <t> --write`, which re-renders the glyphs and invents nothing.
-Everything else reads.
+Everything else reads - `unplanned` reads git as well, for the commits since
+its start point that cite no task.
 
 The grammar it implements is specified in references/tracker.md. Where the two
 disagree, the reference wins and this file is the defect.
@@ -20,7 +21,8 @@ Exit codes:
     0   clean
     1   a check failed, a task named does not exist, or the plan directory is
         there without a file every plan set has - without its tracker, only
-        where --docs names it, since the search finds no such directory
+        where --docs names it, since the search finds no such directory; for
+        `unplanned`, git could not be read, or gave no start point
     2   a command line this script cannot use
     65  more than one plan set found, each one named; name one with --docs
     66  no plan set found, or none at the directory --docs names, so there was
@@ -1523,6 +1525,131 @@ def chart_by_phase(tasks):
 
 
 # --------------------------------------------------------------------------
+# unplanned: the work done outside the plan, which a refresh reads
+#
+# A commit citing no task is work the plan did not dispatch. `unplanned` lists
+# every such commit since a start point that is derived on every run and stored
+# nowhere: after the commit the newest refresh entry names; else from the first
+# commit to cite a task, where `doctor`'s cross-check begins; else after the
+# commit that first added the tracker. It reads git and never writes, and where
+# it cannot read, it says so and fails - an empty list would read as *nothing
+# unplanned*, which nobody checked.
+
+# A refresh reaches the changelog as an entry of its own headed with the last
+# commit it read (references/tracker.md §8). The changelog is newest at top, so
+# the first such heading is the newest.
+REFRESHED_HEADING = re.compile(
+    r"^### [^—\n]+? — \*\*[Rr]efreshed\*\* through `(?P<sha>[0-9a-fA-F]{7,40})`", re.M)
+
+
+class HistoryUnreadable(Exception):
+    """Why `unplanned` cannot list: one sentence, and the exit code."""
+
+    def __init__(self, sentence, code=1):
+        Exception.__init__(self, sentence)
+        self.code = code
+
+
+def last_refreshed(tracker_text):
+    """The commit the newest refresh entry names, as written, or None."""
+    m = REFRESHED_HEADING.search(_changelog(tracker_text))
+    return m.group("sha") if m else None
+
+
+def _unreadable(docs):
+    return HistoryUnreadable(
+        "git could not be read for the plan set at '%s', so no commit is listed - "
+        "and that is not a list of none: a reading that did not run is not one "
+        "that found nothing" % docs)
+
+
+def _named(root, docs, revision):
+    got = doctor.commit_named(root, revision)
+    if got is None:
+        raise _unreadable(docs)
+    return got
+
+
+def start_point(docs, tracker_text):
+    """(sha, short sha, why) - the commit `unplanned` reads after. Raises
+    HistoryUnreadable where there is none to find, or git cannot say."""
+    root = plan_root(docs)
+    named = last_refreshed(tracker_text)
+    if named:
+        got = _named(root, docs, named)
+        if not got:
+            raise HistoryUnreadable(
+                "the newest refresh entry names `%s`, and git finds no one commit by "
+                "that name here - mistyped, or its history rewritten - so there is "
+                "no start point, and nothing is listed" % named)
+        return got + ("after %s, the last commit the newest refresh entry names"
+                      % got[1],)
+    citing = doctor.citing_commits(root)
+    if citing is None:
+        raise _unreadable(docs)
+    if citing:
+        got = _named(root, docs, citing[-1][0])
+        if got:
+            return got + ("from %s, the first commit to cite a task in a `%s:` trailer"
+                          % (got[1], doctor.TRAILER),)
+    path = "%s/%s" % (os.path.basename(os.path.abspath(docs)), TRACKER_FILE)
+    added = doctor.first_added(root, path)
+    if added is None:
+        raise _unreadable(docs)
+    got = _named(root, docs, added) if added else ()
+    if not got:
+        raise HistoryUnreadable(
+            "no start point: the changelog names no refresh, no commit cites a task "
+            "in a `%s:` trailer, and no commit adds %s - the plan set is not in this "
+            "history, so nothing in git says when the plan began" % (doctor.TRAILER, path))
+    return got + ("after %s, the commit that first added %s" % (got[1], path),)
+
+
+def unplanned_commits(docs, tracker_text):
+    """The commits a refresh reads, as a dict: `start` and `why` (where it
+    began, and by which rule), `head` (the last commit read), `listed` (the
+    commits citing no task, oldest first, as doctor.Commit) and the counts
+    not listed - `citing`, `merges`, and `inside`, the commits whose changes
+    all lie in the plan directory. `head` is None where there is no commit yet.
+
+    **Not counted:** a merge, whose content is in its parents; a commit citing
+    a task, which is planned work; and a commit changing only the plan set -
+    the plan changing itself, already in its own changelog. Raises
+    HistoryUnreadable where the plan set has no history of its own, git
+    cannot be read, or no start point can be found."""
+    root = plan_root(docs)
+    where = doctor.own_history(root)
+    if where == doctor.FOREIGN:
+        raise HistoryUnreadable(
+            "the plan set at '%s' sits in a directory that is not the top level of "
+            "its own git repository, so it has no history of its own to read, and "
+            "nothing is listed" % docs)
+    if where == doctor.UNREADABLE:
+        raise _unreadable(docs)
+    plan = os.path.basename(os.path.abspath(docs))
+    found = {"head": None, "start": None, "why": None, "listed": [],
+             "citing": 0, "merges": 0, "inside": 0, "plan": plan}
+    head = _named(root, docs, "HEAD")
+    if not head:
+        return found
+    sha, found["start"], found["why"] = start_point(docs, tracker_text)
+    found["head"] = head[1]
+    commits = doctor.commits_after(root, sha)
+    if commits is None:
+        raise _unreadable(docs)
+    for c in commits:
+        if c.merge:
+            found["merges"] += 1
+        elif c.ids:
+            found["citing"] += 1
+        elif c.files and all(f.startswith(plan + "/") for f in c.files):
+            found["inside"] += 1
+        else:
+            found["listed"].append(c)
+    return found
+
+
+# --------------------------------------------------------------------------
 # cli
 
 TRACKER_FILE = "10-PROGRESS-TRACKER.md"
@@ -1779,6 +1906,35 @@ def cmd_chart(args):
     return 0
 
 
+def cmd_unplanned(args):
+    """Reads git at any rung and never writes. Where it cannot read, one
+    sentence and a non-zero exit - never an empty list."""
+    docs = plan_dir(args)
+    tracker_text, _ = read_plan_set(docs)
+    found = unplanned_commits(docs, tracker_text)
+    if found["head"] is None:
+        print("none — the repository has no commit yet, so no work has been done "
+              "outside the plan")
+        return 0
+    print("start: %s" % found["why"])
+    print("read through: %s, HEAD" % found["head"])
+    print("")
+    for c in found["listed"]:
+        print("%s  %s  %s" % (c.short, c.when[:10], c.subject))
+        for path in c.files:
+            print("    " + path)
+    if found["listed"]:
+        print("")
+    skipped = "not counted: %d citing a task, %d merge(s), %d inside %s/" % (
+        found["citing"], found["merges"], found["inside"], found["plan"])
+    if found["listed"]:
+        print("%d unplanned commit(s) since %s · %s"
+              % (len(found["listed"]), found["start"], skipped))
+    else:
+        print("none since %s · %s" % (found["start"], skipped))
+    return 0
+
+
 def _show_scopes(scopes):
     return ", ".join(show_scope(sc) for sc in scopes)
 
@@ -1886,13 +2042,15 @@ def build_parser():
     ch.add_argument("--ascii", action="store_true", help="plain-text bars")
     ch.add_argument("--by-phase", action="store_true", help="progress per phase, not over time")
     ch.add_argument("--date", default="", help="absolute date to stamp the block with")
+    sub.add_parser("unplanned", help="the commits since the start point that cite no task, "
+                                     "with the files each touched - what a refresh reads")
     return p
 
 
 COMMANDS = {"lint": cmd_lint, "graph": cmd_graph, "next": cmd_next,
             "impact": cmd_impact, "id": cmd_id, "stats": cmd_stats,
             "chunk": cmd_chunk, "chart": cmd_chart, "theme": cmd_theme,
-            "wave": cmd_wave}
+            "wave": cmd_wave, "unplanned": cmd_unplanned}
 
 
 def main(argv=None):
@@ -1902,9 +2060,10 @@ def main(argv=None):
     if args.command in COMMANDS:
         try:
             return COMMANDS[args.command](args)
-        except PlanSetUnreadable as why:
-            # Every command reads the plan set before it prints anything, so
-            # this sentence is the whole of the output, and it goes to stderr.
+        except (PlanSetUnreadable, HistoryUnreadable) as why:
+            # Every command reads the plan set before it prints anything, and
+            # `unplanned` reads git before it does, so this sentence is the
+            # whole of the output, and it goes to stderr.
             sys.stderr.write("%s: %s.\n" % (parser.prog, why))
             return why.code
     parser.print_help()
