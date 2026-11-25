@@ -16,6 +16,7 @@ disable-model-invocation: true
 | Check | If so |
 |---|---|
 | **A plan set is found** — `docs/` or any top-level directory holding `10-PROGRESS-TRACKER.md` | **Stop, naming every one found.** This project is already bootstrapped. Adding a phase is `/kf:plan`; changing live tasks is `/kf:amend`. |
+| **`docs/` holds anything but dot-files** — absent, or holding only a `.gitkeep` or an operating-system file, it is used without asking | **Not a stop — ask where the plan set goes, before the interview and before any write:** ⭐ a new directory, offered as `docs-kf/` then `dev-docs/`, or a name of the person's own; or the same `docs/`, beside what is there. **Only free names are offered:** one already holding anything but dot-files is left out and the next moves up to ⭐; with both taken, the ⭐ is the first free of `docs-kf-2/`, `docs-kf-3/`, …, beside the same `docs/`. **On the same `docs/`, check every name the set could write at once** — `NN-*.md` for `00`–`15`, `plans/`, `flows/`, `_prior/`, `_reference/` — and on a clash name each taken one and put the question back, the new directory still offered. **A new directory must be new:** a name the person types that already holds anything but dot-files is refused, named, and another name asked. Nothing is overwritten, on either answer (`${CLAUDE_PLUGIN_ROOT}/references/bootstrap.md` §2). |
 | **The system is deployed, with users or real data** | **That is Path D — say so and switch to it.** Never approximate it with Path B, which assumes no users and no real data: that assumption is what authorises destructive work. |
 | **A prior `CLAUDE.md`, `AGENTS.md` or `.cursorrules` exists** | Ask whether to absorb it into the `R-#` set or replace it. **Never leave two rule files side by side** — that is the exact state the guardrails interview exists to prevent. |
 
@@ -75,7 +76,7 @@ Each step feeds the next. Skipping one makes a later one guesswork.
 | Write | Never write |
 |---|---|
 | the derived set in `docs/` — wherever the plan set lives — from `${CLAUDE_PLUGIN_ROOT}/templates/docs/` | **any code, ever** |
-| `CLAUDE.md` from `${CLAUDE_PLUGIN_ROOT}/templates/CLAUDE.md` | tests |
+| `CLAUDE.md` from `${CLAUDE_PLUGIN_ROOT}/templates/CLAUDE.md`, its opening sentence and every link into the plan set naming the directory chosen — **a hint every session reads, never the authority**: the set is still found by search | tests |
 | `.claude/settings.json` from the template for the chosen git rung — `${CLAUDE_PLUGIN_ROOT}/templates/claude-settings.json` for `none`, else `claude-settings-<rung>.json` beside it | configuration beyond those three |
 
 **When `02`–`07` settle a shape** — who owns a piece of state, which way a dependency points,

@@ -56,6 +56,17 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   interview may keep chunks in the session, and a `/kf:chunk <ids>` naming tasks by hand always
   runs there. A failure inside a chunk stops that chunk at the failed task. The chunk skill's
   conductor detail moved into `references/orchestration.md`.
+- **Bootstrap names the plan directory in the project's `CLAUDE.md`** — its opening sentence and
+  every link into the plan set carry the directory chosen, as a hint every session reads; the
+  plan set is still found by search.
+
+### Fixed
+
+- **Bootstrap no longer writes into a `docs/` that already holds a project's own files.** Where
+  `docs/` holds anything but dot-files, it asks first where the plan set goes: a new directory —
+  `docs-kf/` offered first, only names that are free — or the same `docs/`, once every name the
+  set could write has been checked free; a clash puts the question back. Nothing is overwritten
+  on either answer.
 
 ## [0.1.0] - 2026-11-25
 

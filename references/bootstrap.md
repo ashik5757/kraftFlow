@@ -138,12 +138,57 @@ the answer. Why separate is the default is argued in `references/doc-set.md` §3
 | Writes | Never writes |
 |---|---|
 | the derived set in `docs/`, and a `00` row for every number it does not create | **any code, ever** |
-| `CLAUDE.md` | tests |
+| `CLAUDE.md`, naming the directory the set went into | tests |
 | `.claude/settings.json` | configuration beyond its own three outputs |
 
 **`docs/` here means wherever the plan set lives** — the top-level directory holding
 `10-PROGRESS-TRACKER.md` — and a path under it, `docs/_prior/` among them, is relative to that
 directory.
+
+**Where the set goes is settled first — before anything is written, and before the interview.**
+Once no plan set has been found, bootstrap looks at `docs/`:
+
+| `docs/` | What happens |
+|---|---|
+| absent, or holding only dot-files — a `.gitkeep`, an operating-system file | used without asking |
+| holding anything else | **one question:** where does the plan set go? |
+
+With both offered names free, it reads:
+
+> **"`docs/` already holds files of its own. Where does the plan set go?"** —
+> `docs-kf/ (Recommended)`: *a new top-level directory bootstrap creates; `docs/` stays exactly
+> as it is* · `dev-docs/`: *a new top-level directory, under the other name* · `docs/, beside
+> them`: *the same `docs/`, once every name the set writes is checked free*
+
+It is a choice, asked as `references/asking.md` §3 says. **A name of the person's own is a free
+answer** (§4), given in the picker's **Other** row, and it names a top-level directory — the
+only place the set is searched for.
+
+- **On a new directory: it must be new, and only a free name is offered.** `docs-kf/` or
+  `dev-docs/` already holding anything but dot-files is left out of the question, and the next
+  moves up to ⭐ — `dev-docs/ (Recommended)` when `docs-kf/` is taken. **With both taken, the
+  picker offers the first free of `docs-kf-2/`, `docs-kf-3/`, … as `(Recommended)`**, beside the
+  same `docs/`, beside what is there — two options, a name of the person's own through **Other**
+  as always, still before the interview — so every case keeps a ⭐. Free means absent, or holding
+  nothing but dot-files. A name the person types that already holds anything but dot-files is
+  refused — named, and another name asked — so nothing bootstrap writes there lands on something
+  that was there before.
+- **On the same `docs/`: every name the set could write is checked at once** — each numbered
+  file, matched by its two digits as `NN-*.md` for `00` to `15`, since its title moves with the
+  stack (`references/doc-set.md` §4), and `plans/`, `flows/`, `_prior/` and `_reference/`. **A
+  clash names each taken file and directory and puts the directory question back**, the new
+  directory still offered and still ⭐. Checked up front, because a clash found after the
+  interview wastes every answer in it.
+
+**Nothing is overwritten, on either answer.** A person one answer from a plan set is never
+stopped for a name that is taken; they are asked again.
+
+**`CLAUDE.md` names the directory chosen.** Its opening sentence — *this project is planned in
+`docs/`* — the tracker link after it, and the run-path rule's link to `15` are written with the
+directory the question settled, `docs/` or the new one, so every session reads where the plan
+set lives. **The line is a hint, never the authority:** the skills and the plugin's scripts
+still find the plan set by search, and a line that names another directory misleads a reader,
+never a script.
 
 > **The project skeleton is task 0.1 of the tracker it just generated, and it goes through the
 > ordinary execution loop like everything else.** Letting the planner also build means the first

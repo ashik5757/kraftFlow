@@ -6,6 +6,10 @@ Rules for working in this repository. **These are hard rules.**
      a handoff's "Not completed" line names the R-# that stopped it. Ids are append-only —
      a retired rule keeps its number and is struck through, never deleted and never reused. -->
 
+<!-- Bootstrap writes the plan directory it chose in place of `docs/` — in this sentence, its
+     tracker link and the run-path rule's link. A hint every session reads, never the authority:
+     the plan set is still found by search. -->
+
 **This project is planned in [`docs/`](docs/).** The plan is the authority; the code is its
 output. Before changing anything, read [`docs/10-PROGRESS-TRACKER.md`](docs/10-PROGRESS-TRACKER.md)
 and work against a task id.

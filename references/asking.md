@@ -276,7 +276,9 @@ answers its own question with the ⭐ has written a decision with nobody's name 
 
 | Skill | Question | Instrument | Asked |
 |---|---|---|---|
-| `bootstrap` | which path, when the input is ambiguous | choice — ⭐ the path the evidence supports, and D wherever real data is possible | picker |
+| `bootstrap` | where the plan set goes, when `docs/` holds anything but dot-files | choice — ⭐ a new directory, `docs-kf/`, then `dev-docs/`, each offered only while free, the next moving up to ⭐ — both taken, the first free of `docs-kf-2/`, `docs-kf-3/`, …; or the same `docs/`, beside what is there. A clash on the same `docs/` puts it back | picker, before the interview |
+| | a new directory's name of the person's own — or another, after one is refused as taken | free answer | the picker's **Other** row, or text |
+| | which path, when the input is ambiguous | choice — ⭐ the path the evidence supports, and D wherever real data is possible | picker |
 | | absorb or replace a prior rule file | choice — ⭐ absorb, which loses nothing | picker |
 | | Path B: is there real data anywhere? | choice — ⭐ *yes, or not sure*, which switches to Path D | picker |
 | | the vocabulary lock | correction pass where the path has evidence; free answer on Path C | text |
