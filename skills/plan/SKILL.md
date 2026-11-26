@@ -43,6 +43,7 @@ allocates.
 | `01 §4.1` updates | only if a locked word moved meaning |
 | A new tracker phase | tasks with `Deps:` and `Read:` on every line |
 | A changelog entry | headed `**Phase <N> planned**` — the phase's only dated record |
+| `docs/flows/FLOW-<GOAL>.md`, with `--goal` — and nothing above | a goal's targets and the flows that reach them, from `${CLAUDE_PLUGIN_ROOT}/templates/docs/flows/FLOW-GOAL.md` |
 
 ## Order of work
 
@@ -103,8 +104,7 @@ schedule cost of a change belongs at the moment it is accepted, not a fortnight 
 
 **Lays out the route to a goal and changes no task**, so the seam, the design doc, the phase and
 the changelog entry above do not apply. The goal is everything after `--goal`, as the person says
-it — design docs or words. Follow `${CLAUDE_PLUGIN_ROOT}/references/orchestration.md` §7,
-*Planning a goal*; the file's shape is `${CLAUDE_PLUGIN_ROOT}/templates/docs/flows/FLOW-GOAL.md`.
+it — design docs or words. Follow `${CLAUDE_PLUGIN_ROOT}/references/orchestration.md` §7.
 
 1. **Resolve the targets.** **Work no task covers stops here, nothing written** — named, and
    handed to `/kf:plan <TOPIC>` or `/kf:amend`. **A goal already reached** is said so and never
