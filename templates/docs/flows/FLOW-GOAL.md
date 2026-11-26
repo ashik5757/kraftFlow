@@ -51,7 +51,7 @@
 
 ## The flows, as chosen
 
-<!-- Authored: proposed by the plan skill from the tracker, and corrected by the person in one
+<!-- Authored: proposed by /kf:plan --goal from the tracker, and corrected by the person in one
      correction pass. A flow takes single tasks from any phases, one whole phase, or several, and
      runs them as one unit.
 

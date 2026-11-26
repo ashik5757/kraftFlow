@@ -331,9 +331,10 @@ because an order written by hand is a second source of truth, and it rots silent
 
 ### Proposing a grouping
 
-Where no grouping is authored yet, the `plan` skill proposes one **from the tracker alone**, and
-the person corrects it in one correction pass. `tracker.py flow --targets <ids>` prints the same
-proposal — as the authored table to correct, then the block computed from it:
+Where no grouping is authored yet, `/kf:plan --goal` proposes one **from the tracker alone**, and
+the person corrects it in one correction pass (*Planning a goal*, below).
+`tracker.py flow --targets <ids>` prints the same proposal — as the authored table to correct,
+then the block computed from it:
 
 - **Tasks that cite the same design doc in `Read:`, or that the same amendment added, are
   proposed as one flow** — the unit somebody would review together. **Where a task fits both,
@@ -349,6 +350,53 @@ The same tracker always proposes the same grouping.
 
 A shared reference is not a rule — nearly every task cites one, so it would join everything — but
 the person may still group by one in the correction pass.
+
+### Planning a goal — `/kf:plan --goal`
+
+**`/kf:plan --goal <the goal>` writes a goal's file and changes no task**, so `plan`'s seam, its
+design doc and its phase do not run. Everything after `--goal` is the goal as the person says it —
+one design doc, several, or words alone — with no other flag and no path.
+
+**The targets are resolved first.** A design doc resolves to the open tasks of the phase whose
+brief names it and every open task whose `Read:` cites it; words resolve to the tasks they name, a
+milestone or a scope tag expanded to its tasks. A goal named by its file — a path, a bare name, or
+a name derived from the words that matches one in `docs/flows/` — is that goal, updated: its
+targets are read again from the design docs its *From* line names, and kept where it came from
+words alone, unless the request gives new ones. Two findings stop the run there:
+
+- **Work no task covers.** Nothing is written. The work is named, and handed to `plan`'s ordinary
+  mode — or to `amend`, where that seam finds a live task affected — and the goal is planned again
+  once the tasks exist. One run never holds a design pass, a grouping pass and an amendment's
+  consent, and no grouping is computed over tasks the person has only just seen.
+- **A goal already reached** — every target done. It is said so, and a new goal is never filed. An
+  existing file's one change is its status, `Reached <date>`, with its revision-log line — shown
+  in the pass and written on the reply.
+
+**Then one correction pass**, as text that ends the turn (`references/asking.md` §6): the goal in
+the person's words, what it was resolved from, its targets, the file's name, its event, and the
+flows — with the block computed from them, for a goal with no file yet. **Nothing is written
+before the reply.**
+
+| In the pass | Proposed from |
+|---|---|
+| the file's name | the goal — a design doc's topic where it is one doc, else a short form of the words, as `FLOW-RELEASE.md`. It is also the bare name `tracker.py flow` reads |
+| the event | an open deferral whose expiry matches the goal — its words, or a target that is the event, as a release task is. Matching none, the line is left out |
+| the flows and their block | `tracker.py flow --targets <ids> --date <date>`, for a goal with no file; for one with a file, its own rows, below |
+
+**A reply that changes the targets brings the recomputed grouping back once more**: nobody has
+seen it, and writing it would put the person's name under a grouping they never read. A reply that
+corrects only the grouping is written as corrected.
+
+**A goal with a file keeps its authored rows.** Tasks that left the target set are struck from
+their rows, and a row they empty is dropped; tasks that joined are grouped among themselves by the
+proposal's rule and appended as new rows. No row the person made is renamed, reordered or grown,
+and a row appended last never waits on a later one. The pass shows the table as it would change,
+and its block follows the write, because the generator reads only a file.
+
+**Writing** puts the authored half in the template's shape, then, between the markers, the block
+`tracker.py flow <file> --date <date>` prints. **A ⚠ it prints is said at once**, to fix in the
+authored half. Every write appends a revision-log line to the file **and nothing else — no task
+line and no changelog entry**: no task changed, and a goal changes on its own schedule.
 
 ### Order between flows is the row order
 

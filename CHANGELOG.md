@@ -47,6 +47,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   a needed task no flow takes and a file with no goal are errors; a goal reached while its status
   reads `Active`, and a member left waiting on work no flow takes, are warnings. A box flipped
   mid-run never makes a block stale.
+- **`/kf:plan --goal` — the route to a goal, laid out.** Whatever follows `--goal` is the goal —
+  a design doc, several, or the goal in words — resolved to its target tasks and returned with a
+  proposed grouping, the file's name and, where a deferral expires at it, an event, as one
+  correction pass. Nothing is written before the reply, and a reply that moves the targets brings
+  the new grouping back once more. It writes `docs/flows/FLOW-<GOAL>.md`, generated half
+  included, and changes no task. A goal with a file keeps the rows the person chose; work no task
+  covers stops it, handed to `/kf:plan <TOPIC>` or `/kf:amend`.
 
 ### Changed
 

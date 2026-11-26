@@ -170,7 +170,7 @@ show.
 | Skill | What it does |
 |---|---|
 | `/kf:bootstrap` | Install the plan set into a project — from a spec, a prototype, a conversation, or a system already running |
-| `/kf:plan` | Design one large change: a design doc, the decisions and questions it creates, and a new tracker phase |
+| `/kf:plan` | Design one large change: a design doc, the decisions and questions it creates, and a new tracker phase — or, with `--goal`, lay out the flows that reach a goal |
 | `/kf:amend` | Blend a change into a tracker with live work — previewed as a dry run, applied only after approval |
 | `/kf:chunk` | Build one to three tasks end to end: read what they name, run the gates, flip the box with its as-built note |
 | `/kf:verify` | Run the declared gates against work that exists, and flip unverified tasks to done when every required gate passes |

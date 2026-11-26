@@ -252,6 +252,7 @@ Three rules keep a pass from becoming a way to ask a question without asking it:
 | the gate commands proposed from presets | on the reply | edits the row |
 | Path D's inferred modules, stack and boundary | on the reply, area by area | edits the map |
 | the documents the project already has, on Paths B and D | on the reply — nothing is copied before it | moves a document between `_reference/`, `_prior/` and *left in place* |
+| a goal's targets and flows, from `plan --goal` | on the reply — nothing is written before it; a reply that moved the targets brings the new grouping back once more | edits the targets, or a row of the authored table |
 
 **A question in reply to a pass is answered, and the pass still stands open for correction.** No
 item was asked, so there is nothing to ask again.
@@ -309,6 +310,7 @@ answers its own question with the ⭐ has written a decision with nobody's name 
 | | `--no-verify` with no reason | not asked: refused. A reason volunteered is a free answer | — |
 | | keep a correction as a rule | choice — ⭐ *no*, first: *no · global · this phase only* | picker, once, at handoff |
 | `plan` | a design question put to the person | choice — ⭐ the recommendation; unanswered, it is the `Q-#` carrying it | picker |
+| | `--goal`: the goal's targets, its file's name and event, and the flows proposed | correction pass — the flows shown with their block, or, for a goal with a file, the table as it would change | text, ending the turn; nothing is written before the reply, and a reply that moved the targets brings the new grouping back once |
 | `explain` | an undefined reader-role | correction pass — `Owns` and `Never needs` proposed | text, never waiting |
 | | a role named after an actor | choice with no ⭐ — which is meant | text |
 | `method` | a stop-and-ask, in ordinary work | choice — ⭐ stay inside the task | picker |
