@@ -822,7 +822,7 @@ class Chunk(object):
         return "<Chunk %s>" % ", ".join(self.members)
 
 
-def chunks(tasks, phase=None, pool=None):
+def chunks(tasks, phase=None, pool=None, among=None):
     """Cut the open tasks into chunks and return the startable ones, in order.
 
     Every startable task seeds a chunk. A chunk grows by a task that shares
@@ -839,11 +839,16 @@ def chunks(tasks, phase=None, pool=None):
     With `pool`, the ids it names are cut whatever their state, as though each
     were open and every task outside it closed - the view a flow's layout is
     computed from, so a box flipping never moves it.
+
+    With `among`, only the open tasks it names are cut, and an open
+    dependency outside it still holds a task back - the view a flow run
+    dispatches from, as `phase` is a phase run's.
     """
     by_id = index(tasks)
     if pool is None:
         pool = sorted(set(t.id for t in tasks if t.state in OPEN_STATES
-                          and (phase is None or t.id.split(".")[0] == str(phase))),
+                          and (phase is None or t.id.split(".")[0] == str(phase))
+                          and (among is None or t.id in among)),
                       key=sort_key)
         inside = set(pool)
         needs = dict((tid, [d for d in by_id[tid].deps
@@ -916,17 +921,17 @@ def chunks(tasks, phase=None, pool=None):
     return out
 
 
-def wave(tasks, phase=None, pool=None):
+def wave(tasks, phase=None, pool=None, among=None):
     """Every startable chunk, in order, each marked `together` - it may run
     beside the together chunks listed before it - or alone, with `why`.
 
     A chunk runs together only when every member declares `Writes:` and the
     union is disjoint from every earlier together chunk's. A member with no
     `Writes:` keeps its chunk alone, because an undeclared scope is never read
-    as an empty one. `pool` is chunks()'s.
+    as an empty one. `pool` and `among` are chunks()'s.
     """
     by_id = index(tasks)
-    cut, cleared = chunks(tasks, phase, pool), []
+    cut, cleared = chunks(tasks, phase, pool, among), []
     for n, ch in enumerate(cut, 1):
         undeclared = [m for m in ch.members if write_scope(by_id[m]) is None]
         if undeclared:
@@ -1390,16 +1395,22 @@ def _gate_table(tracker_text):
     return [], None
 
 
-def resolve_first(plan, by_id, ctx):
+RESOLVE_KINDS = ("question", "deferral", "gate", "read")
+
+
+def resolve_first(plan, by_id, ctx, kinds=RESOLVE_KINDS):
     """[(blocker, blocks, recorded in)] - what stops a flow's open tasks before
-    they can be done well, each linked to the one place it is recorded."""
+    they can be done well, each linked to the one place it is recorded.
+    `kinds` picks among an open `question`, a `deferral` at the event, a
+    `gate` the person runs and a task with no `Read:` - a flow run stops at
+    some and hands the rest on, and reads all of them the one way."""
     rel = ctx.rel.rstrip("/") + "/" if ctx.rel else ""
     flows, rows = plan["flows"], []
     open_members = [(f, m) for f in flows for m in f["members"]
                     if by_id[m].state in OPEN_STATES]
 
     asked = {}
-    for _, m in open_members:
+    for _, m in (open_members if "question" in kinds else []):
         for d in by_id[m].deps:
             q = QUESTION_ID.search(d) if d not in by_id else None
             if q:
@@ -1415,7 +1426,7 @@ def resolve_first(plan, by_id, ctx):
                      ", ".join(sorted(set(asked[(kind, number)]), key=sort_key)),
                      "[%s](%s%s%s)" % (where, rel, name, "#" + anchor if anchor else "")))
 
-    if plan["event"] and ctx.deferrals:
+    if plan["event"] and ctx.deferrals and "deferral" in kinds:
         entries = doctor.parse_deferrals(ctx.deferrals)
         heads = dict((m.group(1), _anchor_of(m.group(0).lstrip("#").strip()))
                      for m in re.finditer(r"^### (DEF-\d+)\b.*$", ctx.deferrals, re.M))
@@ -1429,7 +1440,7 @@ def resolve_first(plan, by_id, ctx):
                          "the goal's event", "[its entry in 13](%s%s#%s)"
                          % (rel, DEFERRALS_FILE, heads.get(rid, rid.lower()))))
 
-    gates, heading = _gate_table(ctx.tracker)
+    gates, heading = _gate_table(ctx.tracker) if "gate" in kinds else ([], None)
     table = "[the gate table](%s%s%s)" % (rel, TRACKER_FILE,
                                           "#" + _anchor_of(heading) if heading else "")
     for gate, scope, runs in gates:
@@ -1467,7 +1478,7 @@ def resolve_first(plan, by_id, ctx):
             rows.append(("`%s` — a gate the person runs, opted into by the task" % gate,
                          ", ".join(sorted(opted.pop(gate), key=sort_key)), table))
 
-    unread =[m for _, m in open_members
+    unread = [m for _, m in (open_members if "read" in kinds else [])
               if _placeholder(re.sub(r"^\s*—\s*$", "", by_id[m].annotations.get("Read") or ""))]
     if unread:
         rows.append(("a task with no `Read:`", ", ".join(sorted(unread, key=sort_key)),
@@ -1624,6 +1635,95 @@ def flow_structure(block):
             break
         if line and not line.lstrip().startswith(ERROR_MARK):
             out.append(line)
+    return out
+
+
+def block_moved(block, plan, tasks):
+    """None where a flow file's generated block lays out what a fresh
+    generation does, else the first line that moved - compared by
+    `flow_structure`, as `doctor` compares one, so the date and the done marks
+    never count."""
+    held, fresh = flow_structure(block), flow_structure(flows_block(plan, tasks, ""))
+    if held == fresh:
+        return None
+    at = next((k for k, (a, b) in enumerate(zip(held, fresh)) if a != b),
+              min(len(held), len(fresh)))
+    return (fresh[at] if at < len(fresh) else held[at]).strip()
+
+
+def flow_wave(tasks, goal, ctx, name=None):
+    """What a flow run dispatches next: `wave`'s chunks, cut fresh over one
+    flow's open members - the block is the plan, never the schedule.
+
+    Returns {refused, stop, flow, cut, blockers, gates, handoff}. `stop` holds the ⚠
+    lines that refuse before anything is cut, and `refused` says which: a
+    `stale` block, a `grouping` with a membership error, a flow `name` the
+    file lacks, a named flow whose `earlier` flows still hold an open task it
+    waits on, or a flow `stuck` with open members none of which can start.
+    With no name, the first flow in row order with an open member is cut -
+    every flow runs in row order, each finished before the next - and `flow`
+    is None once every member is done. For the members of the chunks cut,
+    read as *Resolve first* reads them: `blockers` - an open question in
+    `Deps:`, no `Read:` - stop the wave; `gates` the person runs never do,
+    since a task carrying one lands `unverified` and the handoff names the
+    gate. `handoff` is the open deferrals expiring at the goal's event, which
+    never stop a run either."""
+    by_id = index(tasks)
+    plan = lay_out(tasks, goal, ctx)
+    out = {"refused": None, "stop": [], "flow": None, "cut": [], "blockers": [],
+           "gates": [], "handoff": []}
+
+    def refuse(kind, lines):
+        out["refused"], out["stop"] = kind, lines
+        return out
+
+    if goal["block"] is None:
+        return refuse("stale", ["%s the flow file has no generated block" % ERROR_MARK])
+    moved = block_moved(goal["block"], plan, tasks)
+    if moved is not None:
+        return refuse("stale", ["%s the generated block is stale — it no longer matches the "
+                                "tracker, first at: %s" % (ERROR_MARK, moved)])
+    if plan["errors"]:
+        return refuse("grouping", ["%s %s — the grouping cannot run as written" % (ERROR_MARK, m)
+                                   for _, m in plan["errors"]])
+
+    flows = plan["flows"]
+    is_open = lambda tid: by_id[tid].state in OPEN_STATES        # noqa: E731
+    out["handoff"] = resolve_first({"flows": [], "event": plan["event"]}, by_id, ctx,
+                                   kinds=("deferral",))
+    if name is None:
+        f = next((f for f in flows if any(is_open(m) for m in f["members"])), None)
+        if f is None:
+            return out
+    else:
+        f = next((f for f in flows if f["short"] == name), None) or \
+            next((f for f in flows if f["short"].lower() == name.lower()), None)
+        if f is None:
+            return refuse("name", ["%s no flow '%s' in the file — its flows are %s"
+                                   % (ERROR_MARK, name,
+                                      ", ".join(g["short"] for g in flows) or "none")])
+        held = ["%s %s waits on %s, still open in Flow %s, an earlier flow"
+                % (ERROR_MARK, m, d, flows[k]["short"])
+                for k in sorted(f["waits"]) for m in sorted(f["waits"][k], key=sort_key)
+                if is_open(m) for d in sorted(f["waits"][k][m], key=sort_key) if is_open(d)]
+        if held:
+            return refuse("earlier", held)
+    out["flow"] = f
+    mine = [m for m in f["members"] if is_open(m)]
+    if not mine:
+        return out
+    out["cut"] = wave(tasks, among=set(mine))
+    if not out["cut"]:
+        waits = ["%s waits on %s, open %s" % (m, d, "in Flow %s" % flows[plan["owner"][d]]["short"]
+                                             if d in plan["owner"] else "and taken by no flow")
+                 for m in mine for d in by_id[m].deps
+                 if d in by_id and is_open(d) and d not in mine]
+        return refuse("stuck", ["%s nothing in Flow %s can start%s" % (
+            ERROR_MARK, f["short"], ": " + "; ".join(waits) if waits else "")])
+    cut = {"flows": [{"short": f["short"], "phases": f["phases"],
+                      "members": [m for ch in out["cut"] for m in ch.members]}], "event": None}
+    out["blockers"] = resolve_first(cut, by_id, ctx, kinds=("question", "read"))
+    out["gates"] = resolve_first(cut, by_id, ctx, kinds=("gate",))
     return out
 
 
@@ -2715,23 +2815,16 @@ def _show_scopes(scopes):
     return ", ".join(show_scope(sc) for sc in scopes)
 
 
-def cmd_wave(args):
-    _, _, tasks = load(plan_dir(args))
-    phase = args.phase
-    cut = wave(tasks, phase)
-    where = " in phase %s" % phase if phase is not None else ""
-
+def _print_chunks(cut, where):
     print("startable chunks%s (%d):%s" % (where, len(cut), "" if cut else " nothing"))
     for n, ch in enumerate(cut, 1):
         print("  %d. %s" % (n, ", ".join(ch.members)))
         print("     cut:  %s" % ch.reason)
         print("     runs: %s" % ("together — writes %s" % _show_scopes(ch.scopes)
                                  if ch.together else "alone — %s" % ch.why))
-    if not cut:
-        print("\nNo open task%s can start: each waits on an open dependency, or "
-              "none is open." % where)
-        return 0
 
+
+def _print_together(cut):
     together = ["chunk %d" % n for n, ch in enumerate(cut, 1) if ch.together]
     print("\ntogether (%d): %s" % (len(together), ", ".join(together) or "nothing"))
     print("sequential takes the %d chunk(s) in the order listed; parallel N and wave "
@@ -2743,6 +2836,90 @@ def cmd_wave(args):
         # the permission to run two at once.
         print("No chunk declares Writes: on every member, so none may run beside "
               "another. That is a tracker state, not a bug.")
+
+
+def _unlink(text):
+    """A markdown link's words, for a line read in a terminal."""
+    return re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)
+
+
+def cmd_wave_flow(args):
+    """`wave --flow`: one flow's chunks, cut fresh over its open members. A
+    refusal, or a blocker on a member it would dispatch, prints with its ⚠
+    line and exits 1, so a conductor never parses text to learn it must stop.
+    A gate the person runs, and a deferral expiring at the goal's event, are
+    printed for the handoff and never stop it. Writes nothing."""
+    if len(args.flow) > 2 or args.phase is not None:
+        sys.stderr.write("tracker.py wave: --flow takes a flow file or goal and at most one "
+                         "flow, and never --phase - each chooses what is cut.\n")
+        return 2
+    docs = plan_dir(args)
+    _, _, tasks = load(docs)
+    path = flow_path(args.flow[0], docs)
+    if path is None:
+        print("no flow file for '%s' - looked for that path, and for flows/FLOW-%s.md "
+              "in %s" % (args.flow[0], args.flow[0], docs))
+        return 1
+    rel = os.path.relpath(os.path.abspath(docs), os.path.dirname(os.path.abspath(path)))
+    ctx = flow_context(plan_texts(docs), rel.replace(os.sep, "/"))
+    got = flow_wave(tasks, parse_flow_file(read(path)), ctx,
+                    args.flow[1] if len(args.flow) > 1 else None)
+
+    print("flow file: %s" % path)
+    if got["refused"]:
+        for line in got["stop"]:
+            print(line)
+        if got["refused"] in ("stale", "grouping"):
+            print("\nNothing was cut, and nothing written: bring the flow file up to date with "
+                  "/kf:plan --goal %s, then run again." % args.flow[0])
+        elif got["refused"] == "earlier":
+            print("\nNothing was cut: the flows run in row order, each finished before the "
+                  "next - name no flow to run the first one with an open task.")
+        return 1
+
+    f = got["flow"]
+    if f is None:
+        print("every flow's members are done - nothing left to cut.")
+    else:
+        print("flow: %s (%s)" % (f["cell"], "named" if len(args.flow) > 1 else
+                                 "the first flow in row order with an open task"))
+        if not got["cut"]:
+            print("Flow %s has no open task - nothing to cut." % f["short"])
+        else:
+            _print_chunks(got["cut"], " in Flow %s" % f["short"])
+            _print_together(got["cut"])
+    if got["blockers"]:
+        print("\n%s stop before dispatching - a blocker on a task this wave would dispatch:"
+              % ERROR_MARK)
+        for blocker, blocks, where in got["blockers"]:
+            print("%s %s — blocks %s — recorded in %s" % (ERROR_MARK, blocker, blocks,
+                                                         _unlink(where)))
+    if got["gates"]:
+        print("\nfor the handoff, never a stop - gates the person runs; a task carrying one "
+              "lands unverified until they run it:")
+        for gate, carried, where in got["gates"]:
+            print("  %s — for %s — recorded in %s" % (gate, carried, _unlink(where)))
+    if got["handoff"]:
+        print("\nfor the handoff, never a stop - open deferrals expiring at the goal's event:")
+        for blocker, _, where in got["handoff"]:
+            print("  %s — recorded in %s" % (blocker, _unlink(where)))
+    return 1 if got["blockers"] else 0
+
+
+def cmd_wave(args):
+    if args.flow is not None:
+        return cmd_wave_flow(args)
+    _, _, tasks = load(plan_dir(args))
+    phase = args.phase
+    cut = wave(tasks, phase)
+    where = " in phase %s" % phase if phase is not None else ""
+
+    _print_chunks(cut, where)
+    if not cut:
+        print("\nNo open task%s can start: each waits on an open dependency, or "
+              "none is open." % where)
+        return 0
+    _print_together(cut)
     return 0
 
 
@@ -2760,10 +2937,19 @@ def cmd_flow(args):
     """Print a goal's generated block - from its flow file, or, with
     --targets, from a proposed grouping printed first as the authored table to
     correct. Writes nothing. A membership error prints with its ⚠ line and
-    exits 1."""
+    exits 1.
+
+    `--event` gives a proposal the goal's event, read as a flow file's
+    `Event` line is, so its *Resolve first* lists the open deferrals expiring
+    at it. A file's own `Event` line is its event: an override would print a
+    block that disagrees with the file `doctor` compares it against."""
     if (args.goal is None) == (not args.targets):
         sys.stderr.write("tracker.py flow: name a flow file or a goal, or --targets with "
                          "task ids - one of the two.\n")
+        return 2
+    if args.event is not None and not args.targets:
+        sys.stderr.write("tracker.py flow: --event goes with --targets only - a flow file's "
+                         "Event line is its event.\n")
         return 2
     docs = plan_dir(args)
     _, _, tasks = load(docs)
@@ -2783,7 +2969,8 @@ def cmd_flow(args):
             return 1
         ctx = flow_context(texts)
         rows = propose_flows(tasks, ids, ctx)
-        goal = {"goal": None, "targets": ids, "event": None, "rows": rows, "proposed": True}
+        goal = {"goal": None, "targets": ids, "event": event_key(args.event), "rows": rows,
+                "proposed": True}
         print("## The flows, as chosen\n\n| Flow | Takes |\n|---|---|")
         for cell, row_ids, phases in rows:
             print("| %s | %s |" % (cell, takes_cell(row_ids, phases)))
@@ -2865,12 +3052,18 @@ def build_parser():
     w = sub.add_parser("wave", help="every startable chunk, why it was cut, and whether it "
                                     "runs together or alone")
     w.add_argument("--phase", help="limit to one phase")
+    w.add_argument("--flow", nargs="+", metavar=("FILE", "FLOW"),
+                   help="cut one flow's open tasks: a flow file or a goal's name, then the "
+                        "flow's letter - or none, for the first flow with an open task")
     f = sub.add_parser("flow", help="a goal's flows, printed as their generated block - "
                                     "never written")
     f.add_argument("goal", nargs="?",
                    help="a flow file, or a goal's name - flows/FLOW-<NAME>.md in the plan set")
     f.add_argument("--targets", nargs="+", metavar="ID",
                    help="propose a grouping for a goal not yet written, from its target ids")
+    f.add_argument("--event", default=None, metavar="EVENT",
+                   help="with --targets only: the goal's event, read as a flow file's Event "
+                        "line is, so Resolve first lists the open deferrals expiring at it")
     f.add_argument("--date", default="", help="absolute date to stamp the block with")
     th = sub.add_parser("theme", help="convert every glyph to a declared theme, in one pass")
     th.add_argument("--set", required=True, metavar="THEME",

@@ -8,6 +8,7 @@ compares structure with the one generator, imported at call time (D-149).
 """
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -613,6 +614,62 @@ class TestTheFlowCommand(unittest.TestCase):
         self.assertEqual(tracker.parse_flow_file(self.flow + "\n" + out)["block"], out.rstrip())
 
 
+def listed_deferrals(out):
+    """The deferral entries a printed block's *Resolve first* links to."""
+    section = out.split("## Resolve first")[1].split("## How the flows were computed")[0]
+    return re.findall(r"\(\.\./13-DEFERRALS\.md#(def-\d+)\)", section)
+
+
+class TestTheProposalsEvent(unittest.TestCase):
+    """`flow --targets` takes the goal's event, read as a file's Event line is."""
+
+    def setUp(self):
+        self.root = plan_set(self, tracker_text(BASE), **{tracker.DEFERRALS_FILE: DEFERRALS})
+
+    def test_the_open_deferrals_at_the_event_and_never_an_accepted_one(self):
+        """At `v1 release` the register holds one scheduled entry, one
+        accepted, one closed; a fourth expires at another event. Only the
+        scheduled one is listed."""
+        code, out, err = run(TRACKER_SCRIPT, self.root, "flow", "--targets", "2.1",
+                             "--event", "v1 release", "--date", DATE)
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(listed_deferrals(out), ["def-1"])
+        self.assertIn("open, expiring at `v1 release` | the goal's event |", out)
+        self.assertNotIn("**No event**", out)
+        code, out, _ = run(TRACKER_SCRIPT, self.root, "flow", "--targets", "2.1")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(listed_deferrals(out), [])
+        self.assertIn("- **No event** — the goal names none", out)
+
+    def test_the_event_is_matched_as_the_written_files_event_line_is(self):
+        """The proposal, written with its event cased and spaced otherwise,
+        lists the same deferrals the proposal did."""
+        _, proposed, _ = run(TRACKER_SCRIPT, self.root, "flow", "--targets", "2.1",
+                             "--event", "v1 release")
+        rows = re.findall(r"^\| ([A-Z] — [^|]*?) \| ([^|]*?) \|$", proposed.split("<!--")[0],
+                          re.M)
+        self.assertEqual(rows, [("A — First", "phase 1"), ("B — t", "2.1")])
+        flow = flow_file(rows, event="`V1  Release` — the day it ships.")
+        with open(os.path.join(self.root, "docs", "flows", "FLOW-SHIP.md"), "w",
+                  encoding="utf-8", newline="\n") as fh:
+            fh.write(flow)
+        code, written, _ = run(TRACKER_SCRIPT, self.root, "flow", "ship")
+        self.assertEqual(code, 0, written)
+        section = lambda out: out.split("## Resolve first")[1].split("## How")[0]  # noqa: E731
+        self.assertEqual(section(written), section(proposed))
+        self.assertEqual(listed_deferrals(written), ["def-1"])
+
+    def test_an_event_given_with_a_flow_file_is_a_usage_error(self):
+        flow = flow_file([("A — first", "phase 1"), ("B — second", "2.1")])
+        root = plan_set(self, tracker_text(BASE), {"FLOW-SHIP.md": flow})
+        code, out, err = run(TRACKER_SCRIPT, root, "flow", "ship", "--event", "v1 release")
+        self.assertEqual(code, 2)
+        self.assertEqual(out, "")
+        self.assertIn("a flow file's Event line is its event", err)
+        self.assertEqual(err.count("\n"), 1)
+        self.assertEqual(run(TRACKER_SCRIPT, root, "flow", "--event", "v1 release")[0], 2)
+
+
 class TestTheTemplateHasThePrintedShape(unittest.TestCase):
     """The template's generated half is the printed block with placeholders, so
     every fixed line the generator prints stands in it, in order."""
@@ -758,6 +815,243 @@ class TestDoctorFlowChecks(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("flow-stale", out)
         self.assertIn("flows/FLOW-SHIP.md", out)
+
+
+# --------------------------------------------------------------------------
+# wave --flow - what a flow run dispatches
+
+TABLE = GATES[:GATES.index("## Open questions")]
+QUESTIONS = GATES[GATES.index("## Open questions"):]
+LOOK = "| `look` | `l` | task | user | yes |\n"
+
+
+def flipped(text, *ids):
+    for tid in ids:
+        text = text.replace("- [ ] **%s**" % tid, "- [x] **%s**" % tid)
+    return text
+
+
+class TestWaveFlow(unittest.TestCase):
+    """The one chunker over a flow's open tasks, computed fresh at each call:
+    the block is the plan, never the schedule."""
+
+    ROWS = [("A — first", "phase 1"), ("B — second", "2.1")]
+
+    def root(self, text, flow=None, now=None, **extra):
+        """A plan set whose flow file carries a block generated from `text`;
+        the tracker on disk is `now` where given - boxes flipped, or the
+        structure moved, since the block was written."""
+        files = written(flow or flow_file(self.ROWS), text, **extra)
+        return plan_set(self, now or text, {"FLOW-SHIP.md": files["flows/FLOW-SHIP.md"]},
+                        **extra)
+
+    def wave(self, root, *argv):
+        return run(TRACKER_SCRIPT, root, "wave", "--flow", "ship", *argv)
+
+    def test_a_clean_cut_of_the_first_flow_with_an_open_task(self):
+        code, out, err = self.wave(self.root(tracker_text(BASE)))
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("flow: A — first (the first flow in row order with an open task)\n"
+                      "startable chunks in Flow A (1):\n  1. 1.2, 1.3\n"
+                      "     cut:  a chain: 1.2 → 1.3\n", out)
+        self.assertIn("together (0): nothing", out)
+        self.assertNotIn("2.1", out.split("startable chunks")[1])
+        self.assertNotIn("⚠", out)
+
+    def test_each_call_is_cut_fresh_and_the_flows_run_in_row_order(self):
+        """Boxes flipped since the block was written move no structure: the
+        next call cuts what is open now, and moves to the next flow only when
+        the one before it is done."""
+        text = tracker_text(BASE)
+        code, out, _ = self.wave(self.root(text, now=flipped(text, "1.2")))
+        self.assertEqual(code, 0, out)
+        self.assertIn("startable chunks in Flow A (1):\n  1. 1.3\n", out)
+        code, out, _ = self.wave(self.root(text, now=flipped(text, "1.2", "1.3")))
+        self.assertEqual(code, 0, out)
+        self.assertIn("flow: B — second (the first flow in row order with an open task)\n"
+                      "startable chunks in Flow B (1):\n  1. 2.1\n", out)
+        code, out, _ = self.wave(self.root(text, now=flipped(text, "1.2", "1.3", "2.1")))
+        self.assertEqual(code, 0, out)
+        self.assertIn("every flow's members are done - nothing left to cut.", out)
+
+    def test_a_flow_is_named_by_the_letter_its_row_starts_with(self):
+        root = self.root(tracker_text(BASE))
+        for name in ("A", "a"):
+            code, out, _ = self.wave(root, name)
+            self.assertEqual(code, 0, out)
+            self.assertIn("flow: A — first (named)\nstartable chunks in Flow A (1):", out)
+        code, out, _ = self.wave(root, "Z")
+        self.assertEqual(code, 1, out)
+        self.assertIn("⚠ no flow 'Z' in the file — its flows are A, B", out)
+        self.assertNotIn("startable chunks", out)
+
+    def test_a_named_flow_waiting_on_an_earlier_flow_stops_before_cutting(self):
+        text = tracker_text(BASE)
+        code, out, _ = self.wave(self.root(text), "B")
+        self.assertEqual(code, 1, out)
+        self.assertIn("⚠ 2.1 waits on 1.3, still open in Flow A, an earlier flow", out)
+        self.assertIn("name no flow to run the first one with an open task", out)
+        self.assertNotIn("startable chunks", out)
+        code, out, _ = self.wave(self.root(text, now=flipped(text, "1.2", "1.3")), "B")
+        self.assertEqual(code, 0, out)
+        self.assertIn("flow: B — second (named)\nstartable chunks in Flow B (1):\n  1. 2.1\n",
+                      out)
+
+    def test_a_stale_block_refuses_naming_what_moved_as_doctor_does(self):
+        """2.1 rewired to wait on 1.2 leaves 1.3 beyond the targets - the
+        first line of the structure that moved, for both."""
+        text = tracker_text(BASE)
+        rewired = text.replace("  - **Deps:** 1.3", "  - **Deps:** 1.2")
+        code, out, _ = self.wave(self.root(text, now=rewired))
+        self.assertEqual(code, 1, out)
+        self.assertIn("⚠ the generated block is stale — it no longer matches the tracker, "
+                      "first at: beyond the targets: 1.3\n", out)
+        self.assertIn("bring the flow file up to date with /kf:plan --goal ship", out)
+        self.assertNotIn("startable chunks", out)
+        files = written(flow_file(self.ROWS), text)
+        files["10-PROGRESS-TRACKER.md"] = rewired
+        stale = [f.message for f in doctor.check_flows(files) if f.check == "flow-stale"]
+        self.assertEqual(len(stale), 1)
+        self.assertIn("first at: beyond the targets: 1.3 —", stale[0])
+
+    def test_a_file_never_generated_refuses(self):
+        root = plan_set(self, tracker_text(BASE), {"FLOW-SHIP.md": flow_file(self.ROWS)})
+        code, out, _ = self.wave(root)
+        self.assertEqual(code, 1, out)
+        self.assertIn("⚠ the flow file has no generated block", out)
+
+    def test_a_grouping_that_cannot_run_refuses(self):
+        flow = flow_file([("A — second", "2.1"), ("B — first", "phase 1")])
+        code, out, _ = self.wave(self.root(tracker_text(BASE), flow=flow))
+        self.assertEqual(code, 1, out)
+        self.assertIn("⚠ Flow A: 2.1 waits on 1.3, open in Flow B, a later flow — the "
+                      "grouping cannot run as written", out)
+        self.assertNotIn("startable chunks", out)
+
+    def test_an_open_question_on_a_task_this_wave_dispatches_stops_it(self):
+        text = tracker_text(BASE, QUESTIONS).replace("  - **Deps:** 1.2 ·",
+                                                     "  - **Deps:** 1.2, [Q2](#q2), Q3 ·")
+        code, out, _ = self.wave(self.root(text))
+        self.assertEqual(code, 1, out)
+        self.assertIn("  1. 1.2, 1.3\n", out)
+        self.assertIn("⚠ stop before dispatching - a blocker on a task this wave would "
+                      "dispatch:\n⚠ Q2 — is it one or two? — blocks 1.3 — recorded in the "
+                      "tracker's open questions\n", out)
+        self.assertNotIn("Q3", out)
+
+    def test_a_blocker_stops_only_the_wave_that_would_dispatch_it(self):
+        """A question on 2.1 holds Flow B, never Flow A; one on 1.5 holds the
+        wave that dispatches 1.5, never the wave before it."""
+        text = tracker_text(BASE, task("1.4", "1.3"), task("1.5", "1.4, [Q2](#q2)"),
+                            QUESTIONS).replace("**2.1** t.\n  - **Deps:** 1.3 ·",
+                                               "**2.1** t.\n  - **Deps:** 1.3, [Q2](#q2) ·")
+        root = self.root(text)
+        code, out, _ = self.wave(root)
+        self.assertEqual(code, 0, out)
+        self.assertIn("startable chunks in Flow A (1):\n  1. 1.2, 1.3, 1.4\n", out)
+        self.assertNotIn("⚠", out)
+        code, out, _ = self.wave(self.root(text, now=flipped(text, "1.2", "1.3", "1.4")))
+        self.assertEqual(code, 1, out)
+        self.assertIn("⚠ Q2 — is it one or two? — blocks 1.5 —", out)
+        code, out, _ = self.wave(self.root(text, now=flipped(text, "1.2", "1.3", "1.4", "1.5")))
+        self.assertEqual(code, 1, out)
+        self.assertIn("startable chunks in Flow B (1):\n  1. 2.1\n", out)
+        self.assertIn("⚠ Q2 — is it one or two? — blocks 2.1 —", out)
+
+    def test_a_user_gate_a_task_carries_never_stops_the_wave(self):
+        """Read as *Resolve first* reads them - a task-scoped one for every
+        task, a phase-scoped one only where the flow takes that phase whole, a
+        task's own opt-in for that task, a milestone's never - and printed for
+        the handoff only: the task lands unverified, and the person runs it."""
+        handed = ("\nfor the handoff, never a stop - gates the person runs; a task carrying "
+                  "one lands unverified until they run it:\n")
+        code, out, _ = self.wave(self.root(tracker_text(BASE, TABLE)))
+        self.assertEqual(code, 0, out)
+        self.assertIn(handed + "  `look` — a gate the person runs, on every task — for every "
+                      "open task — Flow A — recorded in the gate table\n  `e2e` — a gate the "
+                      "person runs, when a phase closes — for phase 1's close — Flow A — "
+                      "recorded in the gate table\n", out)
+        self.assertNotIn("⚠", out)
+        self.assertNotIn("`perf`", out)
+        self.assertNotIn("`unit`", out)
+        single = flow_file([("A — first", "1.1, 1.2, 1.3"), ("B — second", "2.1")])
+        text = tracker_text(BASE, TABLE.replace(LOOK, ""))
+        code, out, _ = self.wave(self.root(text, flow=single))
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("for the handoff", out)
+        opted = text.replace("  - **Deps:** 1.2 · **Read:** `x.md` (x)",
+                             "  - **Deps:** 1.2 · **Read:** `x.md` (x) · **Gates:** +perf")
+        code, out, _ = self.wave(self.root(opted, flow=single))
+        self.assertEqual(code, 0, out)
+        self.assertIn(handed + "  `perf` — a gate the person runs, opted into by the task — "
+                      "for 1.3 — recorded in the gate table\n", out)
+        self.assertNotIn("⚠", out)
+
+    def test_a_question_still_stops_the_wave_beside_a_user_gate(self):
+        text = tracker_text(BASE, TABLE, QUESTIONS).replace("  - **Deps:** 1.2 ·",
+                                                            "  - **Deps:** 1.2, [Q2](#q2) ·")
+        code, out, _ = self.wave(self.root(text))
+        self.assertEqual(code, 1, out)
+        self.assertIn("⚠ Q2 — is it one or two? — blocks 1.3 —", out)
+        self.assertNotIn("⚠ `", out)
+        self.assertIn("  `look` — a gate the person runs, on every task — for every open task", out)
+
+    def test_a_task_with_no_read_stops_the_wave(self):
+        text = tracker_text(BASE).replace("  - **Deps:** 1.1 · **Read:** `x.md` (x)",
+                                          "  - **Deps:** 1.1")
+        code, out, _ = self.wave(self.root(text))
+        self.assertEqual(code, 1, out)
+        self.assertIn("⚠ a task with no `Read:` — blocks 1.2 — recorded in its task line, "
+                      "in 10-PROGRESS-TRACKER.md\n", out)
+
+    def test_a_deferral_at_the_goals_event_never_stops_a_run(self):
+        """Printed for the handoff and never with a ⚠: it blocks the event,
+        which the expiry gate holds. The accepted and the closed entries at
+        the same event are not printed at all."""
+        flow = flow_file(self.ROWS, event="`v1 release`")
+        code, out, _ = self.wave(self.root(tracker_text(BASE), flow=flow,
+                                           **{tracker.DEFERRALS_FILE: DEFERRALS}))
+        self.assertEqual(code, 0, out)
+        self.assertIn("for the handoff, never a stop - open deferrals expiring at the goal's "
+                      "event:\n", out)
+        self.assertEqual(out.count("open, expiring at `v1 release` — recorded in its entry "
+                                   "in 13"), 1)
+        self.assertNotIn("⚠", out)
+
+    def test_a_flow_whose_open_tasks_can_none_start_stops(self):
+        """1.4 comes with phase 1 and waits on 2.2, which no flow takes: the
+        flow's other tasks run, and then the flow can go no further."""
+        text = tracker_text(BASE, task("1.4", "2.2"))
+        code, out, _ = self.wave(self.root(text))
+        self.assertEqual(code, 0, out)
+        self.assertIn("  1. 1.2, 1.3\n", out)
+        code, out, _ = self.wave(self.root(text, now=flipped(text, "1.2", "1.3")))
+        self.assertEqual(code, 1, out)
+        self.assertIn("⚠ nothing in Flow A can start: 1.4 waits on 2.2, open and taken by no "
+                      "flow", out)
+
+    def test_the_command_line_it_cannot_use_and_nothing_written(self):
+        root = self.root(tracker_text(BASE))
+        self.assertEqual(self.wave(root, "A", "B")[0], 2)
+        self.assertEqual(self.wave(root, "--phase", "1")[0], 2)
+        code, out, _ = run(TRACKER_SCRIPT, root, "wave", "--flow", "nowhere")
+        self.assertEqual(code, 1, out)
+        self.assertIn("no flow file for 'nowhere'", out)
+        before = snapshot(root)
+        for argv in ((), ("A",), ("B",)):
+            self.wave(root, *argv)
+        self.assertEqual(snapshot(root), before)
+
+    def test_the_chunker_holds_back_a_task_whose_open_dependency_lies_outside(self):
+        """`among` cuts only the open tasks it names, and an open dependency
+        outside it still holds a task back - where `pool` would count it
+        closed."""
+        tasks = tasks_of(tracker_text(BASE))
+        self.assertEqual(tracker.wave(tasks, among={"2.1"}), [])
+        self.assertEqual([ch.members for ch in tracker.chunks(tasks, pool=["2.1"])], [["2.1"]])
+        self.assertEqual(tracker.wave(tasks, among={"1.3"}), [])
+        self.assertEqual([ch.members for ch in tracker.wave(tasks, among={"1.2", "1.3"})],
+                         [["1.2", "1.3"]])
 
 
 if __name__ == "__main__":

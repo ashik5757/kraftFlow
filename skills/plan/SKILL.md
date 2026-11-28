@@ -109,9 +109,9 @@ it — design docs or words. Follow `${CLAUDE_PLUGIN_ROOT}/references/orchestrat
 1. **Resolve the targets.** **Work no task covers stops here, nothing written** — named, and
    handed to `/kf:plan <TOPIC>` or `/kf:amend`. **A goal already reached** is said so and never
    filed; one with a file is marked `Reached <date>`, through the pass.
-2. **Propose** — for a new goal, run
-   `python "${CLAUDE_PLUGIN_ROOT}/scripts/tracker.py" flow --targets <ids> --date <today>`; a goal
-   with a file keeps its rows, and tasks that joined are appended as new ones.
+2. **Propose** — for a new goal, with `--event` only where the pass proposes one, run
+   `python "${CLAUDE_PLUGIN_ROOT}/scripts/tracker.py" flow --targets <ids> --event <event> --date <today>`;
+   a goal with a file keeps its rows, and tasks that joined are appended as new ones.
 3. **One correction pass, as text that ends the turn** — the targets, the file's name, the event,
    the flows and their block. **A reply that moves the targets brings the new grouping back once
    more.** Nothing is written before the reply.

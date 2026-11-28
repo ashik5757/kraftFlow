@@ -39,9 +39,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`tracker.py flow` — a goal's flows, computed.** From a flow file, or from target ids alone,
   it prints the generated half: each flow's arrows, waves and chunks laid out over every member,
   done ones marked; what each flow waits on; what lies beyond the targets; what must be resolved
-  first; and, with `--targets`, a proposed grouping by shared design doc or amendment. A flow
-  waiting on a later one, or a needed task no flow takes, prints with a ⚠ line and exits `1`. It
-  prints and never writes.
+  first; and, with `--targets`, a proposed grouping by shared design doc or amendment — with
+  `--event`, listing the deferrals expiring at the goal's event. A flow waiting on a later one, or
+  a needed task no flow takes, prints with a ⚠ line and exits `1`. It prints and never writes.
 - **`doctor` checks a plan set's flow files** — a generated block whose structure no longer
   matches the tracker, a task that does not exist or is cancelled, a flow waiting on a later one,
   a needed task no flow takes and a file with no goal are errors; a goal reached while its status
@@ -53,7 +53,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   correction pass. Nothing is written before the reply, and a reply that moves the targets brings
   the new grouping back once more. It writes `docs/flows/FLOW-<GOAL>.md`, generated half
   included, and changes no task. A goal with a file keeps the rows the person chose; work no task
-  covers stops it, handed to `/kf:plan <TOPIC>` or `/kf:amend`.
+  covers stops it, handed to `/kf:plan <TOPIC>` or `/kf:amend`. The pass's block lists the
+  deferrals expiring at the event it proposes.
+- **`/kf:chunk --flow` — a goal's flows run, chunk by chunk.** Every flow in the file's order, or
+  the one named, runs under the rules a phase run has — each chunk to its own worker, a barrier,
+  the conducting session alone writing the tracker. A new `tracker.py wave --flow` cuts the flow's
+  open tasks fresh before each wave. A stale flow file stops the run before anything starts,
+  naming `/kf:plan --goal` to bring it up to date; an open question or a task with no `Read:`
+  stops the wave that would dispatch it; a gate the person runs and a deferral at the goal's
+  event are named in the handoff instead. Phase gates run after each flow, for the phases it
+  closed.
 
 ### Changed
 
