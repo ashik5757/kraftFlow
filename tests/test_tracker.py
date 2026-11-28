@@ -1116,6 +1116,7 @@ class ThemeInvarianceContract(object):
         self.tracker_text = tracker.read(
             os.path.join(self.plan_set, "10-PROGRESS-TRACKER.md"))
         self.readme = tracker.read(os.path.join(self.plan_set, "00-README.md"))
+        self.records = tracker.separate_records(self.plan_set)
 
     def states(self, trk, readme):
         tasks, problems = tracker.parse_tasks(trk, tracker.parse_declaration(readme))
@@ -1131,7 +1132,8 @@ class ThemeInvarianceContract(object):
 
     def test_the_converted_set_lints_clean(self):
         readme, trk, _ = tracker.retheme(self.tracker_text, self.readme, "emoji")
-        errors = [str(f) for f in tracker.lint(trk, readme) if f.severity == "error"]
+        errors = [str(f) for f in tracker.lint(trk, readme, records_text=self.records)
+                  if f.severity == "error"]
         self.assertEqual(errors, [])
 
     def test_the_round_trip_is_byte_identical(self):
@@ -1181,6 +1183,9 @@ class TestThisRepository(unittest.TestCase):
         docs = PLAN_SET
         self.tracker_text = tracker.read(os.path.join(docs, "10-PROGRESS-TRACKER.md"))
         self.readme = tracker.read(os.path.join(docs, "00-README.md"))
+        # The amendment records, wherever this plan keeps them: a `12` of their
+        # own, or nothing where they are folded into the tracker.
+        self.records = tracker.separate_records(docs)
 
     def test_the_real_tracker_parses(self):
         tasks, problems = tracker.parse_tasks(
@@ -1205,7 +1210,7 @@ class TestThisRepository(unittest.TestCase):
     def test_the_real_changelog_is_plottable(self):
         tasks, _ = tracker.parse_tasks(
             self.tracker_text, tracker.parse_declaration(self.readme))
-        rows = tracker.series(tasks, self.tracker_text)
+        rows = tracker.series(tasks, self.tracker_text, self.records)
         self.assertGreaterEqual(len(rows), 20)
         self.assertEqual([r for r in rows if r["gap"]], [])
         self.assertEqual([r["done"] for r in rows],
@@ -1220,7 +1225,7 @@ class TestThisRepository(unittest.TestCase):
         stay true as later ones land."""
         tasks, _ = tracker.parse_tasks(
             self.tracker_text, tracker.parse_declaration(self.readme))
-        rows = tracker.series(tasks, self.tracker_text)
+        rows = tracker.series(tasks, self.tracker_text, self.records)
         stepped = [r for r in rows if r["applied"] or r["planned"]]
         self.assertEqual(rows[0]["scope"], 90)
         self.assertEqual([(r["scope_before"], r["scope"]) for r in stepped[:9]],
@@ -1235,20 +1240,21 @@ class TestThisRepository(unittest.TestCase):
                          sum(1 for t in tasks if t.state != "cancelled"))
 
     def test_the_real_tracker_lints_clean_of_errors(self):
-        errors = [f for f in tracker.lint(self.tracker_text, self.readme)
+        errors = [f for f in tracker.lint(self.tracker_text, self.readme,
+                                          records_text=self.records)
                   if f.severity == "error"]
         self.assertEqual([str(f) for f in errors], [])
 
     def test_every_real_application_names_a_record_with_a_blend_table(self):
         """This plan writes its applications as headings of their own, each
-        once, each naming a folded record that carries a blend table with at
-        least one row."""
+        once, each naming a record - folded or in a `12` of its own - that
+        carries a blend table with at least one row."""
         tasks, _ = tracker.parse_tasks(
             self.tracker_text, tracker.parse_declaration(self.readme))
         refs = [r for p in tracker.changelog_points(self.tracker_text) for r in p["refs"]]
         self.assertGreaterEqual(len(refs), 8)
         self.assertEqual([str(f) for f in tracker.lint_applications(
-            self.tracker_text, set(t.id for t in tasks))], [])
+            self.tracker_text, set(t.id for t in tasks), self.records)], [])
 
     def test_no_closed_line_is_warned_for_its_reading_list(self):
         """Lines closed without a reading list keep none, and are not reported:
