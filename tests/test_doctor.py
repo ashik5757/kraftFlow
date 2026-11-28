@@ -1366,6 +1366,137 @@ class TestWhereThereIsNoPlanSet(unittest.TestCase):
         self.assertIn("1 file(s) checked · 0 error(s)", proc.stdout)
 
 
+class TestPlanHint(unittest.TestCase):
+    """The opening sentence of a project's CLAUDE.md names where the plan set
+    lives - a hint every session reads, never the authority. doctor warns where
+    it names a directory other than the plan set the run reads, and says
+    nothing where neither `CLAUDE.md` nor `.claude/CLAUDE.md` carries it."""
+
+    LINE = "# CLAUDE.md\n\n**This project is planned in [`%s`](%s).** The plan is the authority.\n"
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root, True)
+
+    def write(self, rel, body):
+        path = os.path.join(self.root, *rel.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with io.open(path, "w", encoding="utf-8") as fh:
+            fh.write(body)
+
+    def plan(self, directory):
+        self.write(directory + "/10-PROGRESS-TRACKER.md", "# 10\n")
+        return os.path.join(self.root, directory)
+
+    def hint(self, docs):
+        return doctor.check_plan_hint(docs, self.root)
+
+    def test_a_line_naming_the_plan_set_is_silent(self):
+        docs = self.plan("dev-docs")
+        self.write("CLAUDE.md", self.LINE % ("dev-docs/", "dev-docs/"))
+        self.assertEqual(self.hint(docs), [])
+
+    def test_a_line_naming_another_directory_warns_naming_both(self):
+        docs = self.plan("dev-docs")
+        self.write("CLAUDE.md", self.LINE % ("docs/", "docs/"))
+        found = self.hint(docs)
+        self.assertEqual([(f.severity, f.check, f.where) for f in found],
+                         [("warn", "plan-hint", "CLAUDE.md")])
+        self.assertIn("'docs/'", found[0].message)
+        self.assertIn("'%s'" % docs, found[0].message)
+
+    def test_where_no_file_carries_the_sentence_nothing_is_said(self):
+        docs = self.plan("dev-docs")
+        self.assertEqual(self.hint(docs), [])
+        self.write("CLAUDE.md", "# Rules\n\nSee [the docs](docs/).\n")
+        self.write(".claude/CLAUDE.md",
+                   "<!-- This project is planned in [`docs/`](docs/). -->\n\n"
+                   "```\nThis project is planned in [`docs/`](docs/).\n```\n")
+        self.assertEqual(self.hint(docs), [])
+
+    def test_the_template_as_it_ships(self):
+        """`templates/CLAUDE.md`, copied as it stands: silent beside a plan set
+        in `docs/`, and a warning beside one put elsewhere with the line left
+        naming `docs/`."""
+        shutil.copy(os.path.join(ROOT, "templates", "CLAUDE.md"), self.root)
+        self.assertEqual(self.hint(self.plan("docs")), [])
+        self.assertEqual(checks(self.hint(self.plan("docs-kf"))), ["plan-hint"])
+
+    def test_the_sentences_first_link_decides(self):
+        """A later link in the same sentence, and the tracker link in the next
+        one, are not what the sentence says the project is planned in."""
+        docs = self.plan("plan")
+        self.write("CLAUDE.md", "This project is planned in [here](plan/) and [there](docs/). "
+                                "Read [the tracker](docs/10-PROGRESS-TRACKER.md).\n")
+        self.assertEqual(self.hint(docs), [])
+        self.write("CLAUDE.md", "This project is planned in the usual place. "
+                                "Read [the tracker](docs/10-PROGRESS-TRACKER.md).\n")
+        self.assertEqual(self.hint(docs), [])
+
+    def test_a_link_to_a_file_inside_the_plan_set_names_it(self):
+        docs = self.plan("plan")
+        self.write("CLAUDE.md", "This project is planned in "
+                                "[its tracker](plan/10-PROGRESS-TRACKER.md#phase-1).\n")
+        self.assertEqual(self.hint(docs), [])
+
+    def test_without_a_link_the_first_code_span_is_read(self):
+        docs = self.plan("docs")
+        self.write(".claude/CLAUDE.md",
+                   "**This project is planned in `docs/`** — built with its own method.\n")
+        self.assertEqual(self.hint(docs), [])
+        self.write(".claude/CLAUDE.md",
+                   "**This project is planned in `dev-docs/`** — built with its own method.\n")
+        self.assertEqual([f.where for f in self.hint(docs)], [".claude/CLAUDE.md"])
+
+    def test_a_link_is_read_both_ways_it_may_have_been_written(self):
+        """In `.claude/CLAUDE.md`, from its own directory, as GitHub follows a
+        click, and from the root, as a session reads the line - a warning only
+        where neither lands in the plan set. A leading slash is the root."""
+        docs = self.plan("docs")
+        for target, warns in (("docs/", False), ("../docs/", False), ("/docs/", False),
+                              ("../plan/", True), ("plan/", True)):
+            with self.subTest(target=target):
+                self.write(".claude/CLAUDE.md", self.LINE % (target, target))
+                self.assertEqual(checks(self.hint(docs)), ["plan-hint"] if warns else [])
+
+    def test_each_file_is_held_to_the_plan_set_on_its_own(self):
+        docs = self.plan("docs")
+        self.write("CLAUDE.md", self.LINE % ("docs/", "docs/"))
+        self.write(".claude/CLAUDE.md", self.LINE % ("old-plan/", "../old-plan/"))
+        self.assertEqual([f.where for f in self.hint(docs)], [".claude/CLAUDE.md"])
+
+    def test_the_plan_set_the_run_reads_is_the_one_compared(self):
+        """Named with `--docs`, another plan set is the one the line is held to."""
+        self.plan("docs")
+        other = self.plan("old-plan")
+        self.write("CLAUDE.md", self.LINE % ("docs/", "docs/"))
+        self.assertEqual(checks(self.hint(other)), ["plan-hint"])
+
+    def test_a_warning_moves_no_exit_code(self):
+        """Through the script: the stale line adds one warning and nothing else
+        - 0 without `--strict` and 1 under it, as every warning."""
+        self.plan("dev-docs")
+
+        def run(*argv):
+            return subprocess.run([sys.executable, SCRIPT] + list(argv), cwd=self.root,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                  encoding="utf-8", errors="replace")
+
+        def summary(proc):
+            return re.search(r"(\d+) error\(s\), (\d+) warning\(s\)", proc.stdout).groups()
+        self.write("CLAUDE.md", self.LINE % ("dev-docs/", "dev-docs/"))
+        right = run()
+        self.write("CLAUDE.md", self.LINE % ("docs/", "docs/"))
+        stale = run()
+        self.assertEqual((right.returncode, stale.returncode, stale.stderr), (0, 0, ""))
+        self.assertNotIn("plan-hint", right.stdout)
+        self.assertIn("plan-hint", stale.stdout)
+        self.assertIn("'dev-docs'", stale.stdout)
+        errors, warns = summary(right)
+        self.assertEqual(summary(stale), (errors, str(int(warns) + 1)))
+        self.assertEqual(run("--strict").returncode, 1)
+
+
 # -- seeded repositories ------------------------------------------------------
 #
 # The commit convention is proved on throwaway repositories and never on this

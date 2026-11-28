@@ -10,7 +10,8 @@ retired vocabulary that crept back, a Read: dispatched into superseded history,
 an area claiming `planned` with nothing that checked it, a reader-role that
 breaks its own six-field format, a machine path in anything the repository
 would publish, a goal's flow file whose generated block is stale or whose
-flows cannot reach the goal - and, where `--root` has a history of its own, done tasks
+flows cannot reach the goal, a project's CLAUDE.md whose opening sentence names
+a plan directory other than the one read - and, where `--root` has a history of its own, done tasks
 against the commits that cite them and each environment's commit against the
 default branch. What those two establish without being a defect is one `info`
 line above the summary, which stays the last line.
@@ -1912,9 +1913,102 @@ def check_flows(files):
     return out
 
 
+# --------------------------------------------------------------------------
+# The plan directory a project's CLAUDE.md names.
+#
+# Bootstrap writes the directory it chose into the opening sentence the
+# CLAUDE.md template carries - *This project is planned in [`docs/`](docs/).* -
+# so that every session reads where the plan set lives. **The line is a hint and
+# never the authority**: the search decides, and a line naming another directory
+# misleads a reader, never a script. So it warns, and where neither file
+# carries the sentence nothing is said.
+#
+# The sentence's first link names the directory or, where it has none, its
+# first code span: a stale hint misleads a session as surely without a link. A
+# link is read both ways it may have been written - from its own file's
+# directory, as GitHub follows it, and from the repository root, as a session
+# reads it - and warns only where neither lands inside the plan set. The two
+# differ only for `.claude/CLAUDE.md`.
+
+CLAUDE_FILES = ("CLAUDE.md", ".claude/CLAUDE.md")
+PLANNED_IN = re.compile(r"\bThis project is planned in\b", re.I)
+LINK_OR_SPAN = re.compile(r"!?\[[^\]]*\]\([^)]*\)|`[^`]*`")
+SENTENCE_END = re.compile(r"[.!?](?=[\s*_]|$)")
+PARAGRAPH_END = re.compile(r"\n[ \t]*\n")
+
+
+def _link_path(target):
+    """A link target's path: an <angle-bracketed> one unwrapped, a title and
+    a fragment dropped."""
+    target = target.strip()
+    if target.startswith("<"):
+        target = target[1:].split(">", 1)[0]
+    elif target:
+        target = target.split()[0]
+    return target.split("#", 1)[0].split("?", 1)[0]
+
+
+def plan_hint(text):
+    """The directory the opening sentence names, as written - its first
+    link's path, else its first code span - or None where the sentence is
+    absent or names nothing a path can be read from."""
+    text = HTML_COMMENT.sub("", CODE_FENCE.sub("", text))
+    m = PLANNED_IN.search(text)
+    if not m:
+        return None
+    rest = PARAGRAPH_END.split(text[m.end():], 1)[0]
+    # A period inside a link's target or a code span - `../docs/` - ends nothing.
+    masked = LINK_OR_SPAN.sub(lambda x: "x" * len(x.group(0)), rest)
+    end = SENTENCE_END.search(masked)
+    sentence = rest[:end.start()] if end else rest
+    link = LINK.search(sentence)
+    if link:
+        named = _link_path(link.group(1))
+    else:
+        span = CODE_SPAN.search(sentence)
+        named = span.group(0).strip("`").strip() if span else ""
+    if not named or "://" in named or named.startswith("mailto:"):
+        return None
+    return named
+
+
+def _real(path):
+    return os.path.normcase(os.path.realpath(path))
+
+
+def check_plan_hint(docs, root):
+    """Warn where the opening sentence of `CLAUDE.md` or `.claude/CLAUDE.md`
+    names a directory other than the plan set this run reads."""
+    out = []
+    plan = _real(docs)
+    for name in CLAUDE_FILES:
+        path = os.path.join(root, *name.split("/"))
+        if not os.path.isfile(path):
+            continue
+        try:
+            named = plan_hint(read(path))
+        except (OSError, UnicodeDecodeError):
+            continue
+        if named is None:
+            continue
+        # A leading slash is the repository's root, as GitHub reads a link.
+        bases = (root,) if named.startswith("/") else (os.path.dirname(path), root)
+        landed = [_real(os.path.join(base, named.lstrip("/"))) for base in bases]
+        if any(p == plan or p.startswith(plan.rstrip(os.sep) + os.sep) for p in landed):
+            continue
+        out.append(Finding("warn", "plan-hint", name,
+                           "its opening sentence says the project is planned in '%s', "
+                           "and the plan set this run reads is '%s' — the line is a hint "
+                           "every session reads, so a session looks in the wrong place; "
+                           "the search decides, and the line is the one to correct"
+                           % (named, docs)))
+    return out
+
+
 CHECKS = ("anchors", "forbidden-source", "forbidden-read", "registers",
           "stale-rationale", "authority-unverified", "deferral-tags", "orphans",
-          "vocabulary", "roles", "absolute-path", "commits", "drift", "flows")
+          "vocabulary", "roles", "absolute-path", "commits", "drift", "flows",
+          "plan-hint")
 
 
 def run(docs, root, notes=None):
@@ -1937,6 +2031,7 @@ def run(docs, root, notes=None):
     findings += check_retired_vocabulary(files)
     findings += check_roles(files)
     findings += check_flows(files)
+    findings += check_plan_hint(docs, root)
     order = {"error": 0, "warn": 1}
     findings.sort(key=lambda f: (order[f.severity], f.check, f.where or ""))
     return files, findings

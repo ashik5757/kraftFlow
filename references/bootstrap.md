@@ -189,7 +189,7 @@ stopped for a name that is taken; they are asked again.
 directory the question settled, `docs/` or the new one, so every session reads where the plan
 set lives. **The line is a hint, never the authority:** the skills and the plugin's scripts
 still find the plan set by search, and a line that names another directory misleads a reader,
-never a script.
+never a script — `doctor` warns where it does.
 
 > **The project skeleton is task 0.1 of the tracker it just generated, and it goes through the
 > ordinary execution loop like everything else.** Letting the planner also build means the first

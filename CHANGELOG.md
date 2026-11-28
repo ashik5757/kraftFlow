@@ -63,6 +63,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   stops the wave that would dispatch it; a gate the person runs and a deferral at the goal's
   event are named in the handoff instead. Phase gates run after each flow, for the phases it
   closed.
+- **`doctor` warns where a project's `CLAUDE.md` names another plan directory.** It reads the
+  opening sentence bootstrap writes — *This project is planned in …* — in `CLAUDE.md` and in
+  `.claude/CLAUDE.md`, by its first link or, where it has none, its first code span, and
+  compares it with the plan set it reads. The line is a hint, so a mismatch is a warning; a file
+  without the sentence is never reported.
 
 ### Changed
 

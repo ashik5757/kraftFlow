@@ -8,7 +8,8 @@ Rules for working in this repository. **These are hard rules.**
 
 <!-- Bootstrap writes the plan directory it chose in place of `docs/` — in this sentence, its
      tracker link and the run-path rule's link. A hint every session reads, never the authority:
-     the plan set is still found by search. -->
+     the plan set is still found by search, and `doctor` warns where this line names another
+     directory. -->
 
 **This project is planned in [`docs/`](docs/).** The plan is the authority; the code is its
 output. Before changing anything, read [`docs/10-PROGRESS-TRACKER.md`](docs/10-PROGRESS-TRACKER.md)
