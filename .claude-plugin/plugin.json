@@ -1,7 +1,7 @@
 {
   "name": "kf",
   "displayName": "kraftFlow",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Turn a spec, a prototype, a conversation, or a system already running into a numbered plan set and a dependency-mapped tracker, then build against it chunk by chunk without losing a decision.",
   "author": {
     "name": "Ashikur Rahman",
