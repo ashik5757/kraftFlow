@@ -61,7 +61,9 @@ say which half, and say plainly that the other half survives unchanged.>
 
 <!-- A rejected alternative is NOT its own register - it lives inside the decision it lost to.
      If you cannot find it by reading the decision it argues against, it is filed wrong.
-     One entry per alternative, newest last. `challenge` writes these on an Upheld verdict. -->
+     One entry per alternative, newest last. `challenge` writes one only on the person's word:
+     a challenge they ask to have recorded where the decision stands, or an undecided call they
+     answer by keeping the decision. -->
 
 **<The alternative, in its own best terms>** — raised by <who>, <YYYY-MM-DD>.
 **Loses on <axis>:** <why, against that axis specifically>.

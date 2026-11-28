@@ -171,7 +171,7 @@ and stops doing so the moment a third phase exists — [A-1](#a-1) already added
 | # | Decision | How it is handled |
 |---|---|---|
 | **D-1** | **The store is a JSON file in the repository. There is no datastore.** | Every link is a reviewed diff and its history is `git log`. A hosted key-value store buys instant writes and costs the audit trail, the free rollback, and running with nothing installed. |
-| **D-2** | **A code is random base62(5) with a collision scan — not a truncated hash of the URL.** | See below. **Challenged 2026-10-30 and upheld**, with the alternative recorded rather than re-argued. |
+| **D-2** | **A code is random base62(5) with a collision scan — not a truncated hash of the URL.** | See below. **Challenged 2026-10-30 and upheld**, and recorded at the maintainer's request, so the alternative is read rather than re-argued. |
 | **D-3** | **The decision register, the open questions and the amendments are folded into this file, not filed as `08`, `09` and `12`. `13` stays its own file.** | A two-phase plan measured in weeks gains from one file to open: a `Read:` into a register lands in the file already open. **Separate files are the default, and lost here on that alone.** Unfolding later moves every anchor that points in, so it would be an amendment. |
 | **D-4** | **The map is the host's native redirect file, not HTML with a meta refresh.** | *Registered 2026-11-02 by [A-1](#a-1).* Preserves the referrer, one request instead of two, no JavaScript. Retires the renderer built at 1.6 in full. |
 

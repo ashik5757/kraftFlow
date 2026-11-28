@@ -178,7 +178,7 @@ show.
 | `/kf:deploy` | Take a commit to a declared target — gates green, deferrals settled, `doctor` clean — and ask before anything moves |
 | `/kf:doctor` | Check the plan set against its own claims; it reports and never repairs |
 | `/kf:explain` | Explain how part of the system works, from the plan, with every claim cited |
-| `/kf:challenge` | Put a decision, phase or task under pressure against an alternative, and leave a written verdict |
+| `/kf:challenge` | Put a decision, phase or task under pressure against an alternative, say a verdict, and write only what you adopt or ask to record |
 | `/kf:rules` | Add, narrow or retire the project's numbered agent rules, and say which ones are actually enforced |
 | `/kf:method` | The standing discipline — four rules for all work in a planned repository, not only work done through a skill |
 

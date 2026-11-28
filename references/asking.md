@@ -313,10 +313,13 @@ answers its own question with the ⭐ has written a decision with nobody's name 
 | | `--goal`: the goal's targets, its file's name and event, and the flows proposed | correction pass — the flows shown with their block, or, for a goal with a file, the table as it would change | text, ending the turn; nothing is written before the reply, and a reply that moved the targets brings the new grouping back once |
 | `explain` | an undefined reader-role | correction pass — `Owns` and `Never needs` proposed | text, never waiting |
 | | a role named after an actor | choice with no ⭐ — which is meant | text |
+| `challenge` | adopt the alternative, or keep the decision — on an *Overturned* verdict | choice — ⭐ the verdict's side, adopt | picker, once, after the verdict |
+| | an *Undecided* call | choice — ⭐ the recommendation; kept, the rejected alternative is recorded; unanswered, the `Q-#` carrying it | picker, after the verdict |
+| | the questions an adopted or forced alternative leaves open | choices, each ⭐ the recommendation; unanswered, a `Q-#` carrying it | picker, four a round, before its record is written |
+| | an *Upheld* verdict | not asked — the person forces the alternative, or asks for the record, by saying so | — |
 | `method` | a stop-and-ask, in ordinary work | choice — ⭐ stay inside the task | picker |
 
-**Three skills ask nothing.** `challenge` always leaves its own verdict — *Undecided* writes a
-`Q-#` rather than asking one. `verify` reports a `runs: user` gate as awaiting rather than asking
+**Two skills ask nothing.** `verify` reports a `runs: user` gate as awaiting rather than asking
 anybody to run it. `doctor` reports, and a finding worth accepting becomes a deferral written by
 whoever decided.
 

@@ -71,6 +71,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **`/kf:challenge` writes only what you decide.** It still restates the decision, compares it on
+  six axes and always says one of three verdicts, but writes nothing by default. Where the verdict
+  favours the alternative it asks once — adopt it or keep the decision; an upheld verdict asks
+  nothing, and you force the alternative by saying so. An alternative you adopt brings the
+  questions it leaves open, then its record: written by `challenge` where no task changes, and
+  through `/kf:amend`'s preview and consent where one does. An undecided call is put to you, and
+  stays an open question with its default if unanswered. A rejected alternative is recorded when
+  you ask for it while the decision stands, or keep the decision on an undecided call.
 - **One word, one meaning:** *flow* now names only a route toward a goal. The patterns group
   that used it is retitled *Order*, the design-doc template's section *Design flows that must
   change* is now *Behaviours that must change*, and the frontend guidance for the security file
