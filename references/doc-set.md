@@ -36,6 +36,13 @@
 home, the answer is never "wherever it fits" — it is to find the file whose question it answers,
 or to discover that it answers a question the set does not yet ask.
 
+**The set lives in one top-level directory, and is found by search:** the directory holding
+`10-PROGRESS-TRACKER.md`, every top-level directory checked and `docs/`, the default, named first.
+None found is a repository not planned with kraftFlow; **two found stop every skill and script,
+naming both** — the plugin's scripts take `--docs` to name one outright. **`docs/` here means
+wherever the plan set lives**, and a path under it — `docs/plans/`, `docs/flows/` or
+`docs/_prior/` — is relative to that directory.
+
 ### Three rules that apply to every file
 
 - **Numbers are identity.** A number never renumbers, and a new concern takes the next free
@@ -51,6 +58,39 @@ or to discover that it answers a question the set does not yet ask.
   boundary, `04` on one that stores nothing: no file is created, and a new concern still takes a
   number past the end of the set, never the gap. A project that later integrates with something
   it does not control gets its `11` back, exactly where readers expect it.
+
+### Beside the set — `docs/plans/`, `docs/flows/`, `docs/_reference/` and `docs/_prior/`
+
+Up to four directories sit beside the numbered files, never among them, because **the numbered
+set is bounded and what they hold is not**:
+
+| Directory | Holds | Why it sits outside the set |
+|---|---|---|
+| `docs/plans/` | design docs, one per topic, named `PLAN-<TOPIC>.md` | a project writes one whenever a change needs designing, and the sixteen numbers would be buried under them |
+| `docs/flows/` | one file per goal, named `FLOW-<GOAL>.md` | goals are unbounded too, and each changes on its own schedule, so its file changes alone |
+| `docs/_reference/` | a project already built: its own documents still in force — a spec, a design the code still follows — copied in by bootstrap, never moved | they are the project's, not the plan's, and the copy is the version the plan follows |
+| `docs/_prior/` | the same project's superseded documents — older plans, notes, another tool's tracker — copied in the same way | they are history, read for content and never cited |
+
+**The directory is the authority boundary.** `00`–`15` stay authoritative for the life of the
+project; a `PLAN-` doc expires once its phase ships and becomes history, and a flow file is a view
+of one goal through the tracker — its grouping chosen, and its order regenerated rather than
+maintained. **The prefix stays despite
+the redundancy**, because task lines and commit messages cite docs by name:
+`plans/PLAN-REFUNDS.md` is unambiguous in a commit message where `plans/refunds.md` is not.
+
+**`_reference/` and `_prior/` exist only where bootstrap copied something into them**, and each
+keeps an `INDEX.md`, one row per copy: the original's path from the repository root and the date
+it was copied. Each copy keeps that path beneath its directory, so two files of one name never
+collide — except a root-level `INDEX.md`, copied as `INDEX.original.md` so the index keeps its
+name, with its row saying so. **`_reference/` sits on the ladder by what it holds** — a spec at rank 2, anything else
+at rank 3 — and a `Read:` may point into it; **`_prior/` is superseded**, and a `Read:` into it is
+a defect `doctor` reports (`references/method.md` §2, `references/bootstrap.md` §6). **`doctor`
+reads each `INDEX.md` and none of the copies:** a copy keeps its original's links and ids,
+written for another place and another register, so a link into one is checked for its file and
+its anchor, and the copy itself never.
+
+**None of the four outranks the tracker. Where a flow file disagrees with it, the file is stale**
+— it is regenerated, and the tracker is never edited to match.
 
 ---
 
@@ -450,7 +490,7 @@ not, and the deferral-compounding analysis depends on it existing in every proje
 
 | Column | Carries |
 |---|---|
-| **Frontend** | The auth flow and token lifecycle · **what the client enforces versus what it merely hides** — the most dangerous confusion in this column, and worth a blockquote in every project · per-route guards · what is safe to hold client-side |
+| **Frontend** | The sign-in sequence and token lifecycle · **what the client enforces versus what it merely hides** — the most dangerous confusion in this column, and worth a blockquote in every project · per-route guards · what is safe to hold client-side |
 | **CLI** | What the tool may touch on the machine · **destructive operations and which require confirmation** · credential handling and what is never echoed · privilege expectations |
 | **Library** | Trust boundaries — what the library assumes about its caller's input · what it validates versus what it trusts · **what a malicious input can and cannot cause** · dependency and supply-chain surface |
 | **Data pipeline** | Who may read which dataset · **PII classification per field, and where it is masked or dropped** · retention obligations · audit of access, not just of mutation |

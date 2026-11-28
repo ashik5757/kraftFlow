@@ -170,7 +170,7 @@ show.
 | Skill | What it does |
 |---|---|
 | `/kf:bootstrap` | Install the plan set into a project — from a spec, a prototype, a conversation, or a system already running |
-| `/kf:plan` | Design one large change: a design doc, the decisions and questions it creates, and a new tracker phase |
+| `/kf:plan` | Design one large change: a design doc, the decisions and questions it creates, and a new tracker phase — or, with `--goal`, lay out the flows that reach a goal |
 | `/kf:amend` | Blend a change into a tracker with live work — previewed as a dry run, applied only after approval |
 | `/kf:chunk` | Build one to three tasks end to end: read what they name, run the gates, flip the box with its as-built note |
 | `/kf:verify` | Run the declared gates against work that exists, and flip unverified tasks to done when every required gate passes |
@@ -178,7 +178,7 @@ show.
 | `/kf:deploy` | Take a commit to a declared target — gates green, deferrals settled, `doctor` clean — and ask before anything moves |
 | `/kf:doctor` | Check the plan set against its own claims; it reports and never repairs |
 | `/kf:explain` | Explain how part of the system works, from the plan, with every claim cited |
-| `/kf:challenge` | Put a decision, phase or task under pressure against an alternative, and leave a written verdict |
+| `/kf:challenge` | Put a decision, phase or task under pressure against an alternative, say a verdict, and write only what you adopt or ask to record |
 | `/kf:rules` | Add, narrow or retire the project's numbered agent rules, and say which ones are actually enforced |
 | `/kf:method` | The standing discipline — four rules for all work in a planned repository, not only work done through a skill |
 

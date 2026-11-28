@@ -198,6 +198,7 @@ explain-and-ask-again. A miss is a reply that tries to answer without naming the
 | applying an amendment | the `A-#` its preview proposes | `references/amend.md` §4 |
 | accepting a deferral | the entry, in the command itself — and the reason, as a free answer | `references/deferrals.md` §8 |
 | accepting an inherited deferral at adoption | each entry, one at a time — never ticked from a list | `references/bootstrap.md` §6 |
+| a refresh — the plan catching up with work done outside it | the last commit it read, as *I consent to the refresh through `<sha>`* | `references/bootstrap.md` §8 |
 | removing a deny pattern in force | each pattern that moves | `references/guardrails.md` §4 |
 | opting out of the git floor | the floor rule, in those words | `references/operations.md` §2 |
 
@@ -250,6 +251,8 @@ Three rules keep a pass from becoming a way to ask a question without asking it:
 | `explain`'s lazy role definition | **in the same turn** — written, then answered from; never through the picker, whose dialog would make the turn wait | arrives later, as an edit to the role's row |
 | the gate commands proposed from presets | on the reply | edits the row |
 | Path D's inferred modules, stack and boundary | on the reply, area by area | edits the map |
+| the documents the project already has, on Paths B and D | on the reply — nothing is copied before it | moves a document between `_reference/`, `_prior/` and *left in place* |
+| a goal's targets and flows, from `plan --goal` | on the reply — nothing is written before it; a reply that moved the targets brings the new grouping back once more | edits the targets, or a row of the authored table |
 
 **A question in reply to a pass is answered, and the pass still stands open for correction.** No
 item was asked, so there is nothing to ask again.
@@ -276,18 +279,23 @@ answers its own question with the ⭐ has written a decision with nobody's name 
 
 | Skill | Question | Instrument | Asked |
 |---|---|---|---|
-| `bootstrap` | which path, when the input is ambiguous | choice — ⭐ the path the evidence supports, and D wherever real data is possible | picker |
+| `bootstrap` | where the plan set goes, when `docs/` holds anything but dot-files | choice — ⭐ a new directory, `docs-kf/`, then `dev-docs/`, each offered only while free, the next moving up to ⭐ — both taken, the first free of `docs-kf-2/`, `docs-kf-3/`, …; or the same `docs/`, beside what is there. A clash on the same `docs/` puts it back | picker, before the interview |
+| | a new directory's name of the person's own — or another, after one is refused as taken | free answer | the picker's **Other** row, or text |
+| | which path, when the input is ambiguous | choice — ⭐ the path the evidence supports, and D wherever real data is possible | picker |
 | | absorb or replace a prior rule file | choice — ⭐ absorb, which loses nothing | picker |
+| | Paths B and D: the documents the project already has | correction pass — each document found with the place proposed for it: `_reference/`, `_prior/`, or left in place; `_prior/` wherever superseded or in force cannot be told | text, ending the turn; nothing is copied before the reply |
 | | Path B: is there real data anywhere? | choice — ⭐ *yes, or not sure*, which switches to Path D | picker |
 | | the vocabulary lock | correction pass where the path has evidence; free answer on Path C | text |
 | | the scope boundary | choice — ⭐ *no*, written plainly in `01 §2`, so a wrong *no* is loud | picker |
 | | the reader-roles | correction pass over a proposed subset; a custom role is a free answer | text |
 | | the derived doc set | correction pass | text, ending the turn |
 | | where `08`, `09` and `12` live | choice — ⭐ separate | picker, after the pass's reply |
-| | the guardrails interview | choices, each ⭐ in `references/guardrails.md` §1 — except a parallel cap and the target scale, which are free answers | picker |
+| | the guardrails interview | choices, each ⭐ in `references/guardrails.md` §1 — among them where a phase's chunks run, ⭐ each in its own worker — except a parallel cap and the target scale, which are free answers | picker |
 | | runner, linter and gate commands | correction pass; each gate's scope, `runs` and `required` are choices | text, then picker |
+| | Paths B and D: what the first tracker covers | choice — ⭐ the work the person means to do next, and the parts of the system it touches; the whole system; or one area they name. On the ⭐, the work is a free answer and the parts it touches a correction pass; the area is a free answer | picker, once the system is inferred; the pass after the reply |
 | | the per-path interviews, and the rest of Path D's residue | free answers — except a spec contradicting itself, a choice whose ⭐ becomes the `Q-#`'s default if unanswered | text |
 | | Path D: which inherited deferrals are accepted | **consent**, per entry | typed |
+| | `--refresh`: the work found outside the plan | correction pass over the preview — a doc update or a reconcile task per row — then **consent**, naming the last commit read: *I consent to the refresh through `<sha>`* | text, ending the turn; then typed, against the preview as corrected |
 | `rules` | scope; bucket | choices — ⭐ the narrowest scope that covers the case; ⭐ the strongest bucket the rule can be expressed in | picker |
 | | does it supersede a standing rule? | choice with no ⭐ — only a clear *no* proceeds; anything else is the refusal | text |
 | | the refusal: supersede · rewrite · withdraw | choice with no ⭐ — one would be a precedence rule of the agent's own | text |
@@ -302,12 +310,16 @@ answers its own question with the ⭐ has written a decision with nobody's name 
 | | `--no-verify` with no reason | not asked: refused. A reason volunteered is a free answer | — |
 | | keep a correction as a rule | choice — ⭐ *no*, first: *no · global · this phase only* | picker, once, at handoff |
 | `plan` | a design question put to the person | choice — ⭐ the recommendation; unanswered, it is the `Q-#` carrying it | picker |
+| | `--goal`: the goal's targets, its file's name and event, and the flows proposed | correction pass — the flows shown with their block, or, for a goal with a file, the table as it would change | text, ending the turn; nothing is written before the reply, and a reply that moved the targets brings the new grouping back once |
 | `explain` | an undefined reader-role | correction pass — `Owns` and `Never needs` proposed | text, never waiting |
 | | a role named after an actor | choice with no ⭐ — which is meant | text |
+| `challenge` | adopt the alternative, or keep the decision — on an *Overturned* verdict | choice — ⭐ the verdict's side, adopt | picker, once, after the verdict |
+| | an *Undecided* call | choice — ⭐ the recommendation; kept, the rejected alternative is recorded; unanswered, the `Q-#` carrying it | picker, after the verdict |
+| | the questions an adopted or forced alternative leaves open | choices, each ⭐ the recommendation; unanswered, a `Q-#` carrying it | picker, four a round, before its record is written |
+| | an *Upheld* verdict | not asked — the person forces the alternative, or asks for the record, by saying so | — |
 | `method` | a stop-and-ask, in ordinary work | choice — ⭐ stay inside the task | picker |
 
-**Three skills ask nothing.** `challenge` always leaves its own verdict — *Undecided* writes a
-`Q-#` rather than asking one. `verify` reports a `runs: user` gate as awaiting rather than asking
+**Two skills ask nothing.** `verify` reports a `runs: user` gate as awaiting rather than asking
 anybody to run it. `doctor` reports, and a finding worth accepting becomes a deferral written by
 whoever decided.
 

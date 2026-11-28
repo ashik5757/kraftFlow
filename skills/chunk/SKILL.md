@@ -2,7 +2,7 @@
 name: chunk
 description: Execute one to three tasks from a kraftFlow tracker end to end — read exactly the sections each task names, implement only what it names, run every matching validation gate, flip the box with its as-built note, append a changelog entry with real numbers, and hand off in four parts.
 when_to_use: Use when the user names task ids to implement, asks to do the next task or the next chunk, or asks to continue the build against a tracker. Also when they want work done against a plan set rather than an ad-hoc request.
-argument-hint: "<ids> | --phase N [--no-verify \"<reason>\"]"
+argument-hint: "<ids> | --phase N | --flow <file> [<flow>] [--no-verify \"<reason>\"]"
 disable-model-invocation: true
 ---
 
@@ -11,14 +11,14 @@ disable-model-invocation: true
 **Executes work against a tracker.** Read `${CLAUDE_PLUGIN_ROOT}/references/execute.md` for the
 loop, the definition of done and the handoff; `${CLAUDE_PLUGIN_ROOT}/references/tracker.md` for
 the as-built note's mandatory parts; `${CLAUDE_PLUGIN_ROOT}/references/validation.md` for which
-gates match and what "green" means. **For `--phase`, and only then**, also read
+gates match and what "green" means. **For `--phase` or `--flow`, and only then**, also read
 `${CLAUDE_PLUGIN_ROOT}/references/orchestration.md`.
 
 ## Stop before starting
 
 | Check | If so |
 |---|---|
-| **No `docs/10-PROGRESS-TRACKER.md`** | **Stop.** There is nothing to execute against. `/kf:bootstrap` installs a plan set. |
+| **No plan set found** — no top-level directory holds `10-PROGRESS-TRACKER.md` — **or two** | **Stop.** None: there is nothing to execute against, and `/kf:bootstrap` installs a plan set. Two: name both and ask which is live. |
 | **A named task has an open dependency** | **Stop and say which.** Blocked is computed from `Deps:`, so this is a fact about the tracker, not a judgement call. |
 | **More than three ids** | **Ask before proceeding.** The limit is about what a person can review, not a quota — but it is not waived silently. |
 | **A named task is already `done`** | **Stop.** Re-doing it means editing a closed task's line. A defect becomes a new `Fix (corrects N.M)` task. |
@@ -76,30 +76,26 @@ is not a deferral, and filing it as one inflates the register until nobody reads
 - **Never start the next task** because it is obviously ten minutes.
 - **Never flip a box on a gate that was skipped rather than passed.**
 
-## Conductor mode — `--phase N`
+## Conductor mode — `--phase N` · `--flow <file> [<flow>]`
 
-**Only on `--phase`; without it none of this applies and execution is sequential.** A worker
-runs this same loop on one id — same `Read:` list, same rules, same gates. Nothing about a chunk
-changes except that several happen at once. Modes are `sequential` (default) ·
-`parallel N` · `wave` — a standing project setting, and **`N` is asked, never defaulted.**
+**Each chunk goes to its own worker, one at a time by default, and this session only conducts** —
+reads the tracker, dispatches, flips boxes, allocates ids, talks to the person — **and never runs
+a task itself.** A worker runs this loop on its chunk's ids and returns a result per task, never
+an edit. A standing preference from the guardrails interview may keep chunks in the session.
+**A bare `/kf:chunk <ids>` always runs here**, however many ids, once confirmed past three.
 
-**Two invariants, and a conductor that delegates either has stopped being one:** only the
-conductor writes the tracker — workers return a result, never an edit — and **only the conductor
-allocates ids**, since two workers opening the same `DEF-#` corrupts a register in a way nothing
-downstream can detect.
+**The loop:** `python "${CLAUDE_PLUGIN_ROOT}/scripts/tracker.py" wave --phase N` → dispatch under
+the mode, `sequential` (default) · `parallel N` · `wave`, **`N` asked, never defaulted** →
+**barrier** → flip boxes → recompute. **Only the conductor writes the tracker and allocates ids.**
+`--flow` loops on `wave --flow <file> [<flow>]` — the goal's flows in row order, or the one named
+— and **stops before dispatching where that exits 1**: at a blocker it names, or at a stale block,
+naming `/kf:plan --goal <goal>` to bring the file up to date and writing nothing to it.
 
-**The loop:** `python "${CLAUDE_PLUGIN_ROOT}/scripts/tracker.py" wave --phase N` → dispatch →
-**barrier** → flip boxes → recompute. **Recompute only after the whole wave returns:** the next
-wave is computed from box states, and a box state is true only once the conductor has written it.
-
-**On failure: finish what is in flight, dispatch nothing new, report.** Dispatched workers run
-to completion — **a cancelled worker leaves a half-written file with no record of what it
-reached.** The failed task stays `active`: never `done`, never `unverified`.
-
-**Phase gates run once, after the last wave** — `/kf:verify --phase N` — and **a red phase gate
-does not reach back into the tasks.** Each keeps the box its own gates earned. **One handoff,
-not N**, naming ids rather than a fraction: *"7 done; 4.6 failed on `unit`; 4.8 never dispatched
-— scope intersects 4.6."*
+**On a red, the chunk stops** — the failed task stays `active`, later members are not started —
+and the run dispatches nothing new; workers in flight finish. Phase gates run once, after the
+last wave — under `--flow`, after each flow's last wave, for the phases that flow closed. **One
+handoff, not N**, naming every `runs: user` gate and deferral `wave --flow` hands on. Every
+reason and the detail: `${CLAUDE_PLUGIN_ROOT}/references/orchestration.md` §1–§7.
 
 ## Finish
 

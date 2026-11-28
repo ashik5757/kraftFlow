@@ -90,18 +90,27 @@ more carefully.
 
 | Question | ⭐ Default |
 |---|---|
+| A phase's chunks — each in its own worker, or all in the session that started the run? | **Each chunk in its own worker** — one at a time under `sequential` |
 | `sequential`, `parallel N`, or `wave`? | **`sequential`** |
 | If `parallel`, what is N? | **asked, never defaulted** |
 | Isolation by declared write scope, or by separate worktree? | Declared write scope |
 
 > **Sequential is the default for the same reason git is `none`: the expensive, surprising option
 > is the one you opt into.** A dozen concurrent agents is a real cost, and a thirty-task phase
-> must not become thirty agents because nobody set a cap.
+> must not become thirty agents at once because nobody set a cap.
+
+**A worker per chunk is the ⭐ because it is not that option.** One worker at a time is still one
+at a time: it changes where a chunk runs, not how many run. The session that started the run
+keeps the conductor's context — the tracker, the dispatch list, the boxes — so a long run does
+not exhaust it, and every chunk starts from what is written. **Keeping chunks in the session** is
+for a project that will not pay for sub-agents; it runs `sequential` whatever the next answer
+says, and a bare `/kf:chunk <ids>` runs in the session either way (`references/orchestration.md`
+§1).
 
 **`N` is the one answer in this group with no ⭐ default**, and that is deliberate. A cap that
 arrives by default is a cap nobody chose, which is the same thing as no cap with a number
-written beside it. **`wave` is the uncapped mode** — the whole safe set at once — and it is
-offered last rather than first, because on a wide phase the safe set can be fifteen tasks.
+written beside it. **`wave` is the uncapped mode** — every chunk that may run together, at once —
+and it is offered last rather than first, because on a wide phase that can be fifteen chunks.
 
 **Worktree isolation trades scope declaration for merge conflicts**, and the trade is not
 symmetric: a scope collision is caught *before* the work by `wave`, where a merge conflict is

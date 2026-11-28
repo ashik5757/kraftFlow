@@ -72,7 +72,9 @@ python scripts/doctor.py   --docs examples/url-shortener/docs --root examples/ur
 ```
 
 `lint` is clean — **0 errors and 0 warnings**, because every task here carries a `Read:` list.
-`wave` returns `2.2` and `2.5`: both startable, and their write scopes do not intersect.
+`wave` lists two chunks: `2.2` with the two tasks that wait on it, `2.3` and `2.4`, which runs
+alone because neither of those declares `Writes:`; and `2.5`, which may run together — its scope
+is declared and intersects nothing.
 
 **`doctor` reports three `deferral-untagged` warnings, and that is the check working.** Three of
 the four open entries are classes that owe a detection mechanism, and the program is not in this

@@ -1,14 +1,15 @@
 ---
 name: plan
-description: Design one large change against an existing kraftFlow plan set — produce a PLAN-<TOPIC> design doc, register the decisions and open questions it creates, update the vocabulary lock if a word moved, and append a new tracker phase whose tasks carry full Deps and Read annotations.
-when_to_use: Use when a change is too large to execute directly as a chunk — a new subsystem, a pivot, an inbound requirement, a meeting that changed the shape of things. Use when the user asks to plan a feature, design a change, write a design doc, or add a phase to the tracker.
-argument-hint: "<TOPIC>"
+description: Design one large change against an existing kraftFlow plan set — produce a PLAN-<TOPIC> design doc, register the decisions and open questions it creates, update the vocabulary lock if a word moved, and append a new tracker phase whose tasks carry full Deps and Read annotations. With --goal, lay out the route to a goal instead — its target tasks, and the flows that reach them, written to the plan set's flows/ directory.
+when_to_use: Use when a change is too large to execute directly as a chunk — a new subsystem, a pivot, an inbound requirement, a meeting that changed the shape of things. Use when the user asks to plan a feature, design a change, write a design doc, or add a phase to the tracker. Use with --goal when the user names something they want reached — a release, a design doc's work, a milestone — and wants the tasks it needs grouped into flows.
+argument-hint: "<TOPIC> | --goal <the goal>"
 disable-model-invocation: true
 ---
 
 # Plan a change
 
-**Designs one large change and lands it as a new phase.** Read
+**Designs one large change and lands it as a new phase** — or, with `--goal`, lays out the route
+to a goal (*Goal mode*, at the end). Read
 `${CLAUDE_PLUGIN_ROOT}/references/tracker.md` for the task-line grammar,
 `${CLAUDE_PLUGIN_ROOT}/references/doc-set.md` for what belongs where, and
 `${CLAUDE_PLUGIN_ROOT}/references/voice.md` before writing prose.
@@ -36,12 +37,13 @@ allocates.
 
 | Artifact | Holds |
 |---|---|
-| `docs/plans/PLAN-<TOPIC>.md` | the design, from `${CLAUDE_PLUGIN_ROOT}/templates/docs/plans/PLAN-TOPIC.md` |
+| `docs/plans/PLAN-<TOPIC>.md` — `docs/` meaning wherever the plan set lives | the design, from `${CLAUDE_PLUGIN_ROOT}/templates/docs/plans/PLAN-TOPIC.md` |
 | New `D-#` entries | every choice this change settles |
 | New `Q-#` / `QS-#` entries | every choice it leaves open — **each with a ⭐ default** |
 | `01 §4.1` updates | only if a locked word moved meaning |
 | A new tracker phase | tasks with `Deps:` and `Read:` on every line |
 | A changelog entry | headed `**Phase <N> planned**` — the phase's only dated record |
+| `docs/flows/FLOW-<GOAL>.md`, with `--goal` — and nothing above | a goal's targets and the flows that reach them, from `${CLAUDE_PLUGIN_ROOT}/templates/docs/flows/FLOW-GOAL.md` |
 
 ## Order of work
 
@@ -97,3 +99,22 @@ at every earlier point, and nothing says so.
 Then hand off with: the doc written, the ids allocated (decisions, questions, tasks), the new
 phase's position in the build order, **and what this change did to the longest chain** — the
 schedule cost of a change belongs at the moment it is accepted, not a fortnight later.
+
+## Goal mode — `--goal <the goal>`
+
+**Lays out the route to a goal and changes no task**, so the seam, the design doc, the phase and
+the changelog entry above do not apply. The goal is everything after `--goal`, as the person says
+it — design docs or words. Follow `${CLAUDE_PLUGIN_ROOT}/references/orchestration.md` §7.
+
+1. **Resolve the targets.** **Work no task covers stops here, nothing written** — named, and
+   handed to `/kf:plan <TOPIC>` or `/kf:amend`. **A goal already reached** is said so and never
+   filed; one with a file is marked `Reached <date>`, through the pass.
+2. **Propose** — for a new goal, with `--event` only where the pass proposes one, run
+   `python "${CLAUDE_PLUGIN_ROOT}/scripts/tracker.py" flow --targets <ids> --event <event> --date <today>`;
+   a goal with a file keeps its rows, and tasks that joined are appended as new ones.
+3. **One correction pass, as text that ends the turn** — the targets, the file's name, the event,
+   the flows and their block. **A reply that moves the targets brings the new grouping back once
+   more.** Nothing is written before the reply.
+4. **Write** `docs/flows/FLOW-<GOAL>.md`, then the block `tracker.py flow <file> --date <today>`
+   prints, and say any ⚠ at once. Every write adds a revision-log line to the file, and nothing
+   else. Hand off with the file, its flows in order, and what it lists under *Resolve first*.

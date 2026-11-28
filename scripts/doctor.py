@@ -9,7 +9,9 @@ is tagged in the source, references nothing points at,
 retired vocabulary that crept back, a Read: dispatched into superseded history,
 an area claiming `planned` with nothing that checked it, a reader-role that
 breaks its own six-field format, a machine path in anything the repository
-would publish - and, where `--root` has a history of its own, done tasks
+would publish, a goal's flow file whose generated block is stale or whose
+flows cannot reach the goal, a project's CLAUDE.md whose opening sentence names
+a plan directory other than the one read - and, where `--root` has a history of its own, done tasks
 against the commits that cite them and each environment's commit against the
 default branch. What those two establish without being a defect is one `info`
 line above the summary, which stays the last line.
@@ -19,15 +21,22 @@ Python 3 standard library only. Reads; never writes.
 Usage:
     python scripts/doctor.py [--docs DIR] [--root DIR] [--strict]
 
+Without --docs the plan set is found by search: the one top-level directory of
+--root that holds 10-PROGRESS-TRACKER.md. Every top-level directory is checked,
+and docs/ is named first.
+
 Exit codes:
     0   clean
-    1   an error, a warning under --strict, or a plan directory that is there
-        without its tracker
+    1   an error, a warning under --strict, or a directory --docs names that is
+        there without its tracker
     2   a command line this script cannot use
-    66  no plan directory at all, so there was nothing to check
+    65  more than one plan set found, each one named; name one with --docs
+    66  no plan set found, or none at the directory --docs names, so there was
+        nothing to check
 """
 
 import argparse
+import collections
 import io
 import os
 import re
@@ -57,6 +66,15 @@ TRACKER_FILE = "10-PROGRESS-TRACKER.md"
 # read*, and it is not 1 on purpose: a pipeline has to tell a checkout with
 # nothing to check from a check that failed.
 EX_NOINPUT = 66
+
+# The sysexits value for "the input data was incorrect", written out for the
+# same reason. Here it means *more than one plan set was found*: a state of the
+# repository rather than of the command line, so not argparse's 2, and a
+# failure rather than nothing to check, so not 66.
+EX_DATAERR = 65
+
+# The one directory named first when the search finds more than one.
+DEFAULT_PLAN_DIR = "docs"
 
 
 def _utf8_stdout():
@@ -216,16 +234,77 @@ def link_anchors(docs, target):
     return github_anchors(text) if leaves_plan_set(target) else anchors_of(text)
 
 
-def collect(docs):
-    """Return {relative path: text} for every markdown file in the plan set.
+def find_plan_set(root):
+    """The plan directory, found by search when `--docs` names none.
 
-    **The condition for *no plan set* is the directory itself.** Absent, there
-    is nothing to check - a public clone of a repository that withholds its
-    plan set, or an adopter's repository before `bootstrap` - and that exits
-    EX_NOINPUT. Present without its tracker, the one file every plan set has,
-    it is a broken plan set rather than an absent one, and it fails - an empty
-    one used to pass, as *0 file(s) checked, 0 error(s)*. An absent directory
-    used to reach `os.listdir` and print a traceback where a sentence belonged.
+    **A candidate is a top-level directory of `root`, and it is a plan set
+    when it directly holds the tracker.** Every one is checked, always: a
+    tracker in `docs/` does not end the search, because beside a live plan set
+    is exactly where a stale copy would hide. `docs/` is looked at first, and
+    that fixes only the order two are named in.
+
+    One found is the plan set. **None is nothing to check** - a public clone of
+    a repository that withholds its plan set, an adopter's repository before
+    `bootstrap` - and a `docs/` with no tracker in it is a project's own docs,
+    not a broken plan set. **Two or more is a question only the person can
+    answer**, so every one is named and none is read.
+
+    Written once, here: tracker.py calls it, so `lint` and `doctor` always
+    read the same plan set.
+    """
+    try:
+        names = sorted(os.listdir(root))
+    except OSError:
+        names = []
+    found = [n for n in names if os.path.isfile(os.path.join(root, n, TRACKER_FILE))]
+    found.sort(key=lambda n: n != DEFAULT_PLAN_DIR)          # stable: the rest stay sorted
+    here = os.path.normpath(root) == os.curdir
+    paths = [n if here else os.path.join(root, n) for n in found]
+    place = "here" if here else "under '%s'" % root
+    if not paths:
+        raise PlanSetUnreadable(
+            "no plan set found %s - no top-level directory holds %s - so there "
+            "is nothing to check; run /kf:bootstrap to write one, or name its "
+            "directory with --docs" % (place, TRACKER_FILE), EX_NOINPUT)
+    if len(paths) > 1:
+        named = ["'%s'" % p for p in paths]
+        raise PlanSetUnreadable(
+            "%d plan sets found %s, in %s and %s; name the one to read with "
+            "--docs" % (len(paths), place, ", ".join(named[:-1]), named[-1]),
+            EX_DATAERR)
+    return paths[0]
+
+
+# Beside the set, bootstrap copies a project's own documents into two
+# directories - what is superseded into `_prior/`, what is still in force into
+# `_reference/` - each with an INDEX.md the plan writes. A copy was written for
+# its original's place, not the plan set's: its relative links resolve from
+# there, and its ids belong to another register. So only each index is read as
+# a plan file, and a copy is read only where a plan file links into it, for the
+# anchors that link may name.
+COPY_DIRS = ("_prior", "_reference")
+COPY_INDEX = "INDEX.md"
+
+
+def copied(key):
+    """True where a path relative to the plan directory, `/`-separated, lies
+    inside one of the directories that hold a project's own copies."""
+    return key.split("/", 1)[0] in COPY_DIRS
+
+
+def collect(docs):
+    """Return {relative path: text} for every markdown file in the plan set:
+    the files at its top and those one level into each directory beside them,
+    but the copies in `_prior/` and `_reference/`, whose INDEX.md alone is read.
+
+    `docs` is the plan directory, found by search or named by `--docs`.
+    **Named and absent, there is nothing to check**, and it exits EX_NOINPUT
+    as finding none does. **Named and present without its tracker, the one
+    file every plan set has, it is a broken plan set** rather than an absent
+    one, and it fails - an empty one used to pass, as *0 file(s) checked,
+    0 error(s)*. The search finds no directory without its tracker, so that
+    reading holds only where `--docs` named one. An absent directory used to
+    reach `os.listdir` and print a traceback where a sentence belonged.
     """
     if not os.path.exists(docs):
         raise PlanSetUnreadable(
@@ -240,7 +319,7 @@ def collect(docs):
         full = os.path.join(docs, name)
         if os.path.isdir(full):
             for sub in sorted(os.listdir(full)):
-                if sub.endswith(".md"):
+                if sub.endswith(".md") and (name not in COPY_DIRS or sub == COPY_INDEX):
                     out[name + "/" + sub] = read(os.path.join(full, sub))
         elif name.endswith(".md"):
             out[name] = read(full)
@@ -255,9 +334,11 @@ SHIPPED_ANCHOR = ("GitHub renders no such anchor there — a shipped file is rea
 
 
 def check_anchors(files, docs):
+    """Every link's file and fragment. A file the set does not read - one that
+    ships, or a copy beside the set - is read for the anchors a link names."""
     out = []
     cache = dict((n, anchors_of(t)) for n, t in files.items())
-    shipped = {}
+    unread = {}
     for name, text in files.items():
         for href in LINK.findall(strip_code(text)):
             if href.startswith(("http://", "https://", "mailto:")):
@@ -274,12 +355,13 @@ def check_anchors(files, docs):
                 if not os.path.exists(os.path.join(docs, target)):
                     out.append(Finding("error", "anchor", name,
                                        "%s does not exist" % href))
-                elif frag and leaves_plan_set(target):
-                    if key not in shipped:
-                        shipped[key] = link_anchors(docs, target)
-                    if shipped[key] is not None and frag not in shipped[key]:
+                elif frag and (leaves_plan_set(target) or copied(key)):
+                    if key not in unread:
+                        unread[key] = link_anchors(docs, target)
+                    if unread[key] is not None and frag not in unread[key]:
+                        why = ": " + SHIPPED_ANCHOR if leaves_plan_set(target) else ""
                         out.append(Finding("error", "anchor", name, "%s#%s does not "
-                                           "exist: %s" % (path, frag, SHIPPED_ANCHOR)))
+                                           "exist%s" % (path, frag, why)))
                 continue
             if frag and frag not in cache[key]:
                 out.append(Finding("error", "anchor", name,
@@ -435,6 +517,16 @@ def check_authority_register(files):
     return out
 
 
+# A record's own heading defines its id: `### <id> —` or `#### <id> —` where a
+# register keeps its records, and `## A-<n> —` as well, which is where a
+# `12-AMENDMENTS` of its own keeps them - the level its template writes and
+# tracker.py reads, one level above the folded layout's `### A-<n>`. Only an
+# amendment takes `##`: no template puts another register's records there, so a
+# decision or a question written a level too high stays undefined and is
+# reported rather than quietly accepted.
+RECORD_HEADING = re.compile(r"^(?:#{3,4}\s+\**([A-Z]+-\d+)|##\s+\**(A-\d+))\**\s*—", re.M)
+
+
 def check_registers(files):
     """Every register id cited in prose must exist, and none may be defined twice."""
     out = []
@@ -442,8 +534,8 @@ def check_registers(files):
     for name, text in files.items():
         for m in re.finditer(r"\|\s*\*\*([A-Z]+-\d+)\*\*\s*\|", text):
             defined.setdefault(m.group(1), []).append(name)
-        for m in re.finditer(r"^#{3,4}\s+\**([A-Z]+-\d+)\**\s*—", text, re.M):
-            defined.setdefault(m.group(1), []).append(name)
+        for m in RECORD_HEADING.finditer(text):
+            defined.setdefault(m.group(1) or m.group(2), []).append(name)
 
     for rid, where in sorted(defined.items()):
         if len(where) > 1 and len(set(where)) > 1:
@@ -598,7 +690,9 @@ MUST_BE_TAGGED = ("silent-wrong", "data-shape", "security")
 
 
 def parse_deferrals(text):
-    """Return {id: {'class':…, 'open': bool}} from a 13-DEFERRALS file."""
+    """Return {id: {'class':…, 'open': bool, …}} from a 13-DEFERRALS file.
+    `expires` is the rest of the entry's `Expires.` line, and `status` the
+    first word of its `Status.` - `accepted` is an open entry nobody owes."""
     open_part = text.split("## Closed")[0]
     entries = {}
     for part in (("open", open_part), ("closed", text[len(open_part):])):
@@ -608,9 +702,13 @@ def parse_deferrals(text):
             body_i = chunks[i + 1]
             cls = re.search(r"\*\*Class\.\*\*\s*`([a-z-]+)`", body_i)
             car = re.search(r"\*\*Carrier\.\*\*\s*task\s*\*\*(\d+\.\d+)\*\*", body_i)
+            exp = re.search(r"\*\*Expires\.\*\*[ \t]*(.*)", body_i)
+            status = re.search(r"\*\*Status\.\*\*[\s*]*([A-Za-z]+)", body_i)
             entries[chunks[i]] = {"class": cls.group(1) if cls else None,
                                   "carrier": car.group(1) if car else None,
-                                  "open": state == "open"}
+                                  "open": state == "open",
+                                  "expires": exp.group(1).strip() if exp else None,
+                                  "status": status.group(1).lower() if status else None}
     return entries
 
 
@@ -1358,9 +1456,16 @@ OWN, FOREIGN, UNREADABLE = "own", "foreign", "unreadable"
 # anywhere else in a message cannot be told from a version number, so nothing
 # else counts as a citation.
 TRAILER = "Tasks"
-CITATION_LOG = ("--format=%H%x1f%cI%x1f%(trailers:key=" + TRAILER
-                + ",valueonly,unfold)%x1e")
+TRAILER_FIELD = "%(trailers:key=" + TRAILER + ",valueonly,unfold)"
+CITATION_LOG = "--format=%H%x1f%cI%x1f" + TRAILER_FIELD + "%x1e"
 ABSOLUTE_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def cited_ids(trailer_values):
+    """The task ids one commit cites, from the values of its `Tasks:`
+    trailers as git prints them: split on commas and whitespace, so
+    `2.4, 2.5` and two trailers of one id each read the same."""
+    return [tok for tok in re.split(r"[,\s]+", trailer_values) if tok]
 
 
 def _git_read(root, *args):
@@ -1416,9 +1521,69 @@ def citing_commits(root):
         fields = record.strip("\r\n").split("\x1f")
         if len(fields) != 3:
             continue
-        ids = [tok for tok in re.split(r"[,\s]+", fields[2]) if tok]
+        ids = cited_ids(fields[2])
         if ids:
             out.append((fields[0].strip(), fields[1].strip(), ids))
+    return out
+
+
+# The commits after a start point, each with the files it touched - what
+# `tracker.py unplanned` lists. Read here, beside the cross-check, so a
+# citation means one thing to both: the same trailer, split the same way.
+Commit = collections.namedtuple("Commit", "sha short when subject ids files merge")
+COMMIT_LOG = "--format=%x1e%H%x1f%h%x1f%P%x1f%cI%x1f%s%x1f" + TRAILER_FIELD + "%x1f"
+
+
+def commit_named(root, revision):
+    """(sha, short sha) of the commit `revision` names - () where it names
+    none, or more than one, and None where git cannot be read."""
+    got = _git_read(root, "rev-parse", "--verify", "-q", revision + "^{commit}")
+    if got is None:
+        return None
+    if got[0] != 0 or not got[1].strip():
+        return ()
+    sha = got[1].strip()
+    short = _git_read(root, "rev-parse", "--short", sha)
+    if short is None or short[0] != 0:
+        return None
+    return sha, short[1].strip()
+
+
+def first_added(root, path):
+    """The oldest commit in HEAD's history that adds `path`, relative to
+    `root` - a file moved there counts, as an add at its new path - as a full
+    sha; "" where no commit does, and None where git cannot be read."""
+    got = _git_read(root, "log", "--no-renames", "--diff-filter=A", "--format=%H",
+                    "HEAD", "--", path)
+    if got is None or got[0] != 0:
+        return None
+    shas = got[1].split()
+    return shas[-1] if shas else ""
+
+
+def commits_after(root, start):
+    """Every commit HEAD reaches and `start` does not, oldest first, as
+    Commit tuples - or None where git cannot be read.
+
+    `files` is every path the commit touched, relative to `root`; a rename is
+    read as a delete and an add, so a file moved out of a directory names
+    both sides. **A merge is marked and lists no file**: what it brings is in
+    its parents. `ids` is what its `Tasks:` trailer cites, read as
+    `citing_commits` reads it."""
+    got = _git_read(root, "-c", "core.quotepath=off", "-c", "log.showroot=true",
+                    "log", "--reverse", "--no-show-signature", "--no-renames",
+                    "--name-only", COMMIT_LOG, start + "..HEAD", "--")
+    if got is None or got[0] != 0:
+        return None
+    out = []
+    for record in got[1].split("\x1e")[1:]:
+        fields = record.split("\x1f", 6)
+        if len(fields) != 7:
+            continue
+        sha, short, parents, when, subject, trailers, rest = fields
+        files = [line.rstrip("\r") for line in rest.split("\n") if line.strip()]
+        out.append(Commit(sha.strip(), short.strip(), when.strip(), subject.strip(),
+                          cited_ids(trailers), files, len(parents.split()) > 1))
     return out
 
 
@@ -1705,9 +1870,167 @@ def check_history(files, root):
     return found + drift, notes + more
 
 
+# --------------------------------------------------------------------------
+# A goal's flow file, against the tracker it is a view of.
+#
+# The file's generated half is regenerated here with the one generator,
+# tracker.py's, and compared by structure - what each flow holds and how it is
+# laid out - never by the date or the done marks, so a box a run flips between
+# waves is not a stale block and a task added, cancelled, regrouped or
+# rewired is. tracker.py imports this module at its top, so the import runs
+# inside the check, when both are already loaded: one generator, no second
+# module, no subprocess whose output would have to be parsed back.
+
+FLOW_FINDING = {"task": "flow-task", "later": "flow-later", "uncovered": "flow-uncovered",
+                "no-goal": "flow-no-goal"}
+
+
+def check_flows(files):
+    """Errors: a stale generated block, a goal or flow naming a task that does
+    not exist or is cancelled, a flow waiting on an open task in a later flow,
+    a needed task no flow takes, a file naming no goal. Warnings: a member no
+    target needs waiting on an open task no flow takes - the goal can still be
+    reached - and every target done while the status still reads `Active` -
+    the status lags legitimately. A plan set with no `flows/` reports nothing."""
+    names = sorted(n for n in files if n.startswith("flows/")
+                   and re.match(r"^FLOW-.+\.md$", n[len("flows/"):]))
+    if not names or TRACKER_FILE not in files:
+        return []
+    import tracker                                           # at call time - see above
+    tasks, _ = tracker.parse_tasks(files[TRACKER_FILE],
+                                   tracker.parse_declaration(files.get("00-README.md", "")))
+    by_id = tracker.index(tasks)
+    ctx = tracker.flow_context(files)
+    out = []
+    for name in names:
+        goal = tracker.parse_flow_file(files[name])
+        plan = tracker.lay_out(tasks, goal, ctx)
+        for kind, message in plan["errors"]:
+            if kind in FLOW_FINDING:     # a dependency cycle is lint's to report
+                out.append(Finding("error", FLOW_FINDING[kind], name, message))
+        for _, message in plan["warnings"]:
+            out.append(Finding("warn", "flow-stranded", name,
+                               message + " — the goal can still be reached, and the flow "
+                               "will not finish what it took"))
+        fresh = tracker.flow_structure(tracker.flows_block(plan, tasks, ""))
+        if goal["block"] is None:
+            out.append(Finding("error", "flow-stale", name,
+                               "no generated block — regenerate it with tracker.py flow"))
+        else:
+            held = tracker.flow_structure(goal["block"])
+            if held != fresh:
+                at = next((k for k, (a, b) in enumerate(zip(held, fresh)) if a != b),
+                          min(len(held), len(fresh)))
+                line = (fresh[at] if at < len(fresh) else held[at]).strip()
+                out.append(Finding("error", "flow-stale", name,
+                                   "the generated block no longer matches the tracker, first "
+                                   "at: %s — regenerate it with tracker.py flow; a box flipped "
+                                   "since is never the reason" % _trim(line, 80)))
+        targets = plan["targets"]
+        if (goal["status"] or "").lower() == "active" and targets \
+                and all(by_id[t].state == "done" for t in targets):
+            out.append(Finding("warn", "flow-reached", name,
+                               "every target is done and the status still reads Active — "
+                               "it should read Reached, with the date"))
+    return out
+
+
+# --------------------------------------------------------------------------
+# The plan directory a project's CLAUDE.md names.
+#
+# Bootstrap writes the directory it chose into the opening sentence the
+# CLAUDE.md template carries - *This project is planned in [`docs/`](docs/).* -
+# so that every session reads where the plan set lives. **The line is a hint and
+# never the authority**: the search decides, and a line naming another directory
+# misleads a reader, never a script. So it warns, and where neither file
+# carries the sentence nothing is said.
+#
+# The sentence's first link names the directory or, where it has none, its
+# first code span: a stale hint misleads a session as surely without a link. A
+# link is read both ways it may have been written - from its own file's
+# directory, as GitHub follows it, and from the repository root, as a session
+# reads it - and warns only where neither lands inside the plan set. The two
+# differ only for `.claude/CLAUDE.md`.
+
+CLAUDE_FILES = ("CLAUDE.md", ".claude/CLAUDE.md")
+PLANNED_IN = re.compile(r"\bThis project is planned in\b", re.I)
+LINK_OR_SPAN = re.compile(r"!?\[[^\]]*\]\([^)]*\)|`[^`]*`")
+SENTENCE_END = re.compile(r"[.!?](?=[\s*_]|$)")
+PARAGRAPH_END = re.compile(r"\n[ \t]*\n")
+
+
+def _link_path(target):
+    """A link target's path: an <angle-bracketed> one unwrapped, a title and
+    a fragment dropped."""
+    target = target.strip()
+    if target.startswith("<"):
+        target = target[1:].split(">", 1)[0]
+    elif target:
+        target = target.split()[0]
+    return target.split("#", 1)[0].split("?", 1)[0]
+
+
+def plan_hint(text):
+    """The directory the opening sentence names, as written - its first
+    link's path, else its first code span - or None where the sentence is
+    absent or names nothing a path can be read from."""
+    text = HTML_COMMENT.sub("", CODE_FENCE.sub("", text))
+    m = PLANNED_IN.search(text)
+    if not m:
+        return None
+    rest = PARAGRAPH_END.split(text[m.end():], 1)[0]
+    # A period inside a link's target or a code span - `../docs/` - ends nothing.
+    masked = LINK_OR_SPAN.sub(lambda x: "x" * len(x.group(0)), rest)
+    end = SENTENCE_END.search(masked)
+    sentence = rest[:end.start()] if end else rest
+    link = LINK.search(sentence)
+    if link:
+        named = _link_path(link.group(1))
+    else:
+        span = CODE_SPAN.search(sentence)
+        named = span.group(0).strip("`").strip() if span else ""
+    if not named or "://" in named or named.startswith("mailto:"):
+        return None
+    return named
+
+
+def _real(path):
+    return os.path.normcase(os.path.realpath(path))
+
+
+def check_plan_hint(docs, root):
+    """Warn where the opening sentence of `CLAUDE.md` or `.claude/CLAUDE.md`
+    names a directory other than the plan set this run reads."""
+    out = []
+    plan = _real(docs)
+    for name in CLAUDE_FILES:
+        path = os.path.join(root, *name.split("/"))
+        if not os.path.isfile(path):
+            continue
+        try:
+            named = plan_hint(read(path))
+        except (OSError, UnicodeDecodeError):
+            continue
+        if named is None:
+            continue
+        # A leading slash is the repository's root, as GitHub reads a link.
+        bases = (root,) if named.startswith("/") else (os.path.dirname(path), root)
+        landed = [_real(os.path.join(base, named.lstrip("/"))) for base in bases]
+        if any(p == plan or p.startswith(plan.rstrip(os.sep) + os.sep) for p in landed):
+            continue
+        out.append(Finding("warn", "plan-hint", name,
+                           "its opening sentence says the project is planned in '%s', "
+                           "and the plan set this run reads is '%s' — the line is a hint "
+                           "every session reads, so a session looks in the wrong place; "
+                           "the search decides, and the line is the one to correct"
+                           % (named, docs)))
+    return out
+
+
 CHECKS = ("anchors", "forbidden-source", "forbidden-read", "registers",
           "stale-rationale", "authority-unverified", "deferral-tags", "orphans",
-          "vocabulary", "roles", "absolute-path", "commits", "drift")
+          "vocabulary", "roles", "absolute-path", "commits", "drift", "flows",
+          "plan-hint")
 
 
 def run(docs, root, notes=None):
@@ -1729,6 +2052,8 @@ def run(docs, root, notes=None):
     findings += check_absolute_paths(root)
     findings += check_retired_vocabulary(files)
     findings += check_roles(files)
+    findings += check_flows(files)
+    findings += check_plan_hint(docs, root)
     order = {"error": 0, "warn": 1}
     findings.sort(key=lambda f: (order[f.severity], f.check, f.where or ""))
     return files, findings
@@ -1737,15 +2062,19 @@ def run(docs, root, notes=None):
 def main(argv=None):
     _utf8_stdout()
     p = argparse.ArgumentParser(prog="doctor.py", description=__doc__.split("\n")[0])
-    p.add_argument("--docs", default="docs")
-    p.add_argument("--root", default=".")
+    p.add_argument("--docs", default=None,
+                   help="the plan directory (default: the one top-level directory "
+                        "of --root holding %s, found by search)" % TRACKER_FILE)
+    p.add_argument("--root", default=".",
+                   help="the repository (default: the current directory)")
     p.add_argument("--strict", action="store_true",
                    help="fail on warnings too — the CI mode")
     args = p.parse_args(argv)
 
     notes = []
     try:
-        files, findings = run(args.docs, args.root, notes)
+        docs = args.docs if args.docs is not None else find_plan_set(args.root)
+        files, findings = run(docs, args.root, notes)
     except PlanSetUnreadable as why:
         # Ahead of --strict on purpose: with nothing read there is no warning
         # for it to promote, and the code has to mean the same in CI.

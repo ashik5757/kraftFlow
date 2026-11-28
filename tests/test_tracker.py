@@ -19,6 +19,7 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 
+import doctor  # noqa: E402
 import tracker  # noqa: E402
 
 SCRIPT = os.path.join(ROOT, "scripts", "tracker.py")
@@ -793,73 +794,250 @@ class TestWriteScopes(unittest.TestCase):
         self.assertIsNone(tracker.write_scope(tasks[0]))
 
 
+def task(tid, deps="\u2014", read=None, writes=None, glyph=" "):
+    """One task line and its annotations, for the chunk fixtures."""
+    ann = "**Deps:** %s" % deps
+    if read is not None:
+        ann += " \u00b7 **Read:** %s" % read
+    if writes is not None:
+        ann += " \u00b7 **Writes:** %s" % writes
+    return ["- [%s] **%s** t." % (glyph, tid), "  - " + ann]
+
+
+def cut(*specs, **kw):
+    """The member lists of the startable chunks, in order."""
+    lines = [line for spec in specs for line in spec]
+    return [ch.members for ch in tracker.chunks(wave_tasks(*lines), **kw)]
+
+
+class TestChunks(unittest.TestCase):
+    """A chunk is one to three open tasks that share context, startable only
+    when every open dependency of its members lies inside it. What joins tasks,
+    strongest first: a dependency, intersecting `Writes:`, a shared `Read:`
+    entry; a tie goes to the lower id."""
+
+    def test_a_chain_longer_than_three_is_cut_from_its_startable_end(self):
+        chain = cut(task("1.1"), task("1.2", "1.1"), task("1.3", "1.2"), task("1.4", "1.3"))
+        self.assertEqual(chain, [["1.1", "1.2", "1.3"]])
+
+    def test_the_chain_is_cut_from_its_startable_end_whatever_the_ids(self):
+        """Ids say nothing about order: 1.5 is the end that can start."""
+        chain = cut(task("1.1", "1.3"), task("1.2", "1.5"), task("1.3", "1.2"), task("1.5"))
+        self.assertEqual(chain, [["1.5", "1.2", "1.3"]])
+
+    def test_a_fan_out(self):
+        """2.28 and 2.30 each depend only on 2.27, so one worker reads 2.27's
+        context once for all three."""
+        fan = tracker.chunks(wave_tasks(*(task("2.27") + task("2.28", "2.27")
+                                          + task("2.30", "2.27"))))
+        self.assertEqual([ch.members for ch in fan], [["2.27", "2.28", "2.30"]])
+        self.assertEqual(fan[0].reason, "a fan-out: 2.27 \u2192 2.28, 2.30")
+
+    def test_a_fan_in_brings_the_dependency_it_still_lacks(self):
+        """1.1 and 1.2 can both start; 1.3 needs both, so it comes with the
+        one its seed's chunk lacks."""
+        fan = tracker.chunks(wave_tasks(*(task("1.1") + task("1.2")
+                                          + task("1.3", "1.1, 1.2"))))
+        self.assertEqual([ch.members for ch in fan], [["1.1", "1.2", "1.3"]])
+        self.assertEqual(fan[0].reason, "a fan-in: 1.1, 1.2 \u2192 1.3")
+
+    def test_a_task_is_not_cut_while_an_open_dependency_lies_outside_its_chunk(self):
+        """1.2 needs 1.1 and 1.5, and 1.5 needs a chain of two more: no chunk
+        of three holds them all, so 1.2 waits rather than reaching a worker
+        that would wait on another."""
+        got = cut(task("1.1"), task("1.2", "1.1, 1.5"), task("1.3"),
+                  task("1.4", "1.3"), task("1.5", "1.4"))
+        self.assertEqual(got, [["1.1"], ["1.3", "1.4", "1.5"]])
+        self.assertNotIn("1.2", [m for ch in got for m in ch])
+
+    def test_an_open_dependency_in_another_phase_keeps_a_task_out(self):
+        got = cut(task("1.1"), task("2.1", "1.1"), task("2.2"), phase=2)
+        self.assertEqual(got, [["2.2"]])
+
+    def test_a_dependency_beats_a_shared_read_for_a_contested_task(self):
+        """1.4 shares a `Read:` with 1.1 and depends on 1.3. Taken by its
+        reading it would drag 1.3 into 1.1's chunk and strand 1.2; taken by
+        its dependency, both chains stay whole."""
+        read = "[05 \u00a74](05-PUBLIC-SURFACE.md#billing) (x)"
+        got = cut(task("1.1", read=read), task("1.2", "1.1"), task("1.3"),
+                  task("1.4", "1.3", read=read))
+        self.assertEqual(got, [["1.1", "1.2"], ["1.3", "1.4"]])
+
+    def test_a_shared_read_entry_joins(self):
+        got = tracker.chunks(wave_tasks(*(
+            task("1.1", read="[orchestration.md \u00a74](../references/orchestration.md) (x)")
+            + task("1.2", read="[orchestration.md \u00a74](../references/orchestration.md) (y)")
+            + task("1.3", read="[orchestration.md \u00a71](../references/orchestration.md) (x)"))))
+        self.assertEqual([ch.members for ch in got], [["1.1", "1.2"], ["1.3"]])
+        self.assertEqual(got[0].reason, "one Read: section: orchestration.md \u00a74")
+        self.assertEqual(got[1].reason,
+                         "on its own \u2014 shares context with no other open task here")
+
+    def test_a_backticked_path_joins_and_one_inside_a_parenthesis_does_not(self):
+        self.assertEqual(cut(task("1.1", read="`references/preflight.md` (x)"),
+                             task("1.2", read="`references/preflight.md` (y)")),
+                         [["1.1", "1.2"]])
+        self.assertEqual(cut(task("1.1", read="[a](a.md) (the `docs/_prior/` rule)"),
+                             task("1.2", read="[b](b.md) (the `docs/_prior/` rule)")),
+                         [["1.1"], ["1.2"]])
+
+    def test_a_register_as_a_whole_never_joins_and_one_record_does(self):
+        """Two tasks citing the decision register cite different decisions;
+        two citing one record share its context."""
+        for whole in ("[10 \u00a7Decisions](10-PROGRESS-TRACKER.md#decision-register) (x)",
+                      "[10 \u00a7Questions](10-PROGRESS-TRACKER.md#open-questions) (x)",
+                      "[08](08-TRACEABILITY.md) (x)", "[09](09-OPEN-QUESTIONS.md) (x)",
+                      "[13](13-DEFERRALS.md) (x)"):
+            self.assertEqual(cut(task("1.1", read=whole), task("1.2", read=whole)),
+                             [["1.1"], ["1.2"]], whole)
+        for record in ("[10 \u00a7D-39](10-PROGRESS-TRACKER.md#d-39) (x)",
+                       "[10 \u00a7Q10](10-PROGRESS-TRACKER.md#q10) (x)",
+                       "[13 \u00a7DEF-5](13-DEFERRALS.md#def-5) (x)",
+                       "[10 \u00a7A-21](10-PROGRESS-TRACKER.md#a-21) (x)"):
+            self.assertEqual(cut(task("1.1", read=record), task("1.2", read=record)),
+                             [["1.1", "1.2"]], record)
+
+    def test_intersecting_writes_join(self):
+        """They would run in sequence anyway, so one worker runs them."""
+        got = tracker.chunks(wave_tasks(*(task("1.1", writes="`src/a/**`")
+                                          + task("1.2", writes="`src/a/thing.py`")
+                                          + task("1.3", writes="05 \u00a74"))))
+        self.assertEqual([ch.members for ch in got], [["1.1", "1.2"], ["1.3"]])
+        self.assertEqual(got[0].reason, "one write scope: `src/a/thing.py`")
+
+    def test_an_undeclared_scope_is_never_a_join(self):
+        self.assertEqual(cut(task("1.1", writes="`src/a/**`"), task("1.2")),
+                         [["1.1"], ["1.2"]])
+
+    def test_a_tie_goes_to_the_lower_id(self):
+        """1.3 reads what 1.1 and 1.2 each read, and room is left for it in
+        only one of their chunks: it joins the chunk whose first id is lower."""
+        got = cut(task("1.1", read="`x.md` (x)"), task("1.2", read="`y.md` (y)"),
+                  task("1.3", read="`x.md` (x), `y.md` (y)"),
+                  task("1.4", "1.1"), task("1.5", "1.2"))
+        self.assertEqual(got, [["1.1", "1.3", "1.4"], ["1.2", "1.5"]])
+
+    def test_done_and_cancelled_tasks_are_never_cut(self):
+        self.assertEqual(cut(task("1.1", glyph="x"), task("1.2", "1.1"), task("1.3", glyph="-")),
+                         [["1.2"]])
+
+    def test_the_same_tracker_always_cuts_the_same_chunks(self):
+        """Determinism is the property the flow generator rests on: two runs,
+        the task lines in either order, and two hash seeds all agree."""
+        specs = [task("1.1", read="`x.md` (x)"), task("1.2", "1.1"), task("1.3", read="`x.md` (x)"),
+                 task("1.4", "1.3, 1.5"), task("1.5", writes="`src/a`"),
+                 task("1.6", writes="`src/a/b`"), task("1.7", read="`x.md` (x)")]
+        once = cut(*specs)
+        self.assertEqual(once, [["1.1", "1.2", "1.7"], ["1.3", "1.5", "1.4"], ["1.6"]])
+        self.assertEqual(cut(*specs), once)
+        self.assertEqual(cut(*reversed(specs)), once)
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        os.makedirs(os.path.join(folder, "docs"))
+        for name, body in (("00-README.md", ASCII_README), ("10-PROGRESS-TRACKER.md",
+                           tracker_text(*[line for spec in specs for line in spec]))):
+            with open(os.path.join(folder, "docs", name), "w", encoding="utf-8") as fh:
+                fh.write(body)
+        outputs = []
+        for seed in ("1", "2"):
+            env = dict(os.environ, PYTHONHASHSEED=seed, PYTHONIOENCODING="utf-8")
+            outputs.append(subprocess.run([sys.executable, SCRIPT, "wave"], cwd=folder, env=env,
+                                          stdout=subprocess.PIPE, encoding="utf-8").stdout)
+        self.assertEqual(outputs[0], outputs[1])
+        self.assertIn("1. 1.1, 1.2, 1.7", outputs[0])
+
+
 class TestWave(unittest.TestCase):
-    def test_disjoint_startable_tasks_dispatch_together(self):
-        tasks = wave_tasks(
-            "- [ ] **1.1** a.", "  - **Deps:** \u2014 \u00b7 **Writes:** `src/a/**`",
-            "- [ ] **1.2** b.", "  - **Deps:** \u2014 \u00b7 **Writes:** `src/b/**`")
-        dispatch, held = tracker.wave(tasks)
-        self.assertEqual([t for t, _ in dispatch], ["1.1", "1.2"])
-        self.assertEqual(held, [])
+    """Every startable chunk, each marked together - every member's `Writes:`
+    declared and disjoint from the together chunks before it - or alone."""
 
-    def test_intersecting_scopes_are_never_dispatched_together(self):
-        tasks = wave_tasks(
-            "- [ ] **1.1** a.", "  - **Deps:** \u2014 \u00b7 **Writes:** `src/a/**`",
-            "- [ ] **1.2** b.", "  - **Deps:** \u2014 \u00b7 **Writes:** `src/a/thing.py`")
-        dispatch, held = tracker.wave(tasks)
-        self.assertEqual([t for t, _ in dispatch], ["1.1"])
-        self.assertEqual(held[0][0], "1.2")
-        self.assertIn("intersects 1.1", held[0][1])
+    def test_disjoint_chunks_run_together(self):
+        got = tracker.wave(wave_tasks(*(task("1.1", writes="`src/a/**`")
+                                        + task("1.2", writes="`src/b/**`"))))
+        self.assertEqual([(ch.members, ch.together) for ch in got],
+                         [(["1.1"], True), (["1.2"], True)])
 
-    def test_an_undeclared_scope_is_never_parallelised(self):
+    def test_an_undeclared_scope_keeps_its_chunk_alone(self):
         """The safe default. Reading an absent annotation as `writes nothing`
         would make switching concurrency on silently reinterpret every task
         line already in the tracker."""
-        tasks = wave_tasks(
-            "- [ ] **1.1** a.", "  - **Deps:** \u2014 \u00b7 **Writes:** `src/a/**`",
-            "- [ ] **1.2** b.", "  - **Deps:** \u2014")
-        dispatch, held = tracker.wave(tasks)
-        self.assertEqual([t for t, _ in dispatch], ["1.1"])
-        self.assertIn("no Writes:", held[0][1])
+        got = tracker.wave(wave_tasks(*(task("1.1", writes="`src/a/**`") + task("1.2"))))
+        self.assertTrue(got[0].together)
+        self.assertFalse(got[1].together)
+        self.assertEqual(got[1].why, "no Writes: on 1.2")
 
-    def test_a_blocked_task_is_not_in_the_wave(self):
-        tasks = wave_tasks(
-            "- [ ] **1.1** a.", "  - **Deps:** \u2014 \u00b7 **Writes:** `src/a/**`",
-            "- [ ] **1.2** b.", "  - **Deps:** 1.1 \u00b7 **Writes:** `src/b/**`")
-        dispatch, held = tracker.wave(tasks)
-        self.assertEqual([t for t, _ in dispatch], ["1.1"])
-        self.assertEqual(held, [])
+    def test_one_undeclared_member_keeps_the_whole_chunk_alone(self):
+        got = tracker.wave(wave_tasks(*(task("1.1", writes="`src/a/**`")
+                                        + task("1.2", "1.1"))))
+        self.assertEqual([ch.members for ch in got], [["1.1", "1.2"]])
+        self.assertEqual(got[0].why, "no Writes: on 1.2")
 
-    def test_a_doc_section_collision_is_caught(self):
-        """Two tasks rewriting one table conflict as badly as two rewriting
-        one module."""
-        tasks = wave_tasks(
-            "- [ ] **1.1** a.", "  - **Deps:** \u2014 \u00b7 **Writes:** 05 \u00a74",
-            "- [ ] **1.2** b.", "  - **Deps:** \u2014 \u00b7 **Writes:** 05")
-        dispatch, held = tracker.wave(tasks)
-        self.assertEqual([t for t, _ in dispatch], ["1.1"])
-        self.assertIn("intersects 1.1", held[0][1])
+    def test_a_scope_intersecting_a_full_chunk_runs_alone_and_names_it(self):
+        """1.4 would join 1.1's chunk by its scope, but that chunk is full of
+        its own chain - so it runs alone, and says which chunk it collides with.
+        A doc section collides with its doc as a directory does with a file."""
+        got = tracker.wave(wave_tasks(*(
+            task("1.1", writes="05") + task("1.2", "1.1", writes="`src/b`")
+            + task("1.3", "1.2", writes="`src/c`") + task("1.4", writes="05 \u00a74"))))
+        self.assertEqual([ch.members for ch in got], [["1.1", "1.2", "1.3"], ["1.4"]])
+        self.assertTrue(got[0].together)
+        self.assertFalse(got[1].together)
+        self.assertEqual(got[1].why, "its Writes: intersect chunk 1 (1.1)")
 
     def test_the_phase_filter(self):
-        tasks = wave_tasks(
-            "- [ ] **1.1** a.", "  - **Deps:** \u2014 \u00b7 **Writes:** `src/a/**`",
-            "- [ ] **2.1** b.", "  - **Deps:** \u2014 \u00b7 **Writes:** `src/b/**`")
-        dispatch, _ = tracker.wave(tasks, phase=2)
-        self.assertEqual([t for t, _ in dispatch], ["2.1"])
+        got = tracker.wave(wave_tasks(*(task("1.1", writes="`src/a/**`")
+                                        + task("2.1", writes="`src/b/**`"))), phase=2)
+        self.assertEqual([ch.members for ch in got], [["2.1"]])
 
-    def test_this_repository_has_no_parallel_wave_and_says_so(self):
-        """No task here carries a Writes: annotation, so the honest answer is
-        that sequential is the only safe schedule - not an empty wave."""
+    def test_the_command_marks_together_and_alone(self):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        os.makedirs(os.path.join(folder, "docs"))
+        lines = (task("1.1", writes="`src/a`") + task("1.2", "1.1", writes="`src/b`")
+                 + task("1.3") + task("2.1", writes="`src/a/x.py`") + task("2.2", writes="`src/z`")
+                 + task("2.3", "2.2", writes="`src/y`") + task("2.4", "2.3", writes="`src/w`"))
+        for name, body in (("00-README.md", ASCII_README),
+                           ("10-PROGRESS-TRACKER.md", tracker_text(*lines))):
+            with open(os.path.join(folder, "docs", name), "w", encoding="utf-8") as fh:
+                fh.write(body)
+
+        def run(*argv):
+            return subprocess.run([sys.executable, SCRIPT, "wave"] + list(argv), cwd=folder,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                  encoding="utf-8", errors="replace").stdout
+
+        out = run()
+        self.assertIn("startable chunks (3):", out)
+        self.assertIn("  1. 1.1, 1.2, 2.1\n     cut:  a chain: 1.1 \u2192 1.2; "
+                      "one write scope: `src/a/x.py`\n     runs: together \u2014 writes "
+                      "src/a, src/b, src/a/x.py", out)
+        self.assertIn("  2. 1.3\n", out)
+        self.assertIn("     runs: alone \u2014 no Writes: on 1.3", out)
+        self.assertIn("  3. 2.2, 2.3, 2.4\n     cut:  a chain: 2.2 \u2192 2.3 \u2192 2.4\n"
+                      "     runs: together", out)
+        self.assertIn("together (2): chunk 1, chunk 3", out)
+        self.assertNotIn("tracker state", out)
+        out = run("--phase", "1")
+        self.assertIn("startable chunks in phase 1 (2):", out)
+        self.assertIn("together (1): chunk 1", out)
+
+    def test_this_repository_lists_every_chunk_alone_and_says_why(self):
+        """No task here carries a Writes: annotation, so every chunk is listed
+        and each runs alone - the honest answer, not an empty wave."""
         if not os.path.isdir(PLAN_SET):
             self.skipTest(NO_PLAN_SET)
         docs = PLAN_SET
         text = tracker.read(os.path.join(docs, "10-PROGRESS-TRACKER.md"))
         decl = tracker.parse_declaration(tracker.read(os.path.join(docs, "00-README.md")))
         tasks, _ = tracker.parse_tasks(text, decl)
-        dispatch, held = tracker.wave(tasks)
-        self.assertEqual(dispatch, [])
-        self.assertTrue(held)
-        self.assertTrue(all("no Writes:" in why for _, why in held))
+        got = tracker.wave(tasks)
+        self.assertTrue(got)
+        self.assertTrue(all(1 <= len(ch.members) <= 3 for ch in got))
+        self.assertEqual([ch for ch in got if ch.together], [])
+        self.assertTrue(all(ch.why.startswith("no Writes:") for ch in got))
+        listed = [m for ch in got for m in ch.members]
+        self.assertEqual(len(listed), len(set(listed)))
+        self.assertTrue(set(tracker.startable(tasks)) <= set(listed))
 
 
 class TestThemeConversion(unittest.TestCase):
@@ -938,6 +1116,7 @@ class ThemeInvarianceContract(object):
         self.tracker_text = tracker.read(
             os.path.join(self.plan_set, "10-PROGRESS-TRACKER.md"))
         self.readme = tracker.read(os.path.join(self.plan_set, "00-README.md"))
+        self.records = tracker.separate_records(self.plan_set)
 
     def states(self, trk, readme):
         tasks, problems = tracker.parse_tasks(trk, tracker.parse_declaration(readme))
@@ -953,7 +1132,8 @@ class ThemeInvarianceContract(object):
 
     def test_the_converted_set_lints_clean(self):
         readme, trk, _ = tracker.retheme(self.tracker_text, self.readme, "emoji")
-        errors = [str(f) for f in tracker.lint(trk, readme) if f.severity == "error"]
+        errors = [str(f) for f in tracker.lint(trk, readme, records_text=self.records)
+                  if f.severity == "error"]
         self.assertEqual(errors, [])
 
     def test_the_round_trip_is_byte_identical(self):
@@ -1003,6 +1183,9 @@ class TestThisRepository(unittest.TestCase):
         docs = PLAN_SET
         self.tracker_text = tracker.read(os.path.join(docs, "10-PROGRESS-TRACKER.md"))
         self.readme = tracker.read(os.path.join(docs, "00-README.md"))
+        # The amendment records, wherever this plan keeps them: a `12` of their
+        # own, or nothing where they are folded into the tracker.
+        self.records = tracker.separate_records(docs)
 
     def test_the_real_tracker_parses(self):
         tasks, problems = tracker.parse_tasks(
@@ -1027,7 +1210,7 @@ class TestThisRepository(unittest.TestCase):
     def test_the_real_changelog_is_plottable(self):
         tasks, _ = tracker.parse_tasks(
             self.tracker_text, tracker.parse_declaration(self.readme))
-        rows = tracker.series(tasks, self.tracker_text)
+        rows = tracker.series(tasks, self.tracker_text, self.records)
         self.assertGreaterEqual(len(rows), 20)
         self.assertEqual([r for r in rows if r["gap"]], [])
         self.assertEqual([r["done"] for r in rows],
@@ -1042,7 +1225,7 @@ class TestThisRepository(unittest.TestCase):
         stay true as later ones land."""
         tasks, _ = tracker.parse_tasks(
             self.tracker_text, tracker.parse_declaration(self.readme))
-        rows = tracker.series(tasks, self.tracker_text)
+        rows = tracker.series(tasks, self.tracker_text, self.records)
         stepped = [r for r in rows if r["applied"] or r["planned"]]
         self.assertEqual(rows[0]["scope"], 90)
         self.assertEqual([(r["scope_before"], r["scope"]) for r in stepped[:9]],
@@ -1057,20 +1240,21 @@ class TestThisRepository(unittest.TestCase):
                          sum(1 for t in tasks if t.state != "cancelled"))
 
     def test_the_real_tracker_lints_clean_of_errors(self):
-        errors = [f for f in tracker.lint(self.tracker_text, self.readme)
+        errors = [f for f in tracker.lint(self.tracker_text, self.readme,
+                                          records_text=self.records)
                   if f.severity == "error"]
         self.assertEqual([str(f) for f in errors], [])
 
     def test_every_real_application_names_a_record_with_a_blend_table(self):
         """This plan writes its applications as headings of their own, each
-        once, each naming a folded record that carries a blend table with at
-        least one row."""
+        once, each naming a record - folded or in a `12` of its own - that
+        carries a blend table with at least one row."""
         tasks, _ = tracker.parse_tasks(
             self.tracker_text, tracker.parse_declaration(self.readme))
         refs = [r for p in tracker.changelog_points(self.tracker_text) for r in p["refs"]]
         self.assertGreaterEqual(len(refs), 8)
         self.assertEqual([str(f) for f in tracker.lint_applications(
-            self.tracker_text, set(t.id for t in tasks))], [])
+            self.tracker_text, set(t.id for t in tasks), self.records)], [])
 
     def test_no_closed_line_is_warned_for_its_reading_list(self):
         """Lines closed without a reading list keep none, and are not reported:
@@ -1088,19 +1272,20 @@ class TestThisRepository(unittest.TestCase):
 # Every subcommand that reads the plan set, with the arguments it needs.
 READERS = (["lint"], ["graph"], ["next"], ["impact", "1.1"], ["id", "1"],
            ["stats"], ["chunk", "1.1"], ["wave"], ["theme", "--set", "emoji"],
-           ["chart"])
+           ["chart"], ["unplanned"])
 
 
 class TestWhereThereIsNoPlanSet(unittest.TestCase):
     """A public clone has no plan set when the repository withholds it, and
     neither has an adopter's repository before `bootstrap`. That is *nothing to
     check*, which a pipeline has to tell from a failed check, so it exits 66.
-    A plan directory that is there without a file every plan set has is a
-    broken one, and it exits 1. **Neither may be a traceback** - that is red
+    Two plan sets is a question only the person can answer, so it exits 65. A
+    directory `--docs` names that is there without a file every plan set has
+    is a broken one, and it exits 1. **None may be a traceback** - that is red
     for the wrong reason, and it reads exactly like a check that failed.
 
-    The script runs as a subprocess in a fresh temporary directory, so `docs`
-    is the default relative path and nothing here depends on this checkout."""
+    The script runs as a subprocess in a fresh temporary directory, so the
+    search reads that directory and nothing here depends on this checkout."""
 
     def setUp(self):
         self.dir = tempfile.mkdtemp()
@@ -1126,9 +1311,72 @@ class TestWhereThereIsNoPlanSet(unittest.TestCase):
         for word in words:
             self.assertIn(word, proc.stderr)
 
-    def test_an_absent_plan_directory_is_nothing_to_check_with_a_code_of_its_own(self):
+    def plan_set(self, directory):
+        self.write(directory + "/00-README.md", ASCII_README)
+        self.write(directory + "/10-PROGRESS-TRACKER.md",
+                   tracker_text("- [ ] **1.1** a.", "  - **Deps:** —"))
+
+    def test_no_plan_set_found_is_nothing_to_check_with_a_code_of_its_own(self):
         self.assertOneSentence(self.run_tracker("lint"), 66,
-                               "no plan set at 'docs'", "nothing to check", "/kf:bootstrap")
+                               "no plan set found here", "10-PROGRESS-TRACKER.md",
+                               "nothing to check", "/kf:bootstrap", "--docs")
+
+    def test_a_docs_directory_without_a_tracker_is_a_projects_own_docs(self):
+        """Found by search, a `docs/` with no tracker in it is the project's own
+        documentation - a site, an older plan - and not a broken plan set."""
+        self.write("docs/index.md", "# Our documentation\n")
+        self.write("docs/00-README.md", ASCII_README)
+        for argv in READERS:
+            with self.subTest(command=argv[0]):
+                self.assertOneSentence(self.run_tracker(*argv), 66, "no plan set found")
+
+    def test_only_a_top_level_directory_is_a_candidate(self):
+        """The plan set is a top-level directory, so a tracker further down - a
+        worked example, a template - is never the one read."""
+        self.plan_set("examples/shop/docs")
+        self.write("templates/docs/10-PROGRESS-TRACKER.md", "# 10\n")
+        self.assertOneSentence(self.run_tracker("lint"), 66, "no plan set found")
+
+    def test_a_plan_set_in_another_top_level_directory_is_found(self):
+        """Beside a `docs/` that is the project's own, the plan set is read from
+        the directory holding the tracker."""
+        self.write("docs/index.md", "# Our documentation\n")
+        self.plan_set("plan")
+        proc = self.run_tracker("lint")
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""))
+        self.assertIn("0 error(s)", proc.stdout)
+        proc = self.run_tracker("chunk", "1.1")
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""))
+        self.assertIn("`plan/10-PROGRESS-TRACKER.md`", proc.stdout)
+
+    def test_two_plan_sets_are_named_and_neither_is_read(self):
+        """A tracker in `docs/` does not end the search: every top-level
+        directory is checked, `docs/` is named first and the rest in order, and
+        the code is its own - neither a pass nor nothing to check."""
+        for directory in ("zeta", "docs", "alpha"):
+            self.plan_set(directory)
+        expected = self.run_tracker("lint").stderr
+        for argv in READERS:
+            with self.subTest(command=argv[0]):
+                proc = self.run_tracker(*argv)
+                self.assertOneSentence(proc, 65, "3 plan sets found here", "--docs")
+                self.assertEqual(proc.stderr, expected)
+        names = [expected.index("'%s'" % d) for d in ("docs", "alpha", "zeta")]
+        self.assertEqual(names, sorted(names), expected)
+
+    def test_two_plan_sets_neither_in_docs_are_named_in_order(self):
+        self.plan_set("plan-b")
+        self.plan_set("plan-a")
+        self.assertOneSentence(self.run_tracker("lint"), 65,
+                               "2 plan sets found here, in 'plan-a' and 'plan-b'")
+
+    def test_docs_names_one_outright_and_nothing_is_searched(self):
+        self.plan_set("docs")
+        self.plan_set("old-plan")
+        for directory in ("docs", "old-plan"):
+            with self.subTest(docs=directory):
+                proc = self.run_tracker("--docs", directory, "lint")
+                self.assertEqual((proc.returncode, proc.stderr), (0, ""))
 
     def test_every_command_that_reads_the_plan_set_says_the_same(self):
         """Fixed once, in the loader they share - so `graph` is not the one
@@ -1144,18 +1392,20 @@ class TestWhereThereIsNoPlanSet(unittest.TestCase):
         self.assertOneSentence(self.run_tracker("--docs", "plans/here", "graph"), 66,
                                "no plan set at 'plans/here'")
 
-    def test_a_plan_directory_without_its_tracker_is_broken_and_fails(self):
-        """The condition is the directory itself. A `docs/` that has lost its
-        tracker is a broken checkout, not a public one: read as *nothing to
-        check*, it would pass a pipeline on nothing."""
+    def test_a_named_plan_directory_without_its_tracker_is_broken_and_fails(self):
+        """Where `--docs` names it, the condition is the directory itself. A
+        plan directory that has lost its tracker is a broken checkout, not a
+        public one: read as *nothing to check*, it would pass a pipeline on
+        nothing."""
         self.write("docs/00-README.md", ASCII_README)
         for argv in READERS:
             with self.subTest(command=argv[0]):
-                self.assertOneSentence(self.run_tracker(*argv), 1,
+                self.assertOneSentence(self.run_tracker("--docs", "docs", *argv), 1,
                                        "'docs'", "10-PROGRESS-TRACKER.md", "broken")
 
     def test_a_plan_directory_without_its_readme_is_broken_and_fails(self):
-        """Every command reads the glyph declaration in `00-README.md`."""
+        """Every command reads the glyph declaration in `00-README.md`, so a
+        directory the search finds by its tracker is broken without one."""
         self.write("docs/10-PROGRESS-TRACKER.md", ASCII_TRACKER)
         self.assertOneSentence(self.run_tracker("lint"), 1, "00-README.md", "broken")
         self.assertOneSentence(self.run_tracker("graph"), 1, "00-README.md", "broken")
@@ -1166,10 +1416,8 @@ class TestWhereThereIsNoPlanSet(unittest.TestCase):
         self.assertEqual(proc.returncode, 2)
         self.assertNotIn("Traceback", proc.stderr)
 
-    def test_a_complete_plan_set_is_read_as_before(self):
-        self.write("docs/00-README.md", ASCII_README)
-        self.write("docs/10-PROGRESS-TRACKER.md",
-                   tracker_text("- [ ] **1.1** a.", "  - **Deps:** —"))
+    def test_a_complete_plan_set_in_docs_is_found_and_read_as_before(self):
+        self.plan_set("docs")
         proc = self.run_tracker("lint")
         self.assertEqual((proc.returncode, proc.stderr), (0, ""))
         self.assertIn("0 error(s)", proc.stdout)
@@ -1242,6 +1490,35 @@ class TestLintFromTheCommandLine(unittest.TestCase):
         self.assertEqual(self.dead("[ops](../references/ops.md#where-it-ends-end)"), (0, 0))
         self.assertEqual(self.dead("[ops](../references/ops.md#end)"), (1, 1))
         self.assertEqual(self.dead("[ops](../references/gone.md#6-cicd)"), (1, 1))
+
+
+class TestOneSearchRule(unittest.TestCase):
+    def test_the_search_is_doctors(self):
+        """`lint` and `doctor` must read the same plan set, so one search finds
+        it, and it lives in doctor.py - with the exception it raises and the
+        codes it exits with. The behaviour of each entry point is held by its
+        own command-line tests."""
+        self.assertIs(tracker.doctor, doctor)
+        for name in ("find_plan_set", "EX_DATAERR", "DEFAULT_PLAN_DIR"):
+            with self.subTest(name=name):
+                self.assertNotIn(name, vars(tracker))
+        self.assertIs(tracker.PlanSetUnreadable, doctor.PlanSetUnreadable)
+        self.assertIs(tracker.EX_NOINPUT, doctor.EX_NOINPUT)
+
+        asked = []
+        real = doctor.find_plan_set
+
+        def found(where):
+            asked.append(where)
+            return "plan"
+        doctor.find_plan_set = found
+        self.addCleanup(setattr, doctor, "find_plan_set", real)
+        args = tracker.build_parser().parse_args(["lint"])
+        self.assertEqual(tracker.plan_dir(args), "plan")
+        self.assertEqual(asked, [os.curdir])
+        named = tracker.build_parser().parse_args(["--docs", "mine", "lint"])
+        self.assertEqual(tracker.plan_dir(named), "mine")
+        self.assertEqual(asked, [os.curdir])         # named outright, nothing searched
 
 
 class TestOneAnchorRule(unittest.TestCase):
@@ -1405,6 +1682,260 @@ class TestThisRepositorysChartIsUnchanged(unittest.TestCase):
 
     def test_the_worked_examples_chart(self):
         self.assertEqual(tracker.commit_dates(tracker.plan_root(EXAMPLE_PLAN_SET)), {})
+
+
+# -- unplanned: the work a refresh reads (2.30, D-145) ------------------------
+#
+# Proved on throwaway repositories, as the chart's dating is. Every commit
+# changes real files, since what a commit touched is half of what is listed,
+# and carries its own day, so the order is a fact of the fixture.
+
+UNPLANNED_TRACKER = tracker_text("- [ ] **1.1** a.", "  - **Deps:** —",
+                                 "", "## Changelog", "")
+
+
+def refreshed(*shas):
+    """Refresh entries, newest at top, each naming one commit."""
+    return "".join("### 2026-02-%02d — **Refreshed** through `%s`: the plan caught up\n\n"
+                   % (28 - n, sha) for n, sha in enumerate(shas))
+
+
+class TestRefreshEntries(unittest.TestCase):
+    """The start point's first rule reads one heading shape, and the newest
+    entry is the topmost, as the changelog is newest at top."""
+
+    def test_the_newest_refresh_entry_is_the_topmost(self):
+        text = UNPLANNED_TRACKER + refreshed("bbbbbbb", "aaaaaaa")
+        self.assertEqual(tracker.last_refreshed(text), "bbbbbbb")
+
+    def test_only_the_heading_shape_names_a_refresh(self):
+        for heading in ("### 2026-02-01 — Refreshed through `abcdef1`: no bold",
+                        "### 2026-02-01 — **Refreshed** through abcdef1: no backticks",
+                        "- **Refreshed** through `abcdef1`, a bullet in another entry",
+                        "### 2026-02-01 — **Refreshed** through `HEAD`: not a sha"):
+            with self.subTest(heading=heading):
+                self.assertIsNone(tracker.last_refreshed(UNPLANNED_TRACKER + heading + "\n"))
+        self.assertIsNone(tracker.last_refreshed(
+            refreshed("abcdef1") + "\n" + UNPLANNED_TRACKER),
+            "a heading above the changelog is not in it")
+
+
+@unittest.skipUnless(HAS_GIT, "git is not on PATH")
+class TestUnplanned(unittest.TestCase):
+    """`unplanned` lists every commit since its start point that cites no
+    task, with the files it touched. The start point is derived on every run:
+    after the commit the newest refresh entry names; else from the first
+    commit citing a task; else after the commit that first added the tracker.
+    A merge, a commit citing a task and a commit inside the plan set are not
+    listed. Where git cannot be read, one sentence and exit 1 - never an
+    empty list that reads as nothing unplanned."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(_remove_tree, self.root)
+        for args in (("init", "-q"), ("symbolic-ref", "HEAD", "refs/heads/main"),
+                     ("config", "user.name", "Seeded Fixture"),
+                     ("config", "user.email", "seeded@example.invalid"),
+                     ("config", "commit.gpgsign", "false")):
+            self.git(*args)
+        self.docs = os.path.join(self.root, "docs")
+        self.day = 0
+
+    def git(self, *args, **kw):
+        proc = subprocess.run(["git", "-C", self.root] + list(args), stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, env=kw.get("env"), check=True)
+        return proc.stdout.decode("utf-8").strip()
+
+    def write(self, rel, body):
+        path = os.path.join(self.root, *rel.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "a", encoding="utf-8", newline="\n") as fh:
+            fh.write(body)
+
+    def dated(self):
+        """The next day's timestamp, for author and committer alike."""
+        self.day += 1
+        stamp = "2026-01-%02dT12:00:00+00:00" % self.day
+        return dict(os.environ, GIT_AUTHOR_DATE=stamp, GIT_COMMITTER_DATE=stamp)
+
+    def commit(self, subject, paths, trailer=None):
+        """Change each path, commit them on the next day, and return the
+        commit's short sha."""
+        for rel in paths:
+            self.write(rel, "%s\n" % subject)
+        if paths:
+            self.git("add", "--", *paths)
+        args = ["commit", "-q", "-m", subject]
+        if trailer:
+            args += ["-m", trailer]
+        self.git(*args, env=self.dated())
+        return self.git("rev-parse", "--short", "HEAD")
+
+    def plan(self, commit=True):
+        """The plan set, and - as bootstrap writes it - a CLAUDE.md beside it,
+        committed together unless `commit` is false; returns the short sha."""
+        self.write("docs/00-README.md", ASCII_README)
+        self.write("docs/10-PROGRESS-TRACKER.md", UNPLANNED_TRACKER)
+        self.write("CLAUDE.md", "# rules\n")
+        if commit:
+            self.git("add", "--", "docs", "CLAUDE.md")
+            return self.commit("Add the plan set", [])
+        return None
+
+    def found(self):
+        return tracker.unplanned_commits(self.docs, tracker.read(
+            os.path.join(self.docs, "10-PROGRESS-TRACKER.md")))
+
+    def run_unplanned(self, cwd=None):
+        return subprocess.run([sys.executable, SCRIPT, "unplanned"], cwd=cwd or self.root,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              encoding="utf-8", errors="replace")
+
+    def subjects(self, found):
+        return [c.subject for c in found["listed"]]
+
+    def test_with_no_refresh_and_no_citation_it_starts_after_the_tracker_was_added(self):
+        """Work before the plan existed is not the plan's to absorb; the
+        commit adding it - CLAUDE.md beside it - is where the reading starts."""
+        self.commit("Work before the plan", ["src/early.py"])
+        added = self.plan()
+        self.commit("Add an export", ["src/export.py"])
+        found = self.found()
+        self.assertEqual(self.subjects(found), ["Add an export"])
+        self.assertEqual(found["start"], added)
+        self.assertIn("after %s, the commit that first added docs/10-PROGRESS-TRACKER.md"
+                      % added, found["why"])
+
+    def test_with_no_refresh_it_starts_at_the_first_commit_citing_a_task(self):
+        """The cross-check's boundary wins over the tracker's first commit: work
+        between the two is before the convention, never listed."""
+        self.plan()
+        self.commit("Before the convention", ["src/a.py"])
+        boundary = self.commit("The convention starts", ["src/b.py"], "Tasks: 1.1")
+        self.commit("Work outside the plan", ["src/c.py"])
+        found = self.found()
+        self.assertEqual(self.subjects(found), ["Work outside the plan"])
+        self.assertEqual(found["start"], boundary)
+        self.assertIn("the first commit to cite a task in a `Tasks:` trailer", found["why"])
+        self.assertEqual(found["citing"], 0, "the boundary is the start, not after it")
+
+    def test_a_refresh_entry_starts_it_after_the_commit_the_newest_one_names(self):
+        """Two refreshes: the newer named B, so only C is listed - and the
+        refresh outranks the citation boundary below it."""
+        self.plan()
+        self.commit("The convention starts", ["src/x.py"], "Tasks: 1.1")
+        a = self.commit("A", ["src/a.py"])
+        b = self.commit("B", ["src/b.py"])
+        self.commit("C", ["src/c.py"])
+        self.write("docs/10-PROGRESS-TRACKER.md", refreshed(b, a))
+        found = self.found()
+        self.assertEqual(self.subjects(found), ["C"])
+        self.assertEqual(found["start"], b)
+        self.assertIn("the newest refresh entry names", found["why"])
+
+    def test_what_is_not_counted(self):
+        """A citing commit is planned work; a merge's content is in its
+        parents, which are listed; a commit inside the plan set is the plan
+        changing itself. A commit touching the plan set and more is listed,
+        every file named."""
+        self.plan()
+        self.commit("Planned work", ["src/planned.py"], "Tasks: 1.1")
+        self.git("checkout", "-q", "-b", "side")
+        self.commit("Side work", ["src/side.py"])
+        self.git("checkout", "-q", "main")
+        self.commit("Main work", ["src/main.py"])
+        self.git("merge", "-q", "--no-ff", "side", "-m", "Merge the side branch",
+                 env=self.dated())
+        self.commit("The plan changes itself", ["docs/02-ARCHITECTURE.md"])
+        self.commit("Mixed", ["docs/02-ARCHITECTURE.md", "src/mixed.py"])
+        self.commit("Cited, again", ["src/more.py"], "Tasks: 1.1")
+        self.git("commit", "-q", "--allow-empty", "-m", "Empty", env=self.dated())
+        found = self.found()
+        self.assertEqual(sorted(self.subjects(found)),
+                         ["Empty", "Main work", "Mixed", "Side work"])
+        self.assertEqual(self.subjects(found)[-2:], ["Mixed", "Empty"])
+        self.assertEqual(found["listed"][-2].files, ["docs/02-ARCHITECTURE.md", "src/mixed.py"])
+        self.assertEqual(found["listed"][-1].files, [],
+                         "a commit changing nothing is not one inside the plan set")
+        self.assertEqual((found["citing"], found["merges"], found["inside"]), (1, 1, 1))
+
+    def test_the_command_lists_each_commit_with_its_files_and_ends_in_the_counts(self):
+        added = self.plan()
+        export = self.commit("Add an export", ["src/export.py", "tests/test_export.py"])
+        self.commit("Tidy the plan", ["docs/notes.md"])
+        head = self.git("rev-parse", "--short", "HEAD")
+        proc = self.run_unplanned()
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""))
+        lines = proc.stdout.splitlines()
+        self.assertEqual(lines[0], "start: after %s, the commit that first added "
+                                   "docs/10-PROGRESS-TRACKER.md" % added)
+        self.assertEqual(lines[1], "read through: %s, HEAD" % head)
+        at = lines.index("%s  2026-01-%02d  Add an export" % (export, self.day - 1))
+        self.assertEqual(lines[at + 1:at + 3], ["    src/export.py", "    tests/test_export.py"])
+        self.assertEqual(lines[-1], "1 unplanned commit(s) since %s · not counted: "
+                                    "0 citing a task, 0 merge(s), 1 inside docs/" % added)
+
+    def test_nothing_unplanned_is_said_as_none_since_the_start_and_exits_0(self):
+        self.plan()
+        boundary = self.commit("Planned work", ["src/a.py"], "Tasks: 1.1")
+        self.commit("More planned work", ["src/b.py"], "Tasks: 1.1")
+        self.commit("The plan changes itself", ["docs/notes.md"])
+        proc = self.run_unplanned()
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""))
+        self.assertEqual(proc.stdout.splitlines()[-1],
+                         "none since %s · not counted: 1 citing a task, 0 merge(s), "
+                         "1 inside docs/" % boundary)
+
+    def assertOneSentence(self, proc, *words):
+        self.assertNotIn("Traceback", proc.stderr)
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        self.assertEqual(proc.stdout, "")
+        self.assertEqual(len(proc.stderr.splitlines()), 1, proc.stderr)
+        for word in words:
+            self.assertIn(word, proc.stderr)
+
+    def test_a_refresh_entry_naming_no_commit_here_fails_with_one_sentence(self):
+        self.plan()
+        self.write("docs/10-PROGRESS-TRACKER.md", refreshed("deadbee"))
+        self.assertOneSentence(self.run_unplanned(), "`deadbee`", "no start point")
+
+    def test_a_tracker_no_commit_added_gives_no_start_point_and_fails(self):
+        """A plan set kept out of git, with no refresh and no citation: nothing
+        says when the plan began, and that is said rather than guessed."""
+        self.commit("Work", ["src/a.py"])
+        self.plan(commit=False)
+        self.assertOneSentence(self.run_unplanned(), "no start point",
+                               "docs/10-PROGRESS-TRACKER.md")
+
+    def test_a_repository_with_no_commit_has_nothing_unplanned(self):
+        self.plan(commit=False)
+        proc = self.run_unplanned()
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""))
+        self.assertTrue(proc.stdout.startswith("none — the repository has no commit yet"),
+                        proc.stdout)
+
+    def test_git_unreadable_fails_and_never_lists_none(self):
+        self.plan()
+        real = doctor._git_read
+        doctor._git_read = lambda root, *args: None
+        self.addCleanup(setattr, doctor, "_git_read", real)
+        with self.assertRaises(tracker.HistoryUnreadable) as caught:
+            self.found()
+        self.assertEqual(caught.exception.code, 1)
+        self.assertIn("not a list of none", str(caught.exception))
+
+    def test_a_plan_set_with_no_history_of_its_own_fails_with_one_sentence(self):
+        """A plan inside another repository, or inside none, is never read
+        against a parent's commits."""
+        elsewhere = tempfile.mkdtemp()
+        self.addCleanup(_remove_tree, elsewhere)
+        for name, body in (("00-README.md", ASCII_README),
+                           ("10-PROGRESS-TRACKER.md", UNPLANNED_TRACKER)):
+            os.makedirs(os.path.join(elsewhere, "docs"), exist_ok=True)
+            with open(os.path.join(elsewhere, "docs", name), "w", encoding="utf-8") as fh:
+                fh.write(body)
+        self.assertOneSentence(self.run_unplanned(cwd=elsewhere), "'docs'",
+                               "no history of its own")
 
 
 if __name__ == "__main__":

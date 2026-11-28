@@ -302,8 +302,8 @@ Two entry forms, **one mechanism**: *is this still the right call?* and *here is
 compare it.*
 
 > **Validation is comparison against an unnamed alternative; comparison is validation against a
-> named one.** Treating them as one act is what keeps the output format — and therefore the
-> record — identical either way, so two challenges a year apart can be read against each other.
+> named one.** Treating them as one act is what keeps the output format — and every record one
+> leaves — identical either way, so two challenges a year apart can be read against each other.
 
 ### The procedure
 
@@ -313,7 +313,8 @@ compare it.*
    did not take.**
 3. **Compare on the six fixed axes.**
 4. **Check staleness** (below).
-5. **Write one of exactly three verdicts. It never exits without writing one.**
+5. **Say one of exactly three verdicts. It never exits without saying one — and it writes
+   nothing by default.** Only the person's word changes the plan (below).
 
 **Step 1 is the step people skip, and skipping it is how a challenge becomes a conversation about
 what somebody remembers the decision being.** A decision restated from memory is already a
@@ -379,16 +380,42 @@ and by no pattern.
 
 ### The three verdicts
 
-| Verdict | What gets written |
-|---|---|
-| **Upheld** | A `Rejected alternatives` entry under the decision, in the four fields of the format below: the alternative in its own best terms, who raised it and the date; **which axis it loses on, and why**; which it wins on, or `nothing`; and **what would reopen it**, or `nothing foreseeable` |
-| **Overturned** | Hands to `amend` — a new decision, the old one retired or **partially** retired, tasks reclassified, all under **one** amendment record |
-| **Undecided** | A new `Q-#` carrying a ⭐ default, so **nothing blocks on it** |
+| Verdict | What is asked | What is written |
+|---|---|---|
+| **Upheld** | **nothing** — the person forces the alternative by saying so | nothing; **on request**, a `Rejected alternatives` entry |
+| **Overturned** | **one choice: ⭐ adopt the alternative · keep the decision** | adopted, its record (below); kept, nothing — on request, the entry |
+| **Undecided** | **the call itself, as a choice**, ⭐ the recommendation | adopted, its record; kept, the entry; unanswered, a `Q-#` carrying the ⭐ |
 
-**`Undecided` is a real verdict and not a failure to reach one.** It is written down, it carries
-a default so work continues, and it is findable six months later. The failure mode this rule
-exists against is not indecision — it is **exiting with nothing**, which looks identical to never
-having asked.
+**The verdict is said; only the person's word is written.** A challenge is an argument over an
+option the plan already chose, so its verdict — the skill's judgment — does not belong in the
+plan. Where it favours the alternative the person is asked once, the verdict's side starred
+(`references/asking.md` §3); where it upholds the decision nothing is asked, because nothing
+would change.
+
+**An alternative adopted — or forced, on an upheld verdict — is a decision, and is recorded as
+one:**
+
+1. **First the questions it leaves open**, as choices, ⭐ first and four a round. An unanswered
+   one is a `Q-#` carrying its ⭐ — never a default written as chosen.
+2. **Then its record:** a new `D-#`, and the old decision marked retired, in full or in part,
+   where it stands.
+3. **Who writes it is the blast-radius axis's answer.** Where no task line moves, `challenge`
+   writes the record itself: a change to the register alone has nothing to preview. **Where one
+   moves, it is an amendment** — `challenge` hands the comparison, the answers and the proposed
+   decision, unnumbered, to `amend`, whose preview and typed consent come first
+   (`references/amend.md` §2).
+
+**The `Rejected alternatives` entry is written only where the decision stands on the person's
+word** — a challenge they ask to have recorded after an upheld verdict or one kept against it, and
+an undecided call they answer by keeping the decision. It takes the four fields of the format
+below: the alternative in its own best terms, who raised it and the date; **which axis it loses
+on, and why** — or **the person's call**, where no axis settled it or the axes favoured it; which
+it wins on, or `nothing`; and **what would reopen it**, or `nothing foreseeable`.
+
+**`Undecided` is a real verdict and not a failure to reach one.** It is said, its call goes to the
+person with a default, and unanswered it is a `Q-#` — so work continues and it is findable six
+months later. The failure mode this rule exists against is not indecision — it is **exiting with
+nothing said**, which looks identical to never having asked.
 
 **No new register.** A rejected alternative is not a thing of its own; **it is part of the
 decision it lost to**, and it lives inside that decision's record. The format — four fields,
@@ -414,5 +441,5 @@ mechanism that has never overturned anything has not been used; it has been cons
 | Anchors, register ids and what each register holds | [`references/notation.md`](notation.md) |
 | The per-file anatomy a target resolves into, and what the six role fields hold | [`references/doc-set.md`](doc-set.md) |
 | The interview that first asks who reads this plan, and writes the role table | [`references/bootstrap.md`](bootstrap.md) |
-| What an overturned verdict does to a live tracker | [`references/amend.md`](amend.md) |
+| What an adopted alternative that moves a task line does to a live tracker | [`references/amend.md`](amend.md) |
 | Deferral classes, and what a `doc-drift` entry owes | [`references/deferrals.md`](deferrals.md) |

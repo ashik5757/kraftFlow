@@ -12,7 +12,126 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+- **The flow rules**, in `references/orchestration.md` §7. A goal is stored as its target
+  tasks; a flow is a route toward it that takes tasks from any phases — single tasks, one whole
+  phase or several — and runs them as one unit, what it takes chosen and its order generated
+  from `Deps:` and `Writes:`. The section covers how a grouping is proposed, the order between
+  flows, waves and chunks inside one, the two membership errors, what must be resolved first, and
+  why a changed goal is never an amendment.
+- **The flow file's template**, `templates/docs/flows/FLOW-GOAL.md` — one file per goal, an
+  authored half and a dated generated half.
+- `references/doc-set.md` places what lives beside the numbered set — `docs/plans/` and
+  `docs/flows/` — and says neither outranks the tracker; `references/tracker.md` lists the
+  `flows` generated block.
+- **The plan set is found wherever it lives.** Given no `--docs`, `tracker.py` and `doctor.py`
+  look in every top-level directory for the one holding `10-PROGRESS-TRACKER.md`, so a project
+  whose `docs/` is already its own documentation can keep its plan set beside it. **Two found is
+  a new exit code, `65`**, after one sentence naming both; none found is still `66`, *nothing to
+  check*.
+- **`/kf:bootstrap --refresh` — the plan catching up with work done outside it, only when the
+  person asks.** A new `tracker.py unplanned` lists the commits that cite no task since the last
+  refresh — merges and commits inside the plan set left out — and bootstrap proposes, in one
+  preview, a doc update for what only adds to the plan and a reconcile task for what contradicts
+  it. Reconcile tasks form a new phase, an open task made wrong goes to `/kf:amend`, and nothing
+  is written before a typed consent naming the last commit read.
+- **`tracker.py flow` — a goal's flows, computed.** From a flow file, or from target ids alone,
+  it prints the generated half: each flow's arrows, waves and chunks laid out over every member,
+  done ones marked; what each flow waits on; what lies beyond the targets; what must be resolved
+  first; and, with `--targets`, a proposed grouping by shared design doc or amendment — with
+  `--event`, listing the deferrals expiring at the goal's event. A flow waiting on a later one, or
+  a needed task no flow takes, prints with a ⚠ line and exits `1`. It prints and never writes.
+- **`doctor` checks a plan set's flow files** — a generated block whose structure no longer
+  matches the tracker, a task that does not exist or is cancelled, a flow waiting on a later one,
+  a needed task no flow takes and a file with no goal are errors; a goal reached while its status
+  reads `Active`, and a member left waiting on work no flow takes, are warnings. A box flipped
+  mid-run never makes a block stale.
+- **`/kf:plan --goal` — the route to a goal, laid out.** Whatever follows `--goal` is the goal —
+  a design doc, several, or the goal in words — resolved to its target tasks and returned with a
+  proposed grouping, the file's name and, where a deferral expires at it, an event, as one
+  correction pass. Nothing is written before the reply, and a reply that moves the targets brings
+  the new grouping back once more. It writes `docs/flows/FLOW-<GOAL>.md`, generated half
+  included, and changes no task. A goal with a file keeps the rows the person chose; work no task
+  covers stops it, handed to `/kf:plan <TOPIC>` or `/kf:amend`. The pass's block lists the
+  deferrals expiring at the event it proposes.
+- **`/kf:chunk --flow` — a goal's flows run, chunk by chunk.** Every flow in the file's order, or
+  the one named, runs under the rules a phase run has — each chunk to its own worker, a barrier,
+  the conducting session alone writing the tracker. A new `tracker.py wave --flow` cuts the flow's
+  open tasks fresh before each wave. A stale flow file stops the run before anything starts,
+  naming `/kf:plan --goal` to bring it up to date; an open question or a task with no `Read:`
+  stops the wave that would dispatch it; a gate the person runs and a deferral at the goal's
+  event are named in the handoff instead. Phase gates run after each flow, for the phases it
+  closed.
+- **`doctor` warns where a project's `CLAUDE.md` names another plan directory.** It reads the
+  opening sentence bootstrap writes — *This project is planned in …* — in `CLAUDE.md` and in
+  `.claude/CLAUDE.md`, by its first link or, where it has none, its first code span, and
+  compares it with the plan set it reads. The line is a hint, so a mismatch is a warning; a file
+  without the sentence is never reported.
+
+### Changed
+
+- **`/kf:challenge` writes only what you decide.** It still restates the decision, compares it on
+  six axes and always says one of three verdicts, but writes nothing by default. Where the verdict
+  favours the alternative it asks once — adopt it or keep the decision; an upheld verdict asks
+  nothing, and you force the alternative by saying so. An alternative you adopt brings the
+  questions it leaves open, then its record: written by `challenge` where no task changes, and
+  through `/kf:amend`'s preview and consent where one does. An undecided call is put to you, and
+  stays an open question with its default if unanswered. A rejected alternative is recorded when
+  you ask for it while the decision stands, or keep the decision on an undecided call.
+- **One word, one meaning:** *flow* now names only a route toward a goal. The patterns group
+  that used it is retitled *Order*, the design-doc template's section *Design flows that must
+  change* is now *Behaviours that must change*, and the frontend guidance for the security file
+  speaks of *the sign-in sequence*.
+- **Every skill looks for the plan set the same way.** A stop check reads *no plan set found*
+  rather than naming `docs/10-PROGRESS-TRACKER.md`, and stops on two, naming both; `method`
+  applies wherever a plan set is found; each reference and template says once that `docs/` means
+  wherever the plan set lives.
+- **A `docs/` without a tracker is no longer a broken plan set** — it is a project's own docs,
+  and reads as none found (`66`). A directory `--docs` names without its tracker still fails
+  with `1`.
+- **`doctor.py --root DIR` without `--docs` reads the plan set it finds under `DIR`**, where it
+  read `./docs` before.
+- **`tracker.py wave` lists chunks, not single tasks.** A chunk is one to three tasks that share
+  context — a dependency in either direction, intersecting `Writes:`, or the same `Read:` entry —
+  startable only when every open dependency of its members lies inside it. `wave` prints every
+  startable chunk with the reason it was cut and whether it may run beside others or alone, so
+  the sequential run uses it too; the same tracker always cuts the same chunks.
+- **A phase run sends each chunk to its own worker, one at a time, and the session that started
+  it only conducts** — it never runs a task itself. A standing preference asked in the guardrails
+  interview may keep chunks in the session, and a `/kf:chunk <ids>` naming tasks by hand always
+  runs there. A failure inside a chunk stops that chunk at the failed task. The chunk skill's
+  conductor detail moved into `references/orchestration.md`.
+- **Bootstrap names the plan directory in the project's `CLAUDE.md`** — its opening sentence and
+  every link into the plan set carry the directory chosen, as a hint every session reads; the
+  plan set is still found by search.
+- **An already-built project's own documents are copied in, never moved** — on a prototype as on
+  a live system: a spec, older plans, notes or another tool's files go to `docs/_reference/` if
+  still in force and `docs/_prior/` if superseded, each directory with an `INDEX.md` naming every
+  original and the date it was copied. The plan follows the copy, and a new version of the
+  original is a re-baseline. `_reference/` takes its place on the source-of-truth ladder, and a
+  task may read it.
+- **An already-built project is asked what its first tracker covers** — ⭐ the next piece of work
+  and the parts it touches — and what the answer leaves out stays inventoried, marked as waiting,
+  with no tasks. On a live system, what the whole system owes — a drifted environment, a missing
+  gate, an intolerable inherited deferral — opens phase 0 after the map, whatever the focus.
+
+### Fixed
+
+- **`doctor` reads the records of a separate `12-AMENDMENTS` as defined.** It read a record's
+  own heading only at `###` and `####`, so a `12` in its template's shape — each record at
+  `## A-<n> —` — reported every amendment it held as cited and never defined. Only an amendment
+  is read at `##`: a decision or a question written a level too high is still reported.
+- **`doctor` no longer checks a project's own copied documents as plan files.** The copies in
+  `docs/_prior/` and `docs/_reference/` keep their original's links and ids, so `doctor` failed
+  their relative links as dead anchors and read their ids as the plan's. It now reads only each
+  directory's `INDEX.md`; a link from the plan into a copy is still checked, file and fragment,
+  and a `Read:` into `_prior/` is still reported.
+- **Bootstrap no longer writes into a `docs/` that already holds a project's own files.** Where
+  `docs/` holds anything but dot-files, it asks first where the plan set goes: a new directory —
+  `docs-kf/` offered first, only names that are free — or the same `docs/`, once every name the
+  set could write has been checked free; a clash puts the question back. Nothing is overwritten
+  on either answer.
 
 ## [0.1.0] - 2026-11-25
 

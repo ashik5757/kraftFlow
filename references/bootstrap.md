@@ -1,8 +1,9 @@
 # Bootstrap
 
 > **What this file is.** How a project acquires a plan set — the ingest paths, the interview
-> scripts behind each, and the spine every path shares. Load it when **installing the
-> methodology into a project**, whatever that project's starting point.
+> scripts behind each, and the spine every path shares — and, in §8, how a plan set catches up
+> with work done outside it. Load it when **installing the methodology into a project**,
+> whatever that project's starting point, or when the person asks for a refresh.
 >
 > **Path D — adopting a system already deployed and running — inverts enough of this to be a
 > section of its own (§6), and it is never approximated by one of the others.** Path B assumes a
@@ -137,9 +138,58 @@ the answer. Why separate is the default is argued in `references/doc-set.md` §3
 
 | Writes | Never writes |
 |---|---|
-| the derived set in `docs/`, and a `00` row for every number it does not create | **any code, ever** |
-| `CLAUDE.md` | tests |
+| the derived set in `docs/`, and a `00` row for every number it does not create — on a project already built, with copies of its own documents in `docs/_prior/` and `docs/_reference/` (§6) | **any code, ever** |
+| `CLAUDE.md`, naming the directory the set went into | tests |
 | `.claude/settings.json` | configuration beyond its own three outputs |
+
+**`docs/` here means wherever the plan set lives** — the top-level directory holding
+`10-PROGRESS-TRACKER.md` — and a path under it, `docs/_prior/` among them, is relative to that
+directory.
+
+**Where the set goes is settled first — before anything is written, and before the interview.**
+Once no plan set has been found, bootstrap looks at `docs/`:
+
+| `docs/` | What happens |
+|---|---|
+| absent, or holding only dot-files — a `.gitkeep`, an operating-system file | used without asking |
+| holding anything else | **one question:** where does the plan set go? |
+
+With both offered names free, it reads:
+
+> **"`docs/` already holds files of its own. Where does the plan set go?"** —
+> `docs-kf/ (Recommended)`: *a new top-level directory bootstrap creates; `docs/` stays exactly
+> as it is* · `dev-docs/`: *a new top-level directory, under the other name* · `docs/, beside
+> them`: *the same `docs/`, once every name the set writes is checked free*
+
+It is a choice, asked as `references/asking.md` §3 says. **A name of the person's own is a free
+answer** (§4), given in the picker's **Other** row, and it names a top-level directory — the
+only place the set is searched for.
+
+- **On a new directory: it must be new, and only a free name is offered.** `docs-kf/` or
+  `dev-docs/` already holding anything but dot-files is left out of the question, and the next
+  moves up to ⭐ — `dev-docs/ (Recommended)` when `docs-kf/` is taken. **With both taken, the
+  picker offers the first free of `docs-kf-2/`, `docs-kf-3/`, … as `(Recommended)`**, beside the
+  same `docs/`, beside what is there — two options, a name of the person's own through **Other**
+  as always, still before the interview — so every case keeps a ⭐. Free means absent, or holding
+  nothing but dot-files. A name the person types that already holds anything but dot-files is
+  refused — named, and another name asked — so nothing bootstrap writes there lands on something
+  that was there before.
+- **On the same `docs/`: every name the set could write is checked at once** — each numbered
+  file, matched by its two digits as `NN-*.md` for `00` to `15`, since its title moves with the
+  stack (`references/doc-set.md` §4), and `plans/`, `flows/`, `_prior/` and `_reference/`. **A
+  clash names each taken file and directory and puts the directory question back**, the new
+  directory still offered and still ⭐. Checked up front, because a clash found after the
+  interview wastes every answer in it.
+
+**Nothing is overwritten, on either answer.** A person one answer from a plan set is never
+stopped for a name that is taken; they are asked again.
+
+**`CLAUDE.md` names the directory chosen.** Its opening sentence — *this project is planned in
+`docs/`* — the tracker link after it, and the run-path rule's link to `15` are written with the
+directory the question settled, `docs/` or the new one, so every session reads where the plan
+set lives. **The line is a hint, never the authority:** the skills and the plugin's scripts
+still find the plan set by search, and a line that names another directory misleads a reader,
+never a script — `doctor` warns where it does.
 
 > **The project skeleton is task 0.1 of the tracker it just generated, and it goes through the
 > ordinary execution loop like everything else.** Letting the planner also build means the first
@@ -183,7 +233,10 @@ its ability to say *"this is wrong."*
 
 **Procedure**
 
-1. **Inventory the code** → an as-is `02` and `04`.
+1. **Inventory the code** → an as-is `02` and `04`, every module at module level. **Gather the
+   documents beside it** — a spec, older plans, notes, another tool's scaffold — copied, never
+   moved, into `_prior/` or `_reference/` in one correction pass (§6, *What the project already
+   has*). **Then ask what the first tracker covers** (§6, *The mapping interview*).
 2. **Write the target state** — what it *should* be, independent of what it is. As a shape
    settles, load `references/patterns.md` — the failure each choice prevents, and the numbered
    file that records it.
@@ -192,11 +245,17 @@ its ability to say *"this is wrong."*
    the next step.
 5. **List the code the plan does not want.** Each becomes a cancel-or-delete task — **never a
    silent survival.**
-6. **Phase 0 becomes a reconcile phase**: one task per divergence, in both directions.
+6. **Phase 0 becomes a reconcile phase**: one task per divergence, in both directions — **the
+   chosen focus first.**
 
 > **Step 5 is the one teams skip, and it is the one that compounds.** Code the plan does not
 > account for does not stop existing; it keeps being imported, maintained and reasoned about.
 > Deciding deliberately to keep it is fine. **Not deciding is what is expensive.**
+
+**The first tracker's focus decides what the reconcile phase covers.** Its divergences become
+tasks; outside it, each row of the reverse map reads ***not yet reconciled*** and gets no task
+until the person turns to that area and `/kf:plan` adds a phase. That is not step 5's silent
+survival — the row says it waits, where anyone reading the map can see it.
 
 **Interview**
 
@@ -287,13 +346,13 @@ verified it, naming what was checked. Its columns and its crossing rule live wit
 5. **Register what is already known-bad as inherited deferrals**, so it is counted rather than
    carried silently. The form is `references/deferrals.md §5` — `opened by: inherited`, no
    originating task, every other field filled in as usual.
-6. **Absorb the prior artifacts** — a README, a wiki, ADRs, another methodology's tracker, a
-   prior agent rule file — for content, never for authority (*What the project already has*,
-   below).
-7. **Ask only the residue.** Code answers *what*; it never answers *why* or *what next* (*The
-   mapping interview*, below).
-8. **Emit phase 0 as the map, and phase 1 from its findings** — the person's roadmap becomes the
-   phases after it (*The forward plan*, below).
+6. **Gather what the project already has** — its own documents copied into `_prior/` or
+   `_reference/`, never moved; a prior agent rule file absorbed into the `R-#` set — read for
+   content, and never ranked above the plan (*What the project already has*, below).
+7. **Ask only the residue.** Code answers *what*; it never answers *why* or *what next* — and
+   among the residue is what the first tracker covers (*The mapping interview*, below).
+8. **Emit phase 0 as the map, then the system-wide findings, and phase 1 from the focus's own**
+   — the person's roadmap becomes the phases after it (*The forward plan*, below).
 
 **Steps 1–2 are one step in every other path and two here, deliberately.** Collapsing them is how
 a plan ends up describing a default branch that has not been deployed for five weeks.
@@ -317,28 +376,64 @@ it moves a single area to `planned`.
 > register and cost very differently when the area turns out to matter. It is also cheap enough
 > to write for fifty of them in an afternoon, which a `D-#` is not.
 
-### What the project already has — absorbed, then demoted
+### What the project already has — copied, then ranked
 
-A system built under no methodology still has artifacts; one built under a different methodology
-has more. **All of them are read for content and none of them keep authority**, because two
-authorities is the exact condition this whole pattern exists to prevent.
+A system built under no methodology still has documents; one built under a different methodology
+has more. **This holds on Path B as here** — any project already built meets it. **All of them
+are read for content, and none of them outranks the plan**: each is **copied, never moved**, into
+two directories of the plan set — **`_prior/` for what is superseded, `_reference/` for what is
+still in force** — and the ladder in `00` says where each stands. Two authorities with no rank
+between them is the exact condition this whole pattern exists to prevent.
+
+**What is gathered.** Bootstrap proposes the plan-like documents it finds, in three places:
+
+- **the project's own `docs/`** — with a documentation site's sources proposed as **left in
+  place**: they are the product's docs, not the plan's inputs;
+- **top-level markdown**, other than the repository's front-page files — `README`, `LICENSE`,
+  `CHANGELOG` and `CONTRIBUTING` stay where they are, read for content and never copied;
+- **other tools' known folders** — another methodology's plans, a scaffold, a tracker.
+
+**They are presented as one correction pass, and nothing is copied before the reply**
+(`references/asking.md` §6): each document with the place proposed for it — `_reference/`,
+`_prior/`, or left in place. **Where bootstrap cannot tell whether a document is superseded or
+still in force, it proposes `_prior/`**: a superseded copy can neither outrank the plan nor be
+built on quietly, and promoting it is one correction.
 
 | Found | Becomes |
 |---|---|
-| A README, a wiki, scattered design notes | content mined into `01`–`07`; the original moves to `docs/_prior/` |
-| Design records, RFCs, architecture notes | candidate `D-#` entries — **only those still load-bearing**, per the archaeology rule above. The rest stay in `_prior/` as read-only history |
-| Another methodology's plan or tracker | mined for intent and for open work; **its task ids are mapped to new ids, never reused** |
+| A spec still in force | a copy in `_reference/` — **rank 2 on the ladder**, whose upstream-spec line points at the copy |
+| Any other document still in force — a design the code still follows, a contract still honoured | content mined into `01`–`07`; a copy in `_reference/`, **rank 3**, beside inbound docs |
+| Older plans, a wiki's pages, scattered design notes | content mined into `01`–`07`; a copy in `_prior/` |
+| Design records, RFCs, architecture notes | candidate `D-#` entries — **only those still load-bearing**, per the archaeology rule above. Each is copied into `_prior/` as read-only history |
+| Another methodology's plan or tracker | mined for intent and for open work; **its task ids are mapped to new ids, never reused**; a copy in `_prior/` |
 | An issue tracker or backlog | raw material for the forward plan; ids cross-referenced, never imported |
-| A prior agent rule file | **absorbed into the `R-#` set or deleted — never left alongside** |
+| A prior agent rule file | **absorbed into the `R-#` set or deleted — never left alongside, and never copied** |
 
-### `docs/_prior/` — your own past, which is the dangerous kind
+**Each directory keeps an `INDEX.md`, one row per copy: the original's path from the repository
+root, and the date it was copied.** Each copy keeps that path beneath the directory —
+`notes/design.md` is copied to `_prior/notes/design.md` — so two files of one name never collide.
+**The index keeps its name:** a root-level `INDEX.md`, which would land on it, is copied as
+`INDEX.original.md` beside it, and its row in the index says so.
 
-It follows the existing underscore convention — *not ours, reference only* — with one difference
-worth saying out loud: **`_<OtherTeam>/` is somebody else's and reads as somebody else's, while
-`_prior/` is yours.** A team trusts its own old documents by reflex, and nothing about the
-directory name interrupts that. So the ladder in `00` names it as **superseded**, not merely
-inbound, and a `Read:` pointing into it is a defect rather than a shortcut — `doctor` reports it
-as `forbidden-read`, in the bare-path form as well as the linked one.
+**The copy is the version the plan follows.** Bootstrap leaves the project's own documents where
+it found them, and the cost is two copies of each; following the copy is what keeps that from
+becoming two authorities. **An original that changes after it was copied — a new version of the
+spec — is a re-baseline**, through `/kf:amend --rebaseline <spec>` (`references/amend.md` §7).
+Following the original instead would leave the copy going stale with nothing to say so.
+
+### `docs/_prior/` and `docs/_reference/` — your own past, and what still holds
+
+Both follow the underscore convention — *kept beside the plan, never part of it* — and they
+differ in the one way that matters. **`_reference/` holds what is still in force**, and sits on
+the ladder by what it holds: a spec copied there is rank 2, any other document rank 3. **A
+`Read:` may point into it** — *still in force* means a task may read it.
+
+**`_prior/` is your own past, which is the dangerous kind.** `_<OtherTeam>/` is somebody else's
+and reads as somebody else's, while `_prior/` is yours. A team trusts its own old documents by
+reflex, and nothing about the directory name interrupts that. So the ladder in `00` names it as
+**superseded**, not merely inbound, and a `Read:` pointing into it is a defect rather than a
+shortcut — `doctor` reports it as `forbidden-read`, in the bare-path form as well as the linked
+one.
 
 ### Mapping the old ids
 
@@ -376,6 +471,7 @@ of this interview, and it is what keeps it short enough to finish:
 | deployed commit, schema and config drift per environment | whether a signed scope boundary exists — same question, same consequences, as every other path |
 | churn hotspots and ownership, from the repository's own history | milestones and their acceptance conditions |
 | everything it calls and does not own — vendor APIs, devices, other teams' services → the external boundary, and `11` | the reader roles, where `08`, `09` and `12` live, the git rung and the deploy targets |
+| the parts of the system the next work touches, once the person has said what it is | **what the first tracker covers** — below |
 
 Two rules make it survivable:
 
@@ -387,37 +483,58 @@ Two rules make it survivable:
 - **Ask lazily, per area.** Nothing is asked about an area until that area is being mapped —
   which follows directly from authority being earned per area rather than granted globally. **A
   sixty-question opening interview is abandoned on question nine**, and what it leaves behind is
-  a half-filled plan that looks like somebody tried.
+  a half-filled plan that looks like somebody tried. **The first tracker's focus says which area
+  comes first.**
+
+**What the first tracker covers is asked once the system is inferred — on Path B as here — as a
+choice** (`references/asking.md` §3): ⭐ **the work the person means to do next, and the parts of
+the system it touches**; the whole system; or one area they name. On the ⭐, the person says what
+the work is and bootstrap proposes the parts it touches, for correction — the inventory is what
+lets it. **The whole system first is the opening a team abandons in week two**; the next piece of
+work is where the plan pays soonest.
+
+**What the answer leaves out is still inventoried at module level, and its rows say it waits** —
+`observed` in the authority register, ***not yet reconciled*** in Path B's reverse map — **and it
+gets no tasks.** The tracker's counts measure work somebody chose, and the waiting is already
+visible where the inventory keeps it; `/kf:plan` adds a phase when the person turns to an area.
 
 > **The residue is small, and that is the measurable claim.** If the interview is long, the
 > inference pass was lazy — the questions being asked are ones the repository would have answered
 > for free, and every one of them spends the user's patience on something a tool should have
 > read.
 
-### The forward plan — the map's findings are phase 1
+### The forward plan — what the system owes, then what the focus owes
 
 **A mapped system already says most of what has to happen next, and none of it waits for a
-spec.** Once the map is written, **each finding becomes one phase-1 task**:
+spec.** Once the map is written, **each finding becomes one task** — and where it lands depends
+on whether it belongs to the whole system or to one area:
 
-| Finding in the map | Becomes |
-|---|---|
-| an environment the drift map shows drifted — on a commit the default branch does not have, or on a schema or configuration the repository would not give it | a task to **reconcile** that environment |
-| a gate recorded `— n/a: not built` (step 4) | a task to **build** it |
-| an inherited deferral the person triaged as ***intolerable*** | a task that **carries** it, named in the entry's `Carrier:` |
-| a module the inventory found no owner for | a task to **give it one** |
+| Finding in the map | Becomes | Lands in |
+|---|---|---|
+| an environment the drift map shows drifted — on a commit the default branch does not have, or on a schema or configuration the repository would not give it | a task to **reconcile** that environment | **phase 0**, after the map |
+| a gate recorded `— n/a: not built` (step 4) | a task to **build** it | **phase 0**, after the map |
+| an inherited deferral the person triaged as ***intolerable*** | a task that **carries** it, named in the entry's `Carrier:` | **phase 0**, after the map |
+| a module the inventory found no owner for | a task to **give it one** | **phase 1**, where the first tracker's focus reaches it |
+
+**The first three belong to no single area, and they never wait for the focus.** A drifted
+production environment does not wait because the next feature lives elsewhere — so **phase 0 is
+the map, then the system-wide findings, whatever the focus.** **Phase 1 holds only the focus's
+area-bound findings**, such as a module with no owner; one outside the focus is no task yet — its
+area's row still reads `observed`, and it waits with the rest of that area.
 
 **An inherited deferral the person *accepts* is a consent, never a task** — it takes the
 `accepted` status and the `D-#` that records the decision (`references/deferrals.md` §5). An
 environment merely behind the default branch is normal between deploys, and no task either.
 
 Each is an ordinary task — an id, `Deps:`, and a `Read:` list naming where its finding is
-written: the drift map's row, the gate table, the `DEF-#`, the module. **Phase 1 is presented for
-correction with the rest of the map, before anything is written**, as every inference here is.
-**The person supplies only the roadmap** — the interview's *what is next* — and it becomes the
-phases after phase 1.
+written: the drift map's row, the gate table, the `DEF-#`, the module. **Both phases are
+presented for correction with the rest of the map, before anything is written**, as every
+inference here is. **The person supplies only the roadmap** — the interview's *what is next* —
+and it becomes the phases after phase 1.
 
-> **This is what makes phase 1 startable on the day of adoption, with no spec at all.** The
-> findings are work the system already owes, and doing it is how areas move from `observed`
+> **This is what makes the first phases startable on the day of adoption, with no spec at all.**
+> The findings are work the system already owes — the system-wide ones whatever comes next, the
+> focus's before the next work lands on it — and doing it is how areas move from `observed`
 > toward `planned`; the roadmap is the work the person wants, and it lands on a plan that can see
 > what it is standing on.
 
@@ -428,17 +545,95 @@ phases after phase 1.
 | Path | Phase 0 is |
 |---|---|
 | **A** | project skeleton, the run path, and the first module the spec's dependency order allows |
-| **B** | **the reconcile phase** — one task per divergence the reverse map finds (§4, step 4), in both directions |
+| **B** | **the reconcile phase** — one task per divergence the reverse map finds (§4, step 4), in both directions, **within the first tracker's focus**; outside it, the map's rows read *not yet reconciled* and wait |
 | **C** | project skeleton, the run path, and the thinnest end-to-end slice that proves the shape |
-| **D** | **the map** — the inventory, the authority register with every area `observed`, and the drift map in `15`. **Its findings are phase 1** — the environment reconcile tasks, a task per gate that does not exist yet, and the rest of *The forward plan* (§6) |
+| **D** | **the map** — the inventory, the authority register with every area `observed`, and the drift map in `15` — **then the system-wide findings, whatever the focus**: a task to reconcile each drifted environment, one per gate that does not exist yet, one per inherited deferral triaged *intolerable*. **Phase 1 holds only the focus's area-bound findings** (§6, *The forward plan*) |
 
 **Every path's phase 0 contains the declared run path, as task 0.1 or near it.** A project that
 builds its first service before it can run anything has already lost the ability to verify
 anything it builds. On Path D the run path is *recorded* rather than designed — it already
 exists, and writing down the one that is actually used is how a team discovers there are two.
 
-> **Phase 0 of an adopted project is the map, phase 1 is its findings, and only then the
-> roadmap.** A team that adopts this and immediately starts building features on an unmapped
-> system gets the ceremony of the method with none of its protection — and **every unmapped
-> area is a row still reading `observed`**, which is what makes that cost visible instead of
-> merely felt.
+> **Phase 0 of an adopted project is the map and what the whole system owes, phase 1 is what the
+> focus owes, and only then the roadmap.** A team that adopts this and immediately starts
+> building features on an unmapped system gets the ceremony of the method with none of its
+> protection — and **every unmapped area is a row still reading `observed`**, which is what makes
+> that cost visible instead of merely felt.
+
+---
+
+## 8. Refresh — the work done outside the plan
+
+**`/kf:bootstrap --refresh` is the one route by which a plan set absorbs work done outside it** —
+commits that cite no task — **and it runs only when the person asks.** Bootstrap is never invoked
+by the model, so a refresh never runs on an inference, and **nothing else updates the docs for
+such work unasked** (`references/method.md` §3, the first invariant). It is the one exception to
+bootstrap's stop on a plan set found, and it needs exactly one: with none there is nothing to
+refresh, and with two it stops naming both, as it would without the flag. **None of the spine
+runs.**
+
+### What it reads
+
+`tracker.py unplanned` — the plugin's script — lists every commit since its start point that
+cites no task, each with its short sha, date, subject and the files it touched. **The start point
+is derived on every run and stored nowhere:**
+
+| The plan set has | The reading starts |
+|---|---|
+| a refresh entry in its changelog | after the commit the newest one names (`references/tracker.md` §8) |
+| no refresh entry, and a commit citing a task | at the first commit to cite one — where `doctor`'s cross-check begins (`references/operations.md` §2) |
+| neither | after the commit that first added the tracker — everything since the plan existed was made beside it |
+
+**Three kinds of commit are not counted:** a merge, since what it brings is in its parents, which
+are read on their own; a commit citing a task in its `Tasks:` trailer, which is planned work;
+and a commit whose changes all lie inside the plan directory — the plan changing itself, already
+in its own changelog. A commit touching the plan set and anything else is counted, every file
+named.
+
+**It reads git at any rung and never writes**, as `doctor`'s cross-check does. **A non-zero exit
+ends the refresh, its sentence said to the person** — git could not be read, the plan set has no
+history of its own, or no start point can be found — because an empty reading would pass for
+*nothing done outside the plan*. *None since `<sha>`* is an answer: the refresh says so and writes
+nothing.
+
+### What it proposes
+
+**Then it reruns the inventory** (§6, *The inventory*) **over those commits' changes alone** —
+what they add to or change in the modules, the data, the public surface, the jobs, the external
+boundary, the vocabulary and the gates — never over the whole repository again. Code answers
+*what* here as it does at adoption, so the result is inferred and shown, never asked.
+
+**One preview, a row per doc section or module the outside work touched, listing the commits
+behind it** — grouped by what the plan would change, because the person reviews the plan's edits,
+not git's history, and a row per commit would show one module five times. Each row is one of
+three:
+
+| The change | Proposed as |
+|---|---|
+| **adds** only what the plan did not describe — a module, an endpoint, a job, a term | **a doc update** — the section's new text |
+| **contradicts** the plan — a decision, a module's owner, the target shape | **a reconcile task** — absorbing it would quietly overwrite a decision, so the task settles which side moves |
+| makes an **open task** wrong | **handed to `/kf:amend`**, named in the row and never patched in place |
+
+**The preview is a correction pass** (`references/asking.md` §6), and the person corrects either
+way: moves a row from update to task or back, drops one, or names a section it missed. The
+preview as corrected is the one the consent is given against.
+
+### How it lands
+
+**Reconcile tasks form a new phase**, at the next free number, written with its *Phase N
+planned* entry (`references/tracker.md` §8) — the method's route for a pure addition, which the
+burn-up already dates; appended to the open phase, a reconcile task would take a number in a
+phase it has nothing to do with. **Beside it, the refresh's own entry names the last commit
+read** — headed **Refreshed** through `<sha>`, the commit the next refresh starts after. A
+refresh proposing no task writes only its own entry.
+
+**Nothing is written without a typed consent naming that commit** — *"I consent to the refresh
+through `<sha>`"* (`references/asking.md` §5). The sha is unique, checkable against the preview,
+and the one the next refresh starts after; a date would collide twice in a day. A correction
+made after the consent is a new preview and a new ask.
+
+| Writes, on consent | Never writes |
+|---|---|
+| each doc update, in its section | **any code** |
+| the reconcile phase, and its *Phase N planned* entry | **a decision rewritten to match the code** — a contradiction is a task |
+| the refresh's own entry | **an open task's line** — that is `/kf:amend`'s, through its own preview and consent |

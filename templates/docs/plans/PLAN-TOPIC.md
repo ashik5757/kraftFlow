@@ -1,10 +1,10 @@
 # PLAN-<TOPIC>
 
-<!-- Lives in docs/plans/ and keeps the PLAN- prefix. The directory is the authority boundary:
-     00-15 are permanently authoritative; a PLAN- doc expires once its phase ships and becomes
-     history. The prefix stays despite the redundancy, because task lines cite docs by name
-     constantly and "plans/PLAN-REFUNDS.md" is unambiguous in a commit message where
-     "plans/refunds.md" is not. -->
+<!-- Lives in docs/plans/ — docs/ meaning wherever the plan set lives — and keeps the PLAN- prefix.
+     The directory is the authority boundary: 00-15 are permanently authoritative; a PLAN- doc
+     expires once its phase ships and becomes history. The prefix stays despite the redundancy,
+     because task lines cite docs by name constantly and "plans/PLAN-REFUNDS.md" is unambiguous in
+     a commit message where "plans/refunds.md" is not. -->
 
 > **Status: <Active | Shipped in phase <N> | Superseded by <doc>>** · <YYYY-MM-DD>
 >
@@ -83,16 +83,16 @@
 
 ---
 
-## 5. Design flows that must change
+## 5. Behaviours that must change
 
-<!-- One subsection per flow, each labelled with its verb. The label is the information:
+<!-- One subsection per behaviour, each labelled with its verb. The label is the information:
      a reader scanning only the headings should learn the shape of the change. -->
 
-### <Flow> — rewrite
-### <Flow> — inverts
-### <Flow> — new
-### <Flow> — unchanged, and that is the point
-### <Flow> — needs a decision, not just a field
+### <Behaviour> — rewrite
+### <Behaviour> — inverts
+### <Behaviour> — new
+### <Behaviour> — unchanged, and that is the point
+### <Behaviour> — needs a decision, not just a field
 
 <For each: what happens now, what happens after, and what breaks in between.>
 

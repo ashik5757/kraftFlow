@@ -218,6 +218,45 @@ class TestRegisters(unittest.TestCase):
         fs = {"10.md": "the form is `DEF-7` and ```\nDEF-8\n```"}
         self.assertEqual(doctor.check_registers(fs), [])
 
+    def test_amendment_records_of_their_own_file_are_defined_at_level_two(self):
+        """A separate `12-AMENDMENTS` keeps its records at `## A-<n> —`, the
+        level its template writes, where the folded layout keeps them a level
+        deeper. Both define the id."""
+        fs = {"10.md": "Applied A-1, then A-2; A-3 is folded.\n\n### A-3 — folded {#a-3}\n",
+              "12.md": "# 12\n\n## A-1 — a change {#a-1} · 2026-01-01\n\n"
+                       "## **A-2** — another {#a-2} · 2026-01-02\n"}
+        self.assertEqual(doctor.check_registers(fs), [])
+
+    def test_a_folded_record_and_its_own_file_record_are_one_id_twice(self):
+        fs = {"10.md": "### A-1 — a change {#a-1}\n", "12.md": "## A-1 — a change {#a-1}\n"}
+        self.assertEqual(checks(doctor.check_registers(fs)), ["register-duplicate"])
+
+    def test_only_an_amendment_is_defined_at_level_two(self):
+        """No template puts a decision, a question or a deferral at `##`, so
+        one written there is a record a level too high, and stays undefined."""
+        for rid in ("D-1", "Q-1", "DEF-1"):
+            with self.subTest(rid=rid):
+                fs = {"10.md": "See %s.\n" % rid, "08.md": "## %s — too high\n" % rid}
+                found = doctor.check_registers(fs)
+                self.assertEqual(set(checks(found)), {"register-dangling"})
+                self.assertIn("10.md", [f.where for f in found])
+
+    def test_a_twelve_in_the_templates_exact_shape_defines_what_it_holds(self):
+        """The shipped template, copied as it stands into a plan set whose
+        tracker cites its records. Read only at `###` and `####`, every
+        amendment it held was reported as cited and never defined."""
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root, True)
+        docs = os.path.join(root, "docs")
+        os.makedirs(docs)
+        shutil.copy(os.path.join(ROOT, "templates", "docs", "12-AMENDMENTS.md"), docs)
+        with io.open(os.path.join(docs, "10-PROGRESS-TRACKER.md"), "w", encoding="utf-8") as fh:
+            fh.write("# 10\n\n- [x] **1.1** done. _(Amended [A-1](12-AMENDMENTS.md#a-1), "
+                     "then [A-2](12-AMENDMENTS.md#a-2).)_\n")
+        _, found = doctor.run(docs, root)
+        self.assertEqual([str(f) for f in found if f.check.startswith("register")], [])
+        self.assertEqual([str(f) for f in found if f.check == "anchor"], [])
+
 
 # A made-up decision register: one decision retired whole, one retired in
 # part, one untouched, and one whose struck clause was revised rather than
@@ -1195,12 +1234,13 @@ class TestWhereThereIsNoPlanSet(unittest.TestCase):
     """A public clone has no plan set when the repository withholds it, and
     neither has an adopter's repository before `bootstrap`. That is *nothing to
     check*, which a pipeline has to tell from a failed check, so it exits 66 -
-    under `--strict` too. A plan directory that is there without its tracker is
-    a broken one, and it exits 1. **Neither may be a traceback**, and a broken
-    one may no longer pass as *0 file(s) checked*.
+    under `--strict` too. Two plan sets is a question only the person can
+    answer, so it exits 65. A directory `--docs` names that is there without
+    its tracker is a broken one, and it exits 1. **None may be a traceback**,
+    and a broken one may no longer pass as *0 file(s) checked*.
 
-    The script runs as a subprocess in a fresh temporary directory, so `docs`
-    and `.` are the default relative paths and nothing here depends on this
+    The script runs as a subprocess in a fresh temporary directory, so `.` is
+    the default root, the search reads it, and nothing here depends on this
     checkout."""
 
     def setUp(self):
@@ -1227,9 +1267,71 @@ class TestWhereThereIsNoPlanSet(unittest.TestCase):
         for word in words:
             self.assertIn(word, proc.stderr)
 
-    def test_an_absent_plan_directory_is_nothing_to_check_with_a_code_of_its_own(self):
+    def test_no_plan_set_found_is_nothing_to_check_with_a_code_of_its_own(self):
         self.assertOneSentence(self.run_doctor(), 66,
-                               "no plan set at 'docs'", "nothing to check", "/kf:bootstrap")
+                               "no plan set found here", "10-PROGRESS-TRACKER.md",
+                               "nothing to check", "/kf:bootstrap", "--docs")
+
+    def test_a_docs_directory_without_a_tracker_is_a_projects_own_docs(self):
+        """Found by search, a `docs/` with no tracker in it is the project's own
+        documentation - a site, an older plan - and not a broken plan set, even
+        where it holds a file a plan set might."""
+        self.write("docs/index.md", "# Our documentation\n")
+        self.write("docs/13-DEFERRALS.md", REGISTER)
+        for argv in ([], ["--strict"]):
+            with self.subTest(argv=argv):
+                self.assertOneSentence(self.run_doctor(*argv), 66, "no plan set found")
+
+    def test_a_plan_set_in_another_top_level_directory_is_found(self):
+        """Beside a `docs/` that is the project's own, the plan set is read from
+        the directory holding the tracker - and only that one is checked."""
+        self.write("docs/index.md", "# Our documentation\n")
+        self.write("docs/guide.md", "# A guide\n")
+        self.write("plan/10-PROGRESS-TRACKER.md", "# 10\n")
+        proc = self.run_doctor()
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""))
+        self.assertIn("1 file(s) checked · 0 error(s)", proc.stdout)
+
+    def test_two_plan_sets_are_named_and_neither_is_checked(self):
+        """A tracker in `docs/` does not end the search: every top-level
+        directory is checked, `docs/` is named first and the rest in order, and
+        the code is its own - under `--strict` too."""
+        for directory in ("zeta", "docs", "alpha"):
+            self.write(directory + "/10-PROGRESS-TRACKER.md", "# 10\n")
+        expected = self.run_doctor().stderr
+        for argv in ([], ["--strict"]):
+            with self.subTest(argv=argv):
+                proc = self.run_doctor(*argv)
+                self.assertOneSentence(proc, 65, "3 plan sets found here", "--docs")
+                self.assertEqual(proc.stderr, expected)
+        names = [expected.index("'%s'" % d) for d in ("docs", "alpha", "zeta")]
+        self.assertEqual(names, sorted(names), expected)
+
+    def test_docs_names_one_outright_and_nothing_is_searched(self):
+        self.write("docs/10-PROGRESS-TRACKER.md", "# 10\n")
+        self.write("old-plan/10-PROGRESS-TRACKER.md", "# 10\n")
+        self.write("old-plan/01-OVERVIEW.md", "# 01\n")
+        for directory, count in (("docs", 1), ("old-plan", 2)):
+            with self.subTest(docs=directory):
+                proc = self.run_doctor("--docs", directory)
+                self.assertEqual((proc.returncode, proc.stderr), (0, ""))
+                self.assertIn("%d file(s) checked" % count, proc.stdout)
+
+    def test_the_search_reads_the_root_not_the_working_directory(self):
+        """`--root` names the repository, so its top-level directories are the
+        candidates - and the plan set named is a path `--docs` would take."""
+        self.write("docs/10-PROGRESS-TRACKER.md", "# 10\n")
+        self.write("docs/01-OVERVIEW.md", "# 01\n")
+        self.write("app/plan/10-PROGRESS-TRACKER.md", "# 10\n")
+        proc = self.run_doctor("--root", "app")
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""))
+        self.assertIn("1 file(s) checked", proc.stdout)
+        self.write("app/docs/10-PROGRESS-TRACKER.md", "# 10\n")
+        self.assertOneSentence(self.run_doctor("--root", "app"), 65,
+                               "2 plan sets found under 'app', in '%s' and '%s'"
+                               % (os.path.join("app", "docs"), os.path.join("app", "plan")))
+        self.assertOneSentence(self.run_doctor("--root", "nowhere"), 66,
+                               "no plan set found under 'nowhere'")
 
     def test_strict_changes_nothing_when_there_is_nothing_to_check(self):
         """With nothing read there is no warning for `--strict` to promote."""
@@ -1242,25 +1344,249 @@ class TestWhereThereIsNoPlanSet(unittest.TestCase):
         self.assertOneSentence(self.run_doctor("--docs", "plans/here"), 66,
                                "no plan set at 'plans/here'")
 
-    def test_a_plan_directory_without_its_tracker_is_broken_and_fails(self):
-        """The condition is the directory itself. A `docs/` that has lost its
-        tracker is a broken checkout, not a public one - and run on, an empty
-        one passed as *0 file(s) checked, 0 error(s)*."""
+    def test_a_named_plan_directory_without_its_tracker_is_broken_and_fails(self):
+        """Where `--docs` names it, the condition is the directory itself. A
+        plan directory that has lost its tracker is a broken checkout, not a
+        public one - and run on, an empty one passed as *0 file(s) checked,
+        0 error(s)*."""
         os.makedirs(os.path.join(self.dir, "docs"))
         for argv in ([], ["--strict"]):
             with self.subTest(argv=argv):
-                self.assertOneSentence(self.run_doctor(*argv), 1,
+                self.assertOneSentence(self.run_doctor("--docs", "docs", *argv), 1,
                                        "'docs'", "10-PROGRESS-TRACKER.md", "broken")
         self.write("docs/13-DEFERRALS.md", REGISTER)
-        self.assertOneSentence(self.run_doctor(), 1, "10-PROGRESS-TRACKER.md")
+        self.assertOneSentence(self.run_doctor("--docs", "docs"), 1, "10-PROGRESS-TRACKER.md")
 
     def test_a_plan_directory_with_its_tracker_is_checked_as_before(self):
-        """The tracker is the one file required. Everything else a set may
-        lack is a finding, as it was."""
+        """Found in `docs/` by its tracker, the one file required. Everything
+        else a set may lack is a finding, as it was."""
         self.write("docs/10-PROGRESS-TRACKER.md", "# 10\n")
         proc = self.run_doctor()
         self.assertEqual((proc.returncode, proc.stderr), (0, ""))
         self.assertIn("1 file(s) checked · 0 error(s)", proc.stdout)
+
+
+class TestPlanHint(unittest.TestCase):
+    """The opening sentence of a project's CLAUDE.md names where the plan set
+    lives - a hint every session reads, never the authority. doctor warns where
+    it names a directory other than the plan set the run reads, and says
+    nothing where neither `CLAUDE.md` nor `.claude/CLAUDE.md` carries it."""
+
+    LINE = "# CLAUDE.md\n\n**This project is planned in [`%s`](%s).** The plan is the authority.\n"
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root, True)
+
+    def write(self, rel, body):
+        path = os.path.join(self.root, *rel.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with io.open(path, "w", encoding="utf-8") as fh:
+            fh.write(body)
+
+    def plan(self, directory):
+        self.write(directory + "/10-PROGRESS-TRACKER.md", "# 10\n")
+        return os.path.join(self.root, directory)
+
+    def hint(self, docs):
+        return doctor.check_plan_hint(docs, self.root)
+
+    def test_a_line_naming_the_plan_set_is_silent(self):
+        docs = self.plan("dev-docs")
+        self.write("CLAUDE.md", self.LINE % ("dev-docs/", "dev-docs/"))
+        self.assertEqual(self.hint(docs), [])
+
+    def test_a_line_naming_another_directory_warns_naming_both(self):
+        docs = self.plan("dev-docs")
+        self.write("CLAUDE.md", self.LINE % ("docs/", "docs/"))
+        found = self.hint(docs)
+        self.assertEqual([(f.severity, f.check, f.where) for f in found],
+                         [("warn", "plan-hint", "CLAUDE.md")])
+        self.assertIn("'docs/'", found[0].message)
+        self.assertIn("'%s'" % docs, found[0].message)
+
+    def test_where_no_file_carries_the_sentence_nothing_is_said(self):
+        docs = self.plan("dev-docs")
+        self.assertEqual(self.hint(docs), [])
+        self.write("CLAUDE.md", "# Rules\n\nSee [the docs](docs/).\n")
+        self.write(".claude/CLAUDE.md",
+                   "<!-- This project is planned in [`docs/`](docs/). -->\n\n"
+                   "```\nThis project is planned in [`docs/`](docs/).\n```\n")
+        self.assertEqual(self.hint(docs), [])
+
+    def test_the_template_as_it_ships(self):
+        """`templates/CLAUDE.md`, copied as it stands: silent beside a plan set
+        in `docs/`, and a warning beside one put elsewhere with the line left
+        naming `docs/`."""
+        shutil.copy(os.path.join(ROOT, "templates", "CLAUDE.md"), self.root)
+        self.assertEqual(self.hint(self.plan("docs")), [])
+        self.assertEqual(checks(self.hint(self.plan("docs-kf"))), ["plan-hint"])
+
+    def test_the_sentences_first_link_decides(self):
+        """A later link in the same sentence, and the tracker link in the next
+        one, are not what the sentence says the project is planned in."""
+        docs = self.plan("plan")
+        self.write("CLAUDE.md", "This project is planned in [here](plan/) and [there](docs/). "
+                                "Read [the tracker](docs/10-PROGRESS-TRACKER.md).\n")
+        self.assertEqual(self.hint(docs), [])
+        self.write("CLAUDE.md", "This project is planned in the usual place. "
+                                "Read [the tracker](docs/10-PROGRESS-TRACKER.md).\n")
+        self.assertEqual(self.hint(docs), [])
+
+    def test_a_link_to_a_file_inside_the_plan_set_names_it(self):
+        docs = self.plan("plan")
+        self.write("CLAUDE.md", "This project is planned in "
+                                "[its tracker](plan/10-PROGRESS-TRACKER.md#phase-1).\n")
+        self.assertEqual(self.hint(docs), [])
+
+    def test_without_a_link_the_first_code_span_is_read(self):
+        docs = self.plan("docs")
+        self.write(".claude/CLAUDE.md",
+                   "**This project is planned in `docs/`** — built with its own method.\n")
+        self.assertEqual(self.hint(docs), [])
+        self.write(".claude/CLAUDE.md",
+                   "**This project is planned in `dev-docs/`** — built with its own method.\n")
+        self.assertEqual([f.where for f in self.hint(docs)], [".claude/CLAUDE.md"])
+
+    def test_a_link_is_read_both_ways_it_may_have_been_written(self):
+        """In `.claude/CLAUDE.md`, from its own directory, as GitHub follows a
+        click, and from the root, as a session reads the line - a warning only
+        where neither lands in the plan set. A leading slash is the root."""
+        docs = self.plan("docs")
+        for target, warns in (("docs/", False), ("../docs/", False), ("/docs/", False),
+                              ("../plan/", True), ("plan/", True)):
+            with self.subTest(target=target):
+                self.write(".claude/CLAUDE.md", self.LINE % (target, target))
+                self.assertEqual(checks(self.hint(docs)), ["plan-hint"] if warns else [])
+
+    def test_each_file_is_held_to_the_plan_set_on_its_own(self):
+        docs = self.plan("docs")
+        self.write("CLAUDE.md", self.LINE % ("docs/", "docs/"))
+        self.write(".claude/CLAUDE.md", self.LINE % ("old-plan/", "../old-plan/"))
+        self.assertEqual([f.where for f in self.hint(docs)], [".claude/CLAUDE.md"])
+
+    def test_the_plan_set_the_run_reads_is_the_one_compared(self):
+        """Named with `--docs`, another plan set is the one the line is held to."""
+        self.plan("docs")
+        other = self.plan("old-plan")
+        self.write("CLAUDE.md", self.LINE % ("docs/", "docs/"))
+        self.assertEqual(checks(self.hint(other)), ["plan-hint"])
+
+    def test_a_warning_moves_no_exit_code(self):
+        """Through the script: the stale line adds one warning and nothing else
+        - 0 without `--strict` and 1 under it, as every warning."""
+        self.plan("dev-docs")
+
+        def run(*argv):
+            return subprocess.run([sys.executable, SCRIPT] + list(argv), cwd=self.root,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                  encoding="utf-8", errors="replace")
+
+        def summary(proc):
+            return re.search(r"(\d+) error\(s\), (\d+) warning\(s\)", proc.stdout).groups()
+        self.write("CLAUDE.md", self.LINE % ("dev-docs/", "dev-docs/"))
+        right = run()
+        self.write("CLAUDE.md", self.LINE % ("docs/", "docs/"))
+        stale = run()
+        self.assertEqual((right.returncode, stale.returncode, stale.stderr), (0, 0, ""))
+        self.assertNotIn("plan-hint", right.stdout)
+        self.assertIn("plan-hint", stale.stdout)
+        self.assertIn("'dev-docs'", stale.stdout)
+        errors, warns = summary(right)
+        self.assertEqual(summary(stale), (errors, str(int(warns) + 1)))
+        self.assertEqual(run("--strict").returncode, 1)
+
+
+# A project's own spec at its repository root, as bootstrap found it: its links
+# resolve from there, and its ids are its own numbering, not the plan's.
+ORIGINAL_SPEC = """# Shortener spec
+
+## Auth
+
+Callers sign in as [the API describes](src/api.md); setup is in
+[the README](README.md#install). See D-7 and DEF-3 for why, and A-9 for the change.
+"""
+
+
+class TestCopiesBesideTheSet(unittest.TestCase):
+    """Bootstrap copies a project's own documents into `_prior/` and
+    `_reference/`, each listed in an INDEX.md the plan writes. A copy keeps
+    its original's links and ids, so it is never read as a plan file - only
+    each index is - and a link into a copy is still held to its anchors."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.docs = os.path.join(self.root, "docs")
+        self.write("README.md", "# Shortener\n\n## Install\n")
+        self.write("src/api.md", "# API\n")
+        self.write("SPEC.md", ORIGINAL_SPEC)
+        self.write("docs/10-PROGRESS-TRACKER.md", "# 10\n")
+        self.write("docs/_reference/SPEC.md", ORIGINAL_SPEC)
+        self.write("docs/_reference/notes/design.md", "# Design\n\n## Scope\n\nSee [x](../x.md).\n")
+        self.write("docs/_reference/INDEX.md",
+                   "# Copies in force\n\n| Copy | Original | Copied |\n|---|---|---|\n"
+                   "| [SPEC.md](SPEC.md) | `SPEC.md` | 2026-11-26 |\n")
+        self.write("docs/_prior/OLD-PLAN.md",
+                   "# Old plan\n\nPhase 1 is in [the old tracker](plans/tracker.md#phase-1); "
+                   "Q-4 stays open.\n")
+        self.write("docs/_prior/INDEX.md",
+                   "# Superseded copies\n\n| Copy | Original | Copied |\n|---|---|---|\n"
+                   "| [OLD-PLAN.md](OLD-PLAN.md) | `OLD-PLAN.md` | 2026-11-26 |\n")
+
+    def write(self, rel, body):
+        path = os.path.join(self.root, *rel.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with io.open(path, "w", encoding="utf-8") as fh:
+            fh.write(body)
+
+    def errors(self):
+        _, found = doctor.run(self.docs, self.root)
+        return [str(f) for f in found if f.severity == "error"]
+
+    def test_a_copy_whose_links_resolve_only_from_its_originals_place_is_not_checked(self):
+        """The copy's links resolve from the repository root, where its
+        original lives, and not from `_reference/` - the fixture says so before
+        the check does - and its ids are its own. Read as plan files, the two
+        copies were three anchor errors and four undefined ids; read as copies,
+        none."""
+        for rel in ("src/api.md", "README.md"):
+            self.assertTrue(os.path.exists(os.path.join(self.root, rel)))
+            self.assertFalse(os.path.exists(os.path.join(self.docs, "_reference", rel)))
+        self.assertEqual(self.errors(), [])
+
+    def test_only_each_index_is_read_from_the_two_directories(self):
+        self.write("docs/plans/PLAN-AUTH.md", "# Plan\n")
+        self.write("docs/_payments/CONTRACT.md", "# Inbound\n")
+        self.assertEqual(sorted(doctor.collect(self.docs)),
+                         ["10-PROGRESS-TRACKER.md", "_payments/CONTRACT.md",
+                          "_prior/INDEX.md", "_reference/INDEX.md", "plans/PLAN-AUTH.md"])
+
+    def test_an_index_is_a_plan_file_and_held_to_its_links_and_ids(self):
+        self.write("docs/_prior/INDEX.md",
+                   "# Superseded copies\n\n[gone](GONE.md) is D-99's.\n")
+        errors = self.errors()
+        self.assertEqual(len(errors), 2, errors)
+        self.assertTrue(all("_prior/INDEX.md" in e for e in errors), errors)
+        self.assertEqual(sorted(e.split()[1] for e in errors), ["anchor", "register-dangling"])
+
+    def test_a_read_into_prior_is_still_reported(self):
+        self.write("docs/10-PROGRESS-TRACKER.md",
+                   "# 10\n\n- [ ] **1.1** Port the auth.\n"
+                   "  - **Deps:** — · **Read:** [old plan](_prior/OLD-PLAN.md) (phase 1)\n")
+        self.assertIn("forbidden-read", " ".join(self.errors()))
+
+    def test_a_link_into_a_copy_is_still_held_to_its_anchors(self):
+        """Read for the anchors a plan file's link names - at any depth, where
+        only a copy one level in was read before."""
+        self.write("docs/10-PROGRESS-TRACKER.md",
+                   "# 10\n\nSee [auth](_reference/SPEC.md#auth), [scope]"
+                   "(_reference/notes/design.md#scope), [gone](_reference/SPEC.md#gone) "
+                   "and [none](_reference/notes/design.md#none).\n")
+        found = doctor.check_anchors(doctor.collect(self.docs), self.docs)
+        self.assertEqual(sorted(f.message for f in found),
+                         ["_reference/SPEC.md#gone does not exist",
+                          "_reference/notes/design.md#none does not exist"])
 
 
 # -- seeded repositories ------------------------------------------------------
@@ -1426,6 +1752,21 @@ class TestCommitCitations(SeededRepository, unittest.TestCase):
                 self.assertEqual(findings, [])
                 self.assertEqual(len(notes), 1)
                 self.assertIn("has no history of its own", notes[0])
+
+    def test_the_commits_after_a_start_read_a_citation_as_the_cross_check_does(self):
+        """`tracker.py unplanned` reads commits through `commits_after`, and a
+        citation must mean one thing to both: two trailers, commas and all."""
+        first = self.commit("2026-01-01", "the start")
+        self.commit("2026-01-02", "two trailers", "Tasks: 1.1, 1.2\nTasks: 1.3")
+        self.commit("2026-01-03", "no trailer, naming 1.4 in prose")
+        after = doctor.commits_after(self.root, first)
+        self.assertEqual([(c.subject, c.ids, c.files, c.merge) for c in after],
+                         [("two trailers", ["1.1", "1.2", "1.3"], [], False),
+                          ("no trailer, naming 1.4 in prose", [], [], False)])
+        self.assertEqual([c.ids for c in after if c.ids],
+                         [ids for _sha, _when, ids in doctor.citing_commits(self.root)])
+        self.assertEqual(doctor.commit_named(self.root, first[:7])[0], first)
+        self.assertEqual(doctor.commit_named(self.root, "0000000"), ())
 
     def test_git_unreadable_is_reported_rather_than_passed(self):
         """The precedent the published-file check set: a check that did not
@@ -1676,7 +2017,8 @@ class TestDefaultBranchUnresolved(DriftRepository, unittest.TestCase):
 
 class TestTheDriftSection(unittest.TestCase):
     """`15` gains its section at the end - its numbers are cited, so nothing
-    is inserted - and the plan sets that carry it say why it is empty."""
+    is inserted. The worked example's says why it is empty; this plan's
+    holds what its first release reached."""
 
     def sections(self, path):
         with io.open(path, encoding="utf-8") as fh:
@@ -1695,12 +2037,19 @@ class TestTheDriftSection(unittest.TestCase):
         self.assertEqual(numbers[-1], "8")
         self.assertEqual(doctor.environment_rows({"15-DEPLOYMENT.md": text}), ([], []))
 
-    def test_this_plan_carries_it_with_no_row(self):
+    def test_this_plan_carries_it_and_every_row_is_read(self):
+        """This plan's deploy record and its environments hold rows from the
+        first release on; each is read, and each names a commit."""
         if not os.path.isdir(PLAN_SET):
             self.skipTest(NO_PLAN_SET)
         text, numbers = self.sections(os.path.join(PLAN_SET, "15-DEPLOYMENT.md"))
         self.assertEqual(numbers[-1], "8")
-        self.assertEqual(doctor.environment_rows({"15-DEPLOYMENT.md": text}), ([], []))
+        observed, deployed = doctor.environment_rows({"15-DEPLOYMENT.md": text})
+        self.assertTrue(observed and deployed)
+        for env, date, commit, failed in observed + deployed:
+            self.assertRegex(date, r"^\d{4}-\d{2}-\d{2}$")
+            if not failed:
+                self.assertRegex(commit, r"^[0-9a-f]{7,40}$")
 
 
 if __name__ == "__main__":

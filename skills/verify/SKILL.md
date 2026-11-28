@@ -34,7 +34,8 @@ gate is a command and a gate runner is a shell.** Either could reach source.
 
 So the rest is a standing refusal with a visible trace:
 
-- **Every file this skill edits is inside `docs/`.** No exception, and no "just this once".
+- **Every file this skill edits is inside `docs/`** — wherever the plan set lives. No exception,
+  and no "just this once".
 - **The finish names every file touched.** A `verify` run listing a source file is a defect you
   can see without reading anything.
 - A fix belongs to `/kf:chunk`, against a task with a box and an as-built note of its own.

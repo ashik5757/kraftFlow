@@ -53,6 +53,12 @@ annotation       := "**" key ":** " value
 key              := "Deps" | "Read" | "Gates" | "Writes" | "Blast" | "Rollback"
 ```
 
+**A task an amendment added carries that amendment after its id**, as the title's first words —
+`- [ ] **<id>** ([A-n](#a-n)) <title>` — so a reader sees where it came from, and a proposed
+grouping of a goal's flows can gather the tasks one amendment added. Where a line carries no
+such tag, the amendment record's blend table stands in: its *Added* column names the tasks it
+added.
+
 ### Where a value ends — SENTENCE-END {#sentence-end}
 
 **A bounded value runs to the first `.` followed by whitespace or the end of the note block.** A
@@ -394,6 +400,12 @@ stale rather than quietly wrong**:
 |---|---|---|
 | `critical-path` | the longest chain, the startable set, the blocked set with blockers named | `tracker.py graph` |
 | `chart` | the burn-up over time: done, implemented (done plus unverified), and scope — **the tasks not cancelled, as they stood at each point** | `tracker.py chart` |
+| `flows` | a goal's flows — each one's waves and chunks, the arrows, what must be resolved first, and how they were computed — **in the goal's flow file under `docs/flows/`, not in the tracker**; every member laid out, done ones marked, so only a change of structure makes it stale | `tracker.py flow` |
+
+**`flows` is the one block kept outside the tracker**, because a goal is not a task and changes on
+its own schedule; its rules are `references/orchestration.md` §7. **`docs/` here means wherever
+the plan set lives** — the top-level directory holding `10-PROGRESS-TRACKER.md` — and
+`docs/flows/` is relative to that directory.
 
 **Scope is the total as it stood, never the total today drawn at every point.** Drawn that way
 the line is flat across the whole history, and the failure is silent: a flat line reads as a plan
@@ -457,6 +469,21 @@ only place that date is written down, and `chart` reads it: at this entry the sc
 N's tasks (§7). **A phase planned without it is drawn as present from before the changelog
 began** — the scope line runs high by the size of the phase at every earlier point, nothing
 raises, and the chart reads as a plan that always held work it gained late.
+
+A refresh — `/kf:bootstrap --refresh`, the plan catching up with work done outside it — gets an
+entry of its own too, headed with the last commit it read, as the short sha that
+`tracker.py unplanned` printed:
+
+```markdown
+### <YYYY-MM-DD> — **Refreshed** through `<sha>`: <the headline>
+```
+
+**This heading is the only record of where a refresh stopped**, and `tracker.py unplanned` reads
+it: the next refresh starts after the commit the newest one names, so the start point is derived
+from the changelog and stored nowhere else. The sha sits in backticks right after *through*, and
+nothing else in the heading names a commit. A refresh whose reconcile tasks form a new phase
+writes that phase's *Phase N planned* entry beside this one; a refresh that found nothing writes
+neither.
 
 ---
 

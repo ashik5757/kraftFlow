@@ -33,6 +33,10 @@ against it: a change that makes task lines less self-contained is a regression, 
 looks. The practical payoff is that context windows stay small and work stays resumable — across
 sessions, across agents, and across months.
 
+**`docs/` here means wherever the plan set lives** — the top-level directory holding
+`10-PROGRESS-TRACKER.md`, found by search (`references/doc-set.md` §1) — and a path under it,
+`docs/_prior/` among them, is relative to that directory.
+
 ---
 
 ## 2. The source-of-truth ladder
@@ -43,7 +47,9 @@ reading. Every project declares its own ladder in `00-README`, in this shape:
 ```
 1. docs/ (this plan)              <- wins over everything below
 2. <the upstream spec, with its version and date>
+                                  <- on a project already built, its copy in docs/_reference/
 3. docs/_<OtherTeam>/             <- inbound, read-only, reconciled against
+   docs/_reference/               <- the project's own documents still in force, copied in
 4. the existing prototype code    <- reference scaffold only; where it disagrees, the plan wins
 5. vendor / framework docs
 ```
@@ -52,13 +58,23 @@ reading. Every project declares its own ladder in `00-README`, in this shape:
 > authoritative. Without that rank the plan degrades into a description of whatever was already
 > built, and loses the one thing it was for: the ability to say **"this is wrong."**
 
+**`docs/_reference/` sits by what it holds.** A project already built brings documents of its
+own, copied into the plan set rather than moved (`references/bootstrap.md` §6). **A spec copied
+there is rank 2** — the line points at the copy, which is the version the plan follows — and
+**any other document still in force is rank 3**, beside inbound docs. **A `Read:` may point into
+it**: *still in force* means a task may read it.
+
 ### What is never authoritative
 
 | Location | Means | Rule |
 |---|---|---|
 | `temp/` | Scratch — prompts, gap analyses, one-off notes. | Nothing here is authoritative. The docs supersede it explicitly, and a `Read:` may never point into it. |
 | `docs/_<OtherTeam>/` | Inbound from a team whose docs you consume but do not own. | Read-only. Quoted and reconciled against, never edited. |
-| `docs/_prior/` | **Your own past** — what the project used before it adopted this method. | Superseded on adoption. More dangerous than another team's docs *precisely because it is yours*, so the ladder names it as superseded and `doctor` flags any `Read:` into it. |
+| `docs/_prior/` | **Your own past** — what the project used before it adopted this method, copied in and superseded. | Superseded on adoption. More dangerous than another team's docs *precisely because it is yours*, so the ladder names it as superseded and `doctor` flags any `Read:` into it. |
+
+`docs/_reference/` is not in this table: what it holds is still in force, and the ladder ranks
+it. **Where bootstrap could not tell which a document was, its copy went to `_prior/`** — a
+superseded copy cannot be built on quietly, and promoting it is one move.
 
 ### The brownfield inversion
 
@@ -101,7 +117,9 @@ ignoring it.
 
 1. **The docs are the authority; the code is its output.** A doc that disagrees with the code is
    a defect, and it is fixed **in the same change**, not added to a list. Docs corrected later
-   are docs corrected never.
+   are docs corrected never. **Who starts the fix is where the change was made:** inside a task,
+   the task, in the same change; outside one — a commit citing no task — the person, through
+   `/kf:bootstrap --refresh`, and nothing else updates the docs for that work unasked.
 2. **Never answer a design question silently.** A resolved choice becomes a `D-#`; an unresolved
    one becomes a `Q-#` carrying a **⭐ recommended default**, so no task is ever blocked waiting
    for an answer. A choice made in conversation and written nowhere will be re-made differently
