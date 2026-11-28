@@ -1497,6 +1497,98 @@ class TestPlanHint(unittest.TestCase):
         self.assertEqual(run("--strict").returncode, 1)
 
 
+# A project's own spec at its repository root, as bootstrap found it: its links
+# resolve from there, and its ids are its own numbering, not the plan's.
+ORIGINAL_SPEC = """# Shortener spec
+
+## Auth
+
+Callers sign in as [the API describes](src/api.md); setup is in
+[the README](README.md#install). See D-7 and DEF-3 for why, and A-9 for the change.
+"""
+
+
+class TestCopiesBesideTheSet(unittest.TestCase):
+    """Bootstrap copies a project's own documents into `_prior/` and
+    `_reference/`, each listed in an INDEX.md the plan writes. A copy keeps
+    its original's links and ids, so it is never read as a plan file - only
+    each index is - and a link into a copy is still held to its anchors."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.docs = os.path.join(self.root, "docs")
+        self.write("README.md", "# Shortener\n\n## Install\n")
+        self.write("src/api.md", "# API\n")
+        self.write("SPEC.md", ORIGINAL_SPEC)
+        self.write("docs/10-PROGRESS-TRACKER.md", "# 10\n")
+        self.write("docs/_reference/SPEC.md", ORIGINAL_SPEC)
+        self.write("docs/_reference/notes/design.md", "# Design\n\n## Scope\n\nSee [x](../x.md).\n")
+        self.write("docs/_reference/INDEX.md",
+                   "# Copies in force\n\n| Copy | Original | Copied |\n|---|---|---|\n"
+                   "| [SPEC.md](SPEC.md) | `SPEC.md` | 2026-11-26 |\n")
+        self.write("docs/_prior/OLD-PLAN.md",
+                   "# Old plan\n\nPhase 1 is in [the old tracker](plans/tracker.md#phase-1); "
+                   "Q-4 stays open.\n")
+        self.write("docs/_prior/INDEX.md",
+                   "# Superseded copies\n\n| Copy | Original | Copied |\n|---|---|---|\n"
+                   "| [OLD-PLAN.md](OLD-PLAN.md) | `OLD-PLAN.md` | 2026-11-26 |\n")
+
+    def write(self, rel, body):
+        path = os.path.join(self.root, *rel.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with io.open(path, "w", encoding="utf-8") as fh:
+            fh.write(body)
+
+    def errors(self):
+        _, found = doctor.run(self.docs, self.root)
+        return [str(f) for f in found if f.severity == "error"]
+
+    def test_a_copy_whose_links_resolve_only_from_its_originals_place_is_not_checked(self):
+        """The copy's links resolve from the repository root, where its
+        original lives, and not from `_reference/` - the fixture says so before
+        the check does - and its ids are its own. Read as plan files, the two
+        copies were three anchor errors and four undefined ids; read as copies,
+        none."""
+        for rel in ("src/api.md", "README.md"):
+            self.assertTrue(os.path.exists(os.path.join(self.root, rel)))
+            self.assertFalse(os.path.exists(os.path.join(self.docs, "_reference", rel)))
+        self.assertEqual(self.errors(), [])
+
+    def test_only_each_index_is_read_from_the_two_directories(self):
+        self.write("docs/plans/PLAN-AUTH.md", "# Plan\n")
+        self.write("docs/_payments/CONTRACT.md", "# Inbound\n")
+        self.assertEqual(sorted(doctor.collect(self.docs)),
+                         ["10-PROGRESS-TRACKER.md", "_payments/CONTRACT.md",
+                          "_prior/INDEX.md", "_reference/INDEX.md", "plans/PLAN-AUTH.md"])
+
+    def test_an_index_is_a_plan_file_and_held_to_its_links_and_ids(self):
+        self.write("docs/_prior/INDEX.md",
+                   "# Superseded copies\n\n[gone](GONE.md) is D-99's.\n")
+        errors = self.errors()
+        self.assertEqual(len(errors), 2, errors)
+        self.assertTrue(all("_prior/INDEX.md" in e for e in errors), errors)
+        self.assertEqual(sorted(e.split()[1] for e in errors), ["anchor", "register-dangling"])
+
+    def test_a_read_into_prior_is_still_reported(self):
+        self.write("docs/10-PROGRESS-TRACKER.md",
+                   "# 10\n\n- [ ] **1.1** Port the auth.\n"
+                   "  - **Deps:** — · **Read:** [old plan](_prior/OLD-PLAN.md) (phase 1)\n")
+        self.assertIn("forbidden-read", " ".join(self.errors()))
+
+    def test_a_link_into_a_copy_is_still_held_to_its_anchors(self):
+        """Read for the anchors a plan file's link names - at any depth, where
+        only a copy one level in was read before."""
+        self.write("docs/10-PROGRESS-TRACKER.md",
+                   "# 10\n\nSee [auth](_reference/SPEC.md#auth), [scope]"
+                   "(_reference/notes/design.md#scope), [gone](_reference/SPEC.md#gone) "
+                   "and [none](_reference/notes/design.md#none).\n")
+        found = doctor.check_anchors(doctor.collect(self.docs), self.docs)
+        self.assertEqual(sorted(f.message for f in found),
+                         ["_reference/SPEC.md#gone does not exist",
+                          "_reference/notes/design.md#none does not exist"])
+
+
 # -- seeded repositories ------------------------------------------------------
 #
 # The commit convention is proved on throwaway repositories and never on this

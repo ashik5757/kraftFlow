@@ -84,7 +84,10 @@ it was copied. Each copy keeps that path beneath its directory, so two files of 
 collide — except a root-level `INDEX.md`, copied as `INDEX.original.md` so the index keeps its
 name, with its row saying so. **`_reference/` sits on the ladder by what it holds** — a spec at rank 2, anything else
 at rank 3 — and a `Read:` may point into it; **`_prior/` is superseded**, and a `Read:` into it is
-a defect `doctor` reports (`references/method.md` §2, `references/bootstrap.md` §6).
+a defect `doctor` reports (`references/method.md` §2, `references/bootstrap.md` §6). **`doctor`
+reads each `INDEX.md` and none of the copies:** a copy keeps its original's links and ids,
+written for another place and another register, so a link into one is checked for its file and
+its anchor, and the copy itself never.
 
 **None of the four outranks the tracker. Where a flow file disagrees with it, the file is stale**
 — it is regenerated, and the tracker is never edited to match.

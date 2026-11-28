@@ -114,6 +114,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   own heading only at `###` and `####`, so a `12` in its template's shape — each record at
   `## A-<n> —` — reported every amendment it held as cited and never defined. Only an amendment
   is read at `##`: a decision or a question written a level too high is still reported.
+- **`doctor` no longer checks a project's own copied documents as plan files.** The copies in
+  `docs/_prior/` and `docs/_reference/` keep their original's links and ids, so `doctor` failed
+  their relative links as dead anchors and read their ids as the plan's. It now reads only each
+  directory's `INDEX.md`; a link from the plan into a copy is still checked, file and fragment,
+  and a `Read:` into `_prior/` is still reported.
 - **Bootstrap no longer writes into a `docs/` that already holds a project's own files.** Where
   `docs/` holds anything but dot-files, it asks first where the plan set goes: a new directory —
   `docs-kf/` offered first, only names that are free — or the same `docs/`, once every name the

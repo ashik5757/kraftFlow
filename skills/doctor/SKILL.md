@@ -14,6 +14,10 @@ argument-hint: "[--strict]"
 Where `tracker.py lint` checks one file against a grammar, `doctor` checks **the set against its
 own claims** — the things that are individually valid and collectively wrong.
 
+It reads the plan set's files and those one level into each directory beside them — **never the
+copies in `_prior/` and `_reference/`**, which keep their original's links and ids. Each one's
+`INDEX.md` is a plan file, and a copy is read only for the anchor a link into it names.
+
 ## Run it
 
 ```

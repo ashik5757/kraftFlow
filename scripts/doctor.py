@@ -275,8 +275,27 @@ def find_plan_set(root):
     return paths[0]
 
 
+# Beside the set, bootstrap copies a project's own documents into two
+# directories - what is superseded into `_prior/`, what is still in force into
+# `_reference/` - each with an INDEX.md the plan writes. A copy was written for
+# its original's place, not the plan set's: its relative links resolve from
+# there, and its ids belong to another register. So only each index is read as
+# a plan file, and a copy is read only where a plan file links into it, for the
+# anchors that link may name.
+COPY_DIRS = ("_prior", "_reference")
+COPY_INDEX = "INDEX.md"
+
+
+def copied(key):
+    """True where a path relative to the plan directory, `/`-separated, lies
+    inside one of the directories that hold a project's own copies."""
+    return key.split("/", 1)[0] in COPY_DIRS
+
+
 def collect(docs):
-    """Return {relative path: text} for every markdown file in the plan set.
+    """Return {relative path: text} for every markdown file in the plan set:
+    the files at its top and those one level into each directory beside them,
+    but the copies in `_prior/` and `_reference/`, whose INDEX.md alone is read.
 
     `docs` is the plan directory, found by search or named by `--docs`.
     **Named and absent, there is nothing to check**, and it exits EX_NOINPUT
@@ -300,7 +319,7 @@ def collect(docs):
         full = os.path.join(docs, name)
         if os.path.isdir(full):
             for sub in sorted(os.listdir(full)):
-                if sub.endswith(".md"):
+                if sub.endswith(".md") and (name not in COPY_DIRS or sub == COPY_INDEX):
                     out[name + "/" + sub] = read(os.path.join(full, sub))
         elif name.endswith(".md"):
             out[name] = read(full)
@@ -315,9 +334,11 @@ SHIPPED_ANCHOR = ("GitHub renders no such anchor there — a shipped file is rea
 
 
 def check_anchors(files, docs):
+    """Every link's file and fragment. A file the set does not read - one that
+    ships, or a copy beside the set - is read for the anchors a link names."""
     out = []
     cache = dict((n, anchors_of(t)) for n, t in files.items())
-    shipped = {}
+    unread = {}
     for name, text in files.items():
         for href in LINK.findall(strip_code(text)):
             if href.startswith(("http://", "https://", "mailto:")):
@@ -334,12 +355,13 @@ def check_anchors(files, docs):
                 if not os.path.exists(os.path.join(docs, target)):
                     out.append(Finding("error", "anchor", name,
                                        "%s does not exist" % href))
-                elif frag and leaves_plan_set(target):
-                    if key not in shipped:
-                        shipped[key] = link_anchors(docs, target)
-                    if shipped[key] is not None and frag not in shipped[key]:
+                elif frag and (leaves_plan_set(target) or copied(key)):
+                    if key not in unread:
+                        unread[key] = link_anchors(docs, target)
+                    if unread[key] is not None and frag not in unread[key]:
+                        why = ": " + SHIPPED_ANCHOR if leaves_plan_set(target) else ""
                         out.append(Finding("error", "anchor", name, "%s#%s does not "
-                                           "exist: %s" % (path, frag, SHIPPED_ANCHOR)))
+                                           "exist%s" % (path, frag, why)))
                 continue
             if frag and frag not in cache[key]:
                 out.append(Finding("error", "anchor", name,
