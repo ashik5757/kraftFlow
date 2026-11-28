@@ -218,6 +218,45 @@ class TestRegisters(unittest.TestCase):
         fs = {"10.md": "the form is `DEF-7` and ```\nDEF-8\n```"}
         self.assertEqual(doctor.check_registers(fs), [])
 
+    def test_amendment_records_of_their_own_file_are_defined_at_level_two(self):
+        """A separate `12-AMENDMENTS` keeps its records at `## A-<n> —`, the
+        level its template writes, where the folded layout keeps them a level
+        deeper. Both define the id."""
+        fs = {"10.md": "Applied A-1, then A-2; A-3 is folded.\n\n### A-3 — folded {#a-3}\n",
+              "12.md": "# 12\n\n## A-1 — a change {#a-1} · 2026-01-01\n\n"
+                       "## **A-2** — another {#a-2} · 2026-01-02\n"}
+        self.assertEqual(doctor.check_registers(fs), [])
+
+    def test_a_folded_record_and_its_own_file_record_are_one_id_twice(self):
+        fs = {"10.md": "### A-1 — a change {#a-1}\n", "12.md": "## A-1 — a change {#a-1}\n"}
+        self.assertEqual(checks(doctor.check_registers(fs)), ["register-duplicate"])
+
+    def test_only_an_amendment_is_defined_at_level_two(self):
+        """No template puts a decision, a question or a deferral at `##`, so
+        one written there is a record a level too high, and stays undefined."""
+        for rid in ("D-1", "Q-1", "DEF-1"):
+            with self.subTest(rid=rid):
+                fs = {"10.md": "See %s.\n" % rid, "08.md": "## %s — too high\n" % rid}
+                found = doctor.check_registers(fs)
+                self.assertEqual(set(checks(found)), {"register-dangling"})
+                self.assertIn("10.md", [f.where for f in found])
+
+    def test_a_twelve_in_the_templates_exact_shape_defines_what_it_holds(self):
+        """The shipped template, copied as it stands into a plan set whose
+        tracker cites its records. Read only at `###` and `####`, every
+        amendment it held was reported as cited and never defined."""
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root, True)
+        docs = os.path.join(root, "docs")
+        os.makedirs(docs)
+        shutil.copy(os.path.join(ROOT, "templates", "docs", "12-AMENDMENTS.md"), docs)
+        with io.open(os.path.join(docs, "10-PROGRESS-TRACKER.md"), "w", encoding="utf-8") as fh:
+            fh.write("# 10\n\n- [x] **1.1** done. _(Amended [A-1](12-AMENDMENTS.md#a-1), "
+                     "then [A-2](12-AMENDMENTS.md#a-2).)_\n")
+        _, found = doctor.run(docs, root)
+        self.assertEqual([str(f) for f in found if f.check.startswith("register")], [])
+        self.assertEqual([str(f) for f in found if f.check == "anchor"], [])
+
 
 # A made-up decision register: one decision retired whole, one retired in
 # part, one untouched, and one whose struck clause was revised rather than

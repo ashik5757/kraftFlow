@@ -105,6 +105,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`doctor` reads the records of a separate `12-AMENDMENTS` as defined.** It read a record's
+  own heading only at `###` and `####`, so a `12` in its template's shape — each record at
+  `## A-<n> —` — reported every amendment it held as cited and never defined. Only an amendment
+  is read at `##`: a decision or a question written a level too high is still reported.
 - **Bootstrap no longer writes into a `docs/` that already holds a project's own files.** Where
   `docs/` holds anything but dot-files, it asks first where the plan set goes: a new directory —
   `docs-kf/` offered first, only names that are free — or the same `docs/`, once every name the

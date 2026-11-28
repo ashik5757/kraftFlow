@@ -494,6 +494,16 @@ def check_authority_register(files):
     return out
 
 
+# A record's own heading defines its id: `### <id> —` or `#### <id> —` where a
+# register keeps its records, and `## A-<n> —` as well, which is where a
+# `12-AMENDMENTS` of its own keeps them - the level its template writes and
+# tracker.py reads, one level above the folded layout's `### A-<n>`. Only an
+# amendment takes `##`: no template puts another register's records there, so a
+# decision or a question written a level too high stays undefined and is
+# reported rather than quietly accepted.
+RECORD_HEADING = re.compile(r"^(?:#{3,4}\s+\**([A-Z]+-\d+)|##\s+\**(A-\d+))\**\s*—", re.M)
+
+
 def check_registers(files):
     """Every register id cited in prose must exist, and none may be defined twice."""
     out = []
@@ -501,8 +511,8 @@ def check_registers(files):
     for name, text in files.items():
         for m in re.finditer(r"\|\s*\*\*([A-Z]+-\d+)\*\*\s*\|", text):
             defined.setdefault(m.group(1), []).append(name)
-        for m in re.finditer(r"^#{3,4}\s+\**([A-Z]+-\d+)\**\s*—", text, re.M):
-            defined.setdefault(m.group(1), []).append(name)
+        for m in RECORD_HEADING.finditer(text):
+            defined.setdefault(m.group(1) or m.group(2), []).append(name)
 
     for rid, where in sorted(defined.items()):
         if len(where) > 1 and len(set(where)) > 1:
