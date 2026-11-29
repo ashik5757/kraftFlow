@@ -1,8 +1,9 @@
 # Execute
 
 > **What this file is.** How one chunk of work actually runs — the loop, the definition of done
-> it is judged against, and the four-part handoff that closes it. Load it before implementing
-> anything against a tracker.
+> it is judged against, the four-part handoff that closes it, and the next-session prompt a
+> session ends with when its run is not done. Load it before implementing anything against a
+> tracker.
 >
 > It owns the *procedure*. The task-line grammar and the as-built note's parts belong to
 > `references/tracker.md`; the rules in force and their scopes to `references/guardrails.md`; the
@@ -259,6 +260,54 @@ without running anything, and **"42 passed, 2 skipped" is not.**
 
 > **Hedging is not politeness, it is cost transfer.** It moves the work of finding out what
 > actually happened from the person who already knows to the person who does not.
+
+### The next-session prompt — when the run is not done
+
+**A session that ends before its run is done ends with the prompt the next session starts
+from**, beside the handoff and after it:
+
+- **a preflight**, which never starts its run (`references/preflight.md` §6);
+- **a validation that recorded anything**, whose records nothing has checked yet;
+- **a run cut short** — a conductor stopped on a red, a blocker or a stale flow block, or a
+  session that ran out before its last chunk;
+- **a check refused in the session it would check** — a preflight's validation, or a review of
+  code, invoked where the work it judges was done.
+
+**It is not a handoff.** The handoff reports to the person what happened; the prompt is what the
+next session is told to do. Two jobs, two names — so neither is ever read as the other.
+
+| Form | When | Writes |
+|---|---|---|
+| **In the reply** ⭐ | by default, every time | nothing |
+| **A file** — `temp/handoff/<YYYY-MM-DD>-<run>.md` | only when the person asks: a prompt that must outlive its session | the file; and `/temp/` added to `.git/info/exclude` where git does not already ignore `temp/` — **never to `.gitignore`** |
+
+`<run>` is the run as a slug — `phase-4`, `flow-release-b`, `4.2-4.3`. **The exclusion goes in
+`.git/info/exclude` because a published `.gitignore` names what it hides**, and `temp/` is
+scratch nobody else needs ignored (`references/method.md` §2). `git check-ignore -q temp/` says
+whether git already ignores it; where it does, nothing is added.
+
+**Either form carries only ids and commands that resolve in the plan set** — the run, the task
+ids, the register ids a preflight recorded, the changelog entry it wrote, and the commands in the
+order they run. **Never a decision, a finding or a state the plan set does not hold.** A prompt
+carrying one is a second record of the project, and the two drift the first time somebody edits
+one; a prompt that holds only what the plan set holds is a view of the record, so deleting it
+loses nothing. **Where the next session needs something the plan set does not say, it is recorded
+there first** — a `D-#`, a `Q-#`, an as-built note — and the prompt names its id.
+
+**It tells the next session to read the tracker first**, because the tracker says where every task
+the prompt names stands, and the prompt never does. Its shape is
+`templates/prompts/next-session.md`:
+
+```
+Read docs/10-PROGRESS-TRACKER.md first: it says where every task below stands.
+Then run, in order:
+
+/kf:preflight --validate --phase 4
+/kf:chunk --phase 4
+
+The run: --phase 4 — tasks 4.1, 4.2, 4.3. Recorded for it: D-<n>, D-<n>, Q-<n>, under the
+changelog entry headed "<YYYY-MM-DD> — Preflight of `--phase 4`".
+```
 
 ---
 

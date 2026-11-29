@@ -12,6 +12,32 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **`/kf:preflight` — a run's open questions settled before it starts, in a thirteenth skill.**
+  Given a phase, a flow or task ids, as `/kf:chunk` takes them, it reads each task as its worker
+  will and puts every open question, and every choice a task leaves open, to the person — the
+  recommended option first, four a round. Each answer is recorded as a decision and each call
+  left open as a question carrying its recommended default, cited in the `Read:` of every task it
+  settles, so the worker that runs the task reads it. A consent or a gate the person runs is
+  named, never asked; a task with no `Read:` gets one through a correction pass. It never starts
+  the run and never writes code, and ends with the prompt that starts the run in a fresh session.
+  The procedure is `references/preflight.md`.
+- **`/kf:preflight --validate`** checks a preflight's record from a context that never saw it —
+  a call left unrecorded, a decision that opens a new choice, two decisions that disagree, one
+  naming something that does not exist — and never whether a decision is right. It refuses in
+  the session that ran the preflight, and records what it finds, or a clean pass.
+- **The next-session prompt**, in `references/execute.md` §8 and
+  `templates/prompts/next-session.md`: a session that ends before its run is done ends with the
+  prompt the next session starts from — in the reply, or on request a file under
+  `temp/handoff/`, kept out of git through `.git/info/exclude`. It carries only ids and commands
+  that resolve in the plan set, so it is never a second record.
+
+### Changed
+
+- `README.md` and `references/asking.md` count thirteen skills, and `references/asking.md` §8
+  lists every question `preflight` asks — and the two calls it names instead of asking.
+
 ## [0.2.0] - 2026-11-28
 
 ### Added

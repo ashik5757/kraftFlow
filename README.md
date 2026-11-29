@@ -3,7 +3,7 @@
 Turn a spec, a prototype, a conversation, or a system already running into a numbered plan set
 and a dependency-mapped tracker — then build against it chunk by chunk without losing a decision.
 
-kraftFlow is a Claude Code plugin: twelve skills, the references they read, the templates they
+kraftFlow is a Claude Code plugin: thirteen skills, the references they read, the templates they
 fill, and two optional Python scripts. **The plan set is the authority and the code is its
 output**, so a fresh agent handed the plan and one task id can build that task without reading
 the rest of the codebase — in this session, or three months from now.
@@ -165,13 +165,14 @@ resuming, the ceremony costs more than it saves.
 reads. Its README gives a reading order of about ten minutes, and says what each file is there to
 show.
 
-**The twelve skills:**
+**The thirteen skills:**
 
 | Skill | What it does |
 |---|---|
 | `/kf:bootstrap` | Install the plan set into a project — from a spec, a prototype, a conversation, or a system already running |
 | `/kf:plan` | Design one large change: a design doc, the decisions and questions it creates, and a new tracker phase — or, with `--goal`, lay out the flows that reach a goal |
 | `/kf:amend` | Blend a change into a tracker with live work — previewed as a dry run, applied only after approval |
+| `/kf:preflight` | Settle every question a run would stop on before it starts, record each where its workers read, and hand the run to a fresh session — or, with `--validate`, check that record from a session that never saw it |
 | `/kf:chunk` | Build one to three tasks end to end: read what they name, run the gates, flip the box with its as-built note |
 | `/kf:verify` | Run the declared gates against work that exists, and flip unverified tasks to done when every required gate passes |
 | `/kf:deferrals` | Report what the project is exposed to, and run the expiry gate before a one-way event |

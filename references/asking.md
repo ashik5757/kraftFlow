@@ -275,7 +275,7 @@ answers its own question with the ⭐ has written a decision with nobody's name 
 
 ---
 
-## 8. Every question the twelve skills ask
+## 8. Every question the thirteen skills ask
 
 | Skill | Question | Instrument | Asked |
 |---|---|---|---|
@@ -311,6 +311,12 @@ answers its own question with the ⭐ has written a decision with nobody's name 
 | | keep a correction as a rule | choice — ⭐ *no*, first: *no · global · this phase only* | picker, once, at handoff |
 | `plan` | a design question put to the person | choice — ⭐ the recommendation; unanswered, it is the `Q-#` carrying it | picker |
 | | `--goal`: the goal's targets, its file's name and event, and the flows proposed | correction pass — the flows shown with their block, or, for a goal with a file, the table as it would change | text, ending the turn; nothing is written before the reply, and a reply that moved the targets brings the new grouping back once |
+| `preflight` | each call a run's tasks would stop on — an open `Q-#` a task names, a choice a task leaves to whoever implements it | choices — ⭐ the register's own for an open `Q-#`, the recommendation for a new choice; unanswered when the preflight ends, a `Q-#` carrying it | picker, four a round, after the `Read:` pass's reply |
+| | an open task with no `Read:` | correction pass — a list proposed from the docs the task and its phase brief name | text, ending the turn; written into the open line on the reply |
+| | a consent the run will need; a `runs: user` gate | not asked — each named, with the task that meets it, since neither can be settled before the run | — |
+| | `--validate`: each finding | as a preflight's call — a choice, its ⭐, unanswered a `Q-#` carrying it. A sub-agent asks nobody and returns its findings; the session asks them | picker, four a round |
+| | `--validate` in the session that ran the preflight | not asked: refused, ending with the next-session prompt. A sub-agent runs it only on the person's word, never offered as the default | — |
+| | the next-session prompt as a file | not asked — the prompt is given in the reply, and written to `temp/handoff/` only on request | — |
 | `explain` | an undefined reader-role | correction pass — `Owns` and `Never needs` proposed | text, never waiting |
 | | a role named after an actor | choice with no ⭐ — which is meant | text |
 | `challenge` | adopt the alternative, or keep the decision — on an *Overturned* verdict | choice — ⭐ the verdict's side, adopt | picker, once, after the verdict |
