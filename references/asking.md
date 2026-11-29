@@ -307,6 +307,7 @@ answers its own question with the ⭐ has written a decision with nobody's name 
 | `chunk` | more than three ids | choice — ⭐ the first three named | picker |
 | | something outside the task seems necessary | choice — ⭐ stay inside the task and report it | picker |
 | | a parallel cap | free answer | text |
+| | `--phase` or `--flow` with no preflight of the run newer than a change to its tasks, or no clean validation after it | choice — ⭐ *preflight first*, or *validate first*: nothing dispatched, ending with the next-session prompt; *run now*. Never a refusal | picker, once, before the first dispatch |
 | | `--no-verify` with no reason | not asked: refused. A reason volunteered is a free answer | — |
 | | keep a correction as a rule | choice — ⭐ *no*, first: *no · global · this phase only* | picker, once, at handoff |
 | `plan` | a design question put to the person | choice — ⭐ the recommendation; unanswered, it is the `Q-#` carrying it | picker |

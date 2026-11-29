@@ -89,13 +89,16 @@ the mode, `sequential` (default) · `parallel N` · `wave`, **`N` asked, never d
 **barrier** → flip boxes → recompute. **Only the conductor writes the tracker and allocates ids.**
 `--flow` loops on `wave --flow <file> [<flow>]` — the goal's flows in row order, or the one named
 — and **stops before dispatching where that exits 1**: at a blocker it names, or at a stale block,
-naming `/kf:plan --goal <goal>` to bring the file up to date and writing nothing to it.
+naming `/kf:plan --goal <goal>` to bring the file up to date and writing nothing to it. **Before
+the first dispatch**, no *Preflight* entry for the run newer than a change to its tasks, or no
+clean *Validation* after it, is **asked once, never refused**: ⭐ *preflight first*, or *run now*.
 
 **On a red, the chunk stops** — the failed task stays `active`, later members are not started —
 and the run dispatches nothing new; workers in flight finish. Phase gates run once, after the
 last wave — under `--flow`, after each flow's last wave, for the phases that flow closed. **One
-handoff, not N**, naming every `runs: user` gate and deferral `wave --flow` hands on. Every
-reason and the detail: `${CLAUDE_PLUGIN_ROOT}/references/orchestration.md` §1–§7.
+handoff, not N**, naming every `runs: user` gate and deferral `wave --flow` hands on; **a run cut
+short, or stopped to preflight, ends with the next-session prompt.** Every reason and the
+detail: `${CLAUDE_PLUGIN_ROOT}/references/orchestration.md` §1–§7.
 
 ## Finish
 

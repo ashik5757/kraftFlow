@@ -105,6 +105,40 @@ loop: dispatch chunks under the mode → barrier → conductor flips boxes → r
 goal's flows (§7). Each chunk goes to its own worker by default, one at a time under
 `sequential`, and the session that started the run conducts and runs no task itself (§1).
 
+### Before the first dispatch — the run's preflight
+
+**A run of several chunks is where a call met mid-run costs most**: the worker that meets one
+returns it unasked, its chunk stops, and the run waits on the person. A preflight settles those
+calls before the run starts (`references/preflight.md`), so before it dispatches anything the
+conductor reads the changelog for the run's own:
+
+| The changelog shows | The conductor asks, once |
+|---|---|
+| no *Preflight* entry for this run newer than its last change | ⭐ *preflight first* · *run now* |
+| a current preflight with no clean *Validation* entry after it | ⭐ *validate first* · *run now* |
+| a current preflight, then a clean validation | nothing — it dispatches |
+
+**This run's preflight** is an entry headed *Preflight* for this run, or for a run holding every
+open task of it — a goal's preflight, for one of its flows. **Its last change is a change to its
+tasks**, never progress through them:
+
+- **an amendment applied** — an `A-#` entry, or bullet, above the preflight's — whose blend record
+  adds, amends, cancels or supersedes any of the run's tasks;
+- **for a flow, a revision-log line in its flow file** dated after the preflight's entry. A line
+  of the same day reads as before it — `plan --goal`, then the preflight, is the order a goal is
+  prepared in.
+
+**A box the run flipped is not a change.** Progress opens no call, so a run resumed after it was
+cut short is not advised again — the preflight that settled its calls still holds.
+
+**Advice, never a refusal.** *Preflight first* — or *validate first* — dispatches nothing and ends
+with the next-session prompt (`references/execute.md` §8) naming `/kf:preflight <run>`, or
+`/kf:preflight --validate <run>`, and then the run. *Run now* dispatches as the run always has. It
+is a question before an act, so silence and a dismissed dialog leave the act waiting: nothing is
+dispatched, and the turn ends naming the question open (`references/asking.md` §3). **It is asked
+before every run that lacks one**, at the cost of one keystroke, because the person sees the
+advice before any worker starts rather than after the first one has.
+
 ### The barrier is not an optimisation to remove
 
 **The conductor recomputes only after every worker in the wave has returned.** It is tempting to
@@ -296,6 +330,12 @@ sample**:
 **Report the count and the ids, never the fraction alone.** *"7 of 9"* is a number somebody has
 to turn back into work; *"7 done; 4.6 failed on `unit`; 4.8 never dispatched — its scope
 intersects 4.6"* is the work itself.
+
+**A run cut short ends with the next-session prompt, after its handoff** — a run stopped on a
+red, at a blocker or a stale flow block, or by the person (`references/execute.md` §8). It names
+the run again and, where a stop needs something first, the command that clears it —
+`/kf:plan --goal <goal>` for a stale block. **The tracker says where the run stopped, so the
+prompt never does**: the next conductor reads the boxes and recomputes from them.
 
 > **A half-finished parallel phase with an honest tracker is recoverable; an optimistic one is
 > not** — because nobody can tell which of the thirty boxes to trust, and checking them all by

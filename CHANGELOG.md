@@ -35,6 +35,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **`/kf:chunk --phase` and `--flow` recommend a preflight before they start.** Where the run has
+  no preflight newer than a change to its tasks — an amendment that touches them, or a regrouped
+  flow — or no clean validation after it, the conductor asks once, before dispatching anything:
+  *preflight first*, which stops and gives the prompt for the next session, or *run now*. It never
+  refuses. A run cut short now ends with the next-session prompt as well. The detail is in
+  `references/orchestration.md` §4 and §6.
 - `README.md` and `references/asking.md` count thirteen skills, and `references/asking.md` §8
   lists every question `preflight` asks — and the two calls it names instead of asking.
 
