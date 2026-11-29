@@ -275,7 +275,7 @@ answers its own question with the ⭐ has written a decision with nobody's name 
 
 ---
 
-## 8. Every question the thirteen skills ask
+## 8. Every question the fourteen skills ask
 
 | Skill | Question | Instrument | Asked |
 |---|---|---|---|
@@ -317,6 +317,10 @@ answers its own question with the ⭐ has written a decision with nobody's name 
 | | a consent the run will need; a `runs: user` gate | not asked — each named, with the task that meets it, since neither can be settled before the run | — |
 | | `--validate`: each finding | as a preflight's call — a choice, its ⭐, unanswered a `Q-#` carrying it. A sub-agent asks nobody and returns its findings; the session asks them | picker, four a round |
 | | `--validate` in the session that ran the preflight | not asked: refused, ending with the next-session prompt. A sub-agent runs it only on the person's word, never offered as the default | — |
+| | the next-session prompt as a file | not asked — the prompt is given in the reply, and written to `temp/handoff/` only on request | — |
+| `review` | a design doc or words: the tasks they resolve to, and which are reviewed and which are not | correction pass | text, ending the turn; no code is read before the reply. Ids, a phase or a flow file need none |
+| | invoked in a session that wrote any of the target's code | not asked: refused, ending with the next-session prompt. A sub-agent runs it only on the person's word, never offered as the default | — |
+| | each finding's route | not asked — each finding carries one, a proposal the person takes, or turns into a deferral they write | — |
 | | the next-session prompt as a file | not asked — the prompt is given in the reply, and written to `temp/handoff/` only on request | — |
 | `explain` | an undefined reader-role | correction pass — `Owns` and `Never needs` proposed | text, never waiting |
 | | a role named after an actor | choice with no ⭐ — which is meant | text |

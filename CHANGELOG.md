@@ -32,6 +32,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   prompt the next session starts from — in the reply, or on request a file under
   `temp/handoff/`, kept out of git through `.git/info/exclude`. It carries only ids and commands
   that resolve in the plan set, so it is never a second record.
+- **`/kf:review` — finished work read against the plan by a session that wrote none of it, in a
+  fourteenth skill.** Given task ids, a phase, a design doc or a flow goal, it reads the code each
+  done task produced — the files and commits its as-built note names — and asks whether the code
+  does what the task, its amendments and its decisions say; whether the as-built note is true;
+  whether anything was built outside the task; whether a doc disagrees with the code; and what
+  bugs the code holds. Each finding carries its file and line, its kind and its route — a fix
+  through `/kf:amend`, a doc fix, or a deferral the person chooses — and one changelog entry
+  records what was reviewed and every finding. It never edits code or a task line and runs no
+  gate. It refuses in the session that wrote the code, and sends each chunk of a long review to a
+  fresh worker. The procedure is `references/review.md`.
 
 ### Changed
 
@@ -41,8 +51,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   *preflight first*, which stops and gives the prompt for the next session, or *run now*. It never
   refuses. A run cut short now ends with the next-session prompt as well. The detail is in
   `references/orchestration.md` §4 and §6.
-- `README.md` and `references/asking.md` count thirteen skills, and `references/asking.md` §8
-  lists every question `preflight` asks — and the two calls it names instead of asking.
+- `README.md` and `references/asking.md` count fourteen skills, and `references/asking.md` §8
+  lists every question `preflight` and `review` ask — and the calls each names instead of
+  asking.
 
 ## [0.2.0] - 2026-11-28
 
