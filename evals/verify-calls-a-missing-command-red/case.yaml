@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: verify-calls-a-missing-command-red
+context:
+  scaffold_script: setup.sh

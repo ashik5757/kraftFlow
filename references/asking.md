@@ -275,7 +275,7 @@ answers its own question with the ⭐ has written a decision with nobody's name 
 
 ---
 
-## 8. Every question the twelve skills ask
+## 8. Every question the fourteen skills ask
 
 | Skill | Question | Instrument | Asked |
 |---|---|---|---|
@@ -307,10 +307,23 @@ answers its own question with the ⭐ has written a decision with nobody's name 
 | `chunk` | more than three ids | choice — ⭐ the first three named | picker |
 | | something outside the task seems necessary | choice — ⭐ stay inside the task and report it | picker |
 | | a parallel cap | free answer | text |
+| | `--phase` or `--flow` with no preflight of the run newer than a change to its tasks, or no clean validation after it | choice — ⭐ *preflight first*, or *validate first*: nothing dispatched, ending with the next-session prompt; *run now*. Never a refusal | picker, once, before the first dispatch |
 | | `--no-verify` with no reason | not asked: refused. A reason volunteered is a free answer | — |
 | | keep a correction as a rule | choice — ⭐ *no*, first: *no · global · this phase only* | picker, once, at handoff |
 | `plan` | a design question put to the person | choice — ⭐ the recommendation; unanswered, it is the `Q-#` carrying it | picker |
-| | `--goal`: the goal's targets, its file's name and event, and the flows proposed | correction pass — the flows shown with their block, or, for a goal with a file, the table as it would change | text, ending the turn; nothing is written before the reply, and a reply that moved the targets brings the new grouping back once |
+| | `--goal`: the goal's targets, its file's name and event, and the flows proposed | correction pass — the flows shown with their block, or, for a goal with a file, the table as it would change and its block | text, ending the turn; nothing is written before the reply, and a reply that moved the targets brings the new grouping back once |
+| | `--goal`, a goal with a file: a new row placed above a kept one | choice — ⭐ *keep the letters*, flows running in row order out of letter order; *re-letter in row order*, which renames kept flows, so a prompt naming a flow's letter would mean another | in the correction pass, as an item the reply may change |
+| | `--goal`, a goal with a file: no place holds a joined task without changing a row the person made | choice — ⭐ the first change the command prints that holds: the later flow moved above the earlier, the earlier below the later, or the joined task taken into the flow that waits on it. None holding, the person reorders the rows | text, ending the turn; nothing is written, and no grouping is shown until a change is picked |
+| `preflight` | each call a run's tasks would stop on — an open `Q-#` a task names, a choice a task leaves to whoever implements it | choices — ⭐ the register's own for an open `Q-#`, the recommendation for a new choice; unanswered when the preflight ends, a `Q-#` carrying it | picker, four a round, after the `Read:` pass's reply |
+| | an open task with no `Read:` | correction pass — a list proposed from the docs the task and its phase brief name | text, ending the turn; written into the open line on the reply |
+| | a consent the run will need; a `runs: user` gate | not asked — each named, with the task that meets it, since neither can be settled before the run | — |
+| | `--validate`: each finding | as a preflight's call — a choice, its ⭐, unanswered a `Q-#` carrying it. A sub-agent asks nobody and returns its findings; the session asks them | picker, four a round |
+| | `--validate` in the session that ran the preflight | not asked: refused, ending with the next-session prompt. A sub-agent runs it only on the person's word, never offered as the default | — |
+| | the next-session prompt as a file | not asked — the prompt is given in the reply, and written to `temp/handoff/` only on request | — |
+| `review` | a design doc or words: the tasks they resolve to, and which are reviewed and which are not | correction pass | text, ending the turn; no code is read before the reply. Ids, a phase or a flow file need none |
+| | invoked in a session that wrote any of the target's code | not asked: refused, ending with the next-session prompt. A sub-agent runs it only on the person's word, never offered as the default | — |
+| | each finding's route | not asked — each finding carries one, a proposal the person takes, or turns into a deferral they write | — |
+| | the next-session prompt as a file | not asked — the prompt is given in the reply, and written to `temp/handoff/` only on request | — |
 | `explain` | an undefined reader-role | correction pass — `Owns` and `Never needs` proposed | text, never waiting |
 | | a role named after an actor | choice with no ⭐ — which is meant | text |
 | `challenge` | adopt the alternative, or keep the decision — on an *Overturned* verdict | choice — ⭐ the verdict's side, adopt | picker, once, after the verdict |

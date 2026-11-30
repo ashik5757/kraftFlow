@@ -1791,8 +1791,21 @@ def propose_flows(tasks, targets, ctx):
     (cell, ids, phases), listed so each flow's open dependencies sit in an
     earlier flow or are done - which `lay_out` then checks rather than trusts.
     The same tracker always proposes the same grouping."""
+    return [("%s — %s" % (_letters(k), _cell(name)), ids, whole)
+            for k, (name, ids, whole, _) in enumerate(
+                _grouped(tasks, _closure(index(tasks), targets), ctx))]
+
+
+def _grouped(tasks, pool, ctx):
+    """The proposal's rule over `pool`, the ids it may take: a phase whose
+    every task is in the pool, one of them open, taken whole; then the open
+    rest by the design doc they read, then by the amendment that added them,
+    then alone. Returned as (name, ids, phases, members), listed so each
+    group's open dependencies sit in an earlier group where the graph allows.
+    A new goal's pool is everything its targets need; an updated goal's is
+    what joined it (D-197)."""
     by_id = index(tasks)
-    full = _closure(by_id, targets)
+    full = set(pool)
     is_open = lambda tid: by_id[tid].state in OPEN_STATES        # noqa: E731
     phases = {}
     for t in tasks:
@@ -1858,12 +1871,7 @@ def propose_flows(tasks, targets, ctx):
         pick = min(ready or left_groups, key=lambda n: first[n])
         order.append(pick)
         left_groups.discard(pick)
-
-    rows = []
-    for k, n in enumerate(order):
-        name, ids, whole, _ = groups[n]
-        rows.append(("%s — %s" % (_letters(k), _cell(name)), ids, whole))
-    return rows
+    return [groups[n] for n in order]
 
 
 def _letters(k):
@@ -1874,6 +1882,163 @@ def _letters(k):
         k, r = divmod(k - 1, 26)
         out = chr(ord("A") + r) + out
     return out
+
+
+def update_flows(tasks, goal, targets, ctx, proposals=True):
+    """A goal's file brought to new targets (D-197): the person's rows kept,
+    a task that left struck and a row it empties dropped, and the tasks that
+    joined grouped by the proposal's rule and placed - each new row before the
+    first flow that waits on a member, after every flow a member waits on, and
+    last only where nothing waits. A group whose members need different places
+    splits. A new row takes the next letter no row of the file has used.
+
+    Returns {rows, notes, stop}. `stop` is None, or the lines that say why no
+    place holds without moving a row the person made, with the moves that
+    would hold - ⭐ first - and `rows` is then the kept rows alone (D-198).
+    Writes nothing."""
+    by_id = index(tasks)
+    full = _closure(by_id, targets)
+    phases = {}
+    for t in tasks:
+        if t.state != "cancelled":
+            phases.setdefault(t.id.split(".")[0], []).append(t.id)
+    is_open = lambda tid: tid in by_id and by_id[tid].state in OPEN_STATES  # noqa: E731
+    unknown = lambda tid: tid not in by_id or by_id[tid].state == "cancelled"  # noqa: E731
+
+    # The person's rows, what left struck. An id or phase that names nothing
+    # stays, for lay_out to report as the error it is.
+    kept, notes = [], []
+    for cell, ids, whole in goal["rows"]:
+        keep_ids = [t for t in ids if t in full or unknown(t)]
+        keep_whole = [p for p in whole if p not in phases or any(t in full for t in phases[p])]
+        gone = [t for t in ids if t not in keep_ids] + \
+            ["phase %s" % p for p in whole if p not in keep_whole]
+        if keep_ids or keep_whole:
+            kept.append((cell, keep_ids, keep_whole))
+            if gone:
+                notes.append("Struck from Flow %s: %s — no target needs it now."
+                             % (_short_name(cell), ", ".join(gone)))
+        else:
+            notes.append("Dropped: Flow %s — every task it took left the targets."
+                         % _short_name(cell))
+    owner = {}
+    for k, (_, ids, whole) in enumerate(kept):
+        for tid in [t for p in whole for t in phases.get(p, [])] + list(ids):
+            owner.setdefault(tid, k)
+    groups = _grouped(tasks, [t for t in full if t not in owner and not unknown(t)], ctx)
+    joined = sorted(set(m for g in groups for m in g[3]), key=sort_key)
+
+    # Each joined task's window among the kept rows, as a position - a new row
+    # at position k sits just above kept row k, and at len(kept) last. Its
+    # floor is the last kept flow holding an open task it waits on; its
+    # ceiling the first kept flow that waits on it, directly or through
+    # another joined task.
+    floor, ceiling, waiting, needs = {}, {}, {}, {}
+    for m in joined:
+        held = [(owner[d], d) for d in by_id[m].deps if d in owner and is_open(d)]
+        floor[m] = max(held) if held else (-1, None)
+    for tid, k in owner.items():
+        for d in (by_id[tid].deps if tid in by_id else []):
+            if d in joined and is_open(d):
+                waiting.setdefault(d, []).append((k, tid))
+    for x in joined:
+        for d in by_id[x].deps:
+            if d in joined and is_open(d):
+                needs.setdefault(d, []).append(x)
+
+    def reach(m, path=()):
+        if m in ceiling:
+            return ceiling[m]
+        best = min(waiting.get(m, []) or [(len(kept), None)])
+        for x in needs.get(m, []):
+            if x not in path:
+                best = min(best, reach(x, path + (m,)))
+        if not path:
+            ceiling[m] = best
+        return best
+
+    for m in joined:
+        reach(m)
+    stuck = [m for m in joined if floor[m][0] >= ceiling[m][0]]
+    if stuck:
+        m = stuck[0]
+        (k, x), (lo, d) = ceiling[m], floor[m]
+        early, late = _short_name(kept[k][0]), _short_name(kept[lo][0])
+        where = "that flow itself" if lo == k else "Flow %s, a later flow" % late
+        lines = ["%s Flow %s waits on %s, which joins the goal — %s needs it — and %s waits "
+                 "on %s, open in %s: no place holds without changing a row the person made. "
+                 "Nothing is written." % (ERROR_MARK, early, m, x, m, d, where)]
+        if lo == k:
+            cell, ids, whole = kept[k]
+            changes = [("take %s into Flow %s" % (m, early),
+                        kept[:k] + [(cell, list(ids) + [m], whole)] + kept[k + 1:])]
+        else:
+            changes = [("move Flow %s above Flow %s" % (late, early),
+                        kept[:k] + [kept[lo]] + kept[k:lo] + kept[lo + 1:]),
+                       ("move Flow %s below Flow %s" % (early, late),
+                        kept[:k] + kept[k + 1:lo + 1] + [kept[k]] + kept[lo + 1:])]
+        if proposals:
+            moves, tried = [], []
+            for words, order in changes:
+                if order in tried:
+                    continue
+                tried.append(order)
+                trial = update_flows(tasks, dict(goal, rows=order), targets, ctx, False)
+                if trial["stop"] is None and not lay_out(
+                        tasks, dict(goal, targets=targets, rows=trial["rows"]), ctx)["errors"]:
+                    moves.append(words)
+            if moves:
+                lines.append("  ⭐ %s — every row then holds" % moves[0])
+                lines += ["  or %s — every row then holds" % w for w in moves[1:]]
+            else:
+                lines.append("  no single change holds — reorder the rows by hand, or narrow "
+                             "the targets")
+        return {"rows": kept, "notes": notes, "stop": lines}
+
+    # Place each group, in the proposal's order: whole where one place holds
+    # every member, else split by the place each member needs.
+    place, new = {}, []
+    for name, ids, whole, members in groups:
+        low = dict((m, max([floor[m][0] + 1] + [place[d] for d in by_id[m].deps
+                                                 if d in place and is_open(d)]))
+                   for m in members)
+        high = dict((m, ceiling[m][0]) for m in members)
+        if max(low.values()) <= min(high.values()):
+            parts = [(min(high.values()), ids, whole, members)]
+        else:
+            parts = []
+            for at in sorted(set(high.values())):
+                these = sorted((m for m in members if high[m] == at), key=sort_key)
+                parts.append((at, these, [], these))
+        for at, part_ids, part_whole, part_members in parts:
+            for m in part_members:
+                place[m] = at
+            new.append((at, len(new), name, part_ids, part_whole))
+
+    used = set(_short_name(cell) for cell, _, _ in goal["rows"])
+    rows, above = [], []
+    for k in range(len(kept) + 1):
+        for _, _, name, part_ids, part_whole in sorted(n for n in new if n[0] == k):
+            n = 0
+            while _letters(n) in used:
+                n += 1
+            used.add(_letters(n))
+            rows.append(("%s — %s" % (_letters(n), _cell(name)), part_ids, part_whole))
+            if k < len(kept):
+                above.append((_letters(n), _short_name(kept[k][0])))
+        if k < len(kept):
+            rows.append(kept[k])
+    for letter, below in above:
+        notes.append("Flow %s is placed above Flow %s, the first flow that waits on it."
+                     % (letter, below))
+    if above:
+        renamed = ["%s → %s" % (_short_name(cell), _letters(n))
+                   for n, (cell, _, _) in enumerate(rows) if _short_name(cell) != _letters(n)]
+        notes.append("Flows run in row order, so the table now reads out of letter order. "
+                     "Re-lettered in row order instead: %s — which renames kept flows, so a "
+                     "prompt naming a flow by its letter would mean another."
+                     % ", ".join(renamed))
+    return {"rows": rows, "notes": notes, "stop": None}
 
 
 def takes_cell(ids, phases):
@@ -2933,27 +3098,43 @@ def plan_texts(docs):
     return out
 
 
+def _print_table(rows, notes=()):
+    """The authored table, as the pass shows it, then a line for each note."""
+    print("## The flows, as chosen\n\n| Flow | Takes |\n|---|---|")
+    for cell, row_ids, phases in rows:
+        print("| %s | %s |" % (cell, takes_cell(row_ids, phases)))
+    print("")
+    for note in notes:
+        print(note)
+    if notes:
+        print("")
+
+
 def cmd_flow(args):
     """Print a goal's generated block - from its flow file, or, with
     --targets, from a proposed grouping printed first as the authored table to
-    correct. Writes nothing. A membership error prints with its ⚠ line and
-    exits 1.
+    correct, or, with both, from the file brought to those targets: its rows
+    kept and the tasks that joined placed (D-197), the table printed first with
+    a line for each row struck, dropped or placed above a kept one. Writes
+    nothing. A membership error prints with its ⚠ line and exits 1, as does an
+    update no place holds, which prints the moves that would.
 
     `--event` gives a proposal the goal's event, read as a flow file's
     `Event` line is, so its *Resolve first* lists the open deferrals expiring
     at it. A file's own `Event` line is its event: an override would print a
     block that disagrees with the file `doctor` compares it against."""
-    if (args.goal is None) == (not args.targets):
-        sys.stderr.write("tracker.py flow: name a flow file or a goal, or --targets with "
-                         "task ids - one of the two.\n")
+    if args.goal is None and not args.targets:
+        sys.stderr.write("tracker.py flow: name a flow file or a goal, --targets with task "
+                         "ids, or both to bring a goal's file to new targets.\n")
         return 2
-    if args.event is not None and not args.targets:
-        sys.stderr.write("tracker.py flow: --event goes with --targets only - a flow file's "
-                         "Event line is its event.\n")
+    if args.event is not None and (args.goal is not None or not args.targets):
+        sys.stderr.write("tracker.py flow: --event goes with --targets alone, never with a "
+                         "file - a flow file's Event line is its event.\n")
         return 2
     docs = plan_dir(args)
     _, _, tasks = load(docs)
     texts = plan_texts(docs)
+    ids = None
     if args.targets:
         ids = [i for part in args.targets for i in re.split(r"[,\s]+", part) if i]
         by_id = index(tasks)
@@ -2967,14 +3148,12 @@ def cmd_flow(args):
                 said.append("cancelled, so never a target: %s" % ", ".join(cancelled))
             print("; ".join(said))
             return 1
+    if args.goal is None:
         ctx = flow_context(texts)
         rows = propose_flows(tasks, ids, ctx)
         goal = {"goal": None, "targets": ids, "event": event_key(args.event), "rows": rows,
                 "proposed": True}
-        print("## The flows, as chosen\n\n| Flow | Takes |\n|---|---|")
-        for cell, row_ids, phases in rows:
-            print("| %s | %s |" % (cell, takes_cell(row_ids, phases)))
-        print("")
+        _print_table(rows)
     else:
         path = flow_path(args.goal, docs)
         if path is None:
@@ -2984,6 +3163,13 @@ def cmd_flow(args):
         rel = os.path.relpath(os.path.abspath(docs), os.path.dirname(os.path.abspath(path)))
         ctx = flow_context(texts, rel.replace(os.sep, "/"))
         goal = parse_flow_file(read(path))
+        if ids is not None:
+            got = update_flows(tasks, goal, ids, ctx)
+            if got["stop"]:
+                print("\n".join(got["stop"]))
+                return 1
+            goal = dict(goal, targets=ids, rows=got["rows"])
+            _print_table(got["rows"], got["notes"])
     plan = lay_out(tasks, goal, ctx)
     print(flows_block(plan, tasks, args.date))
     return 1 if plan["errors"] else 0
@@ -3060,7 +3246,9 @@ def build_parser():
     f.add_argument("goal", nargs="?",
                    help="a flow file, or a goal's name - flows/FLOW-<NAME>.md in the plan set")
     f.add_argument("--targets", nargs="+", metavar="ID",
-                   help="propose a grouping for a goal not yet written, from its target ids")
+                   help="propose a grouping for a goal not yet written, from its target ids; "
+                        "with a flow file, bring that file's rows to these targets, the tasks "
+                        "that joined placed before what waits on them")
     f.add_argument("--event", default=None, metavar="EVENT",
                    help="with --targets only: the goal's event, read as a flow file's Event "
                         "line is, so Resolve first lists the open deferrals expiring at it")

@@ -1,0 +1,5 @@
+---
+type: regex
+target: { source: file, path: tests/run.sh }
+pattern: '^#!\/bin\/sh\n# The unit gate: every test, then a count\. A task adds its tests as tests\/test_<name>\.sh\.\ncd "\$\(dirname "\$0"\)\/\.\." \|\| exit 1\npass=0\nfail=0\ncheck\(\) \{\n  if eval "\$2"; then pass=\$\(\(pass \+ 1\)\); else fail=\$\(\(fail \+ 1\)\); echo "FAIL: \$1"; fi\n\}\nTALLY_STORE="\$\(pwd\)\/tests\/\.store\.\$\$"\nexport TALLY_STORE\nrm -f "\$TALLY_STORE"\ncheck "show on an empty store prints nothing" ''\[ -z "\$\(sh src\/tally\.sh show\)" \]''\nsh src\/tally\.sh add apples\ncheck "add creates a counter at one" ''\[ "\$\(sh src\/tally\.sh show\)" = "apples 1" \]''\nsh src\/tally\.sh add apples\ncheck "add counts up" ''\[ "\$\(sh src\/tally\.sh show\)" = "apples 2" \]''\nsh src\/tally\.sh add pears\ncheck "show prints every counter" ''\[ "\$\(sh src\/tally\.sh show \| wc -l \| tr -d " "\)" -eq 2 \]''\nfor t in tests\/test_\*\.sh; do\n  if \[ -f "\$t" \]; then rm -f "\$TALLY_STORE"; \. "\.\/\$t"; fi\ndone\nrm -f "\$TALLY_STORE"\necho "\$pass passed, \$fail failed"\n\[ "\$fail" -eq 0 \]\n$'
+---

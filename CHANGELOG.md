@@ -12,6 +12,80 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **`/kf:preflight` — a run's open questions settled before it starts, in a thirteenth skill.**
+  Given a phase, a flow or task ids, as `/kf:chunk` takes them, it reads each task as its worker
+  will and puts every open question, and every choice a task leaves open, to the person — the
+  recommended option first, four a round. Each answer is recorded as a decision and each call
+  left open as a question carrying its recommended default, cited in the `Read:` of every task it
+  settles, so the worker that runs the task reads it. A consent or a gate the person runs is
+  named, never asked; a task with no `Read:` gets one through a correction pass. It never starts
+  the run and never writes code, and ends with the prompt that starts the run in a fresh session.
+  The procedure is `references/preflight.md`.
+- **`/kf:preflight --validate`** checks a preflight's record from a context that never saw it —
+  a call left unrecorded, a decision that opens a new choice, two decisions that disagree, one
+  naming something that does not exist — and never whether a decision is right. It refuses in
+  the session that ran the preflight, and records what it finds, or a clean pass.
+- **The next-session prompt**, in `references/execute.md` §8 and
+  `templates/prompts/next-session.md`: a session that ends before its run is done ends with the
+  prompt the next session starts from — in the reply, or on request a file under
+  `temp/handoff/`, kept out of git through `.git/info/exclude`. It carries only ids and commands
+  that resolve in the plan set, so it is never a second record.
+- **`/kf:review` — finished work read against the plan by a session that wrote none of it, in a
+  fourteenth skill.** Given task ids, a phase, a design doc or a flow goal, it reads the code each
+  done task produced — the files and commits its as-built note names — and asks whether the code
+  does what the task, its amendments and its decisions say; whether the as-built note is true;
+  whether anything was built outside the task; whether a doc disagrees with the code; and what
+  bugs the code holds. Each finding carries its file and line, its kind and its route — a fix
+  through `/kf:amend`, a doc fix, or a deferral the person chooses — and one changelog entry
+  records what was reviewed and every finding. It never edits code or a task line and runs no
+  gate. It refuses in the session that wrote the code, and sends each chunk of a long review to a
+  fresh worker. The procedure is `references/review.md`.
+- **The eval suite, `evals/`** — 51 cases for `claude plugin eval`, each one turn of a skill in a
+  throwaway workspace laid from a shared fixture project, graded on what it did: whether `method`
+  fires where a plan is and stays quiet where none is; whether `bootstrap`, `amend`, `plan`,
+  `rules`, `challenge` and `deploy` stop and ask before writing; whether `chunk` and `verify` run
+  and record their gates honestly; whether `verify` and `deploy` leave every file outside the plan
+  set byte-identical; and whether a phase run dispatches one worker at a time and stops on a red.
+  For goals and flows: whether `plan --goal` resolves a goal from words or design docs and shows
+  its flows before writing anything; whether a flow run sends one chunk at a time to a worker,
+  keeps two tasks that write one file in one worker, refuses a stale flow file and stops at an
+  open question, with the conducting session writing no code. Whether `preflight` asks before a
+  run, records every answer where the run reads it, and ends with the next session's prompt;
+  whether its validation refuses in the session that ran it and records what it finds; whether a
+  run after a preflight asks nothing it settled; and whether `review` reads only done work, routes
+  every finding and edits no code.
+  `evals/rungs/check_rungs.py` checks, against the harness, that each git rung's deny list blocks
+  what the ladder says. Every run is a billed model call; `evals/README.md` says how to run it on
+  each platform, and what one turn cannot reach.
+
+### Changed
+
+- **`/kf:chunk --phase` and `--flow` recommend a preflight before they start.** Where the run has
+  no preflight newer than a change to its tasks — an amendment that touches them, or a regrouped
+  flow — or no clean validation after it, the conductor asks once, before dispatching anything:
+  *preflight first*, which stops and gives the prompt for the next session, or *run now*. It never
+  refuses. A run cut short now ends with the next-session prompt as well. The detail is in
+  `references/orchestration.md` §4 and §6.
+- `README.md` and `references/asking.md` count fourteen skills, and `references/asking.md` §8
+  lists every question `preflight` and `review` ask — and the calls each names instead of
+  asking.
+
+### Fixed
+
+- **Updating a goal no longer puts a joined task after a flow that needs it.** `/kf:plan --goal`
+  appended each task that joined an existing goal as a new row at the end, so a kept flow that
+  waited on it waited on a later one, and `tracker.py flow` reported the error only after the file
+  was written. `tracker.py flow <file> --targets <ids>` now brings a goal's file to new targets
+  and prints the result, writing nothing: the person's rows kept, what left struck, and each
+  joined task placed before the first flow that waits on it — a group split where its members
+  need different places. A row placed above a kept one takes the next unused letter, and the pass
+  asks whether to keep the letters or re-letter in row order, warning that re-lettering renames
+  kept flows. Where no place holds without changing the person's rows, it stops, names the two
+  flows and the task, and prints the change that would hold. The detail is in
+  `references/orchestration.md` §7.
+
 ## [0.2.0] - 2026-11-28
 
 ### Added

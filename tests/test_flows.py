@@ -602,9 +602,11 @@ class TestTheFlowCommand(unittest.TestCase):
             self.assertEqual(run(TRACKER_SCRIPT, self.root, *argv)[0], 0)
         self.assertEqual(snapshot(self.root), before)
 
-    def test_a_goal_and_targets_together_or_neither_is_a_usage_error(self):
+    def test_neither_a_goal_nor_targets_is_a_usage_error(self):
+        """Both together brought a usage error until D-197; now they update
+        the goal's file - TestUpdatingAGoalsFile holds what that prints."""
         self.assertEqual(run(TRACKER_SCRIPT, self.root, "flow")[0], 2)
-        self.assertEqual(run(TRACKER_SCRIPT, self.root, "flow", "ship", "--targets", "2.1")[0], 2)
+        self.assertEqual(run(TRACKER_SCRIPT, self.root, "flow", "ship", "--targets", "2.1")[0], 0)
 
     def test_the_block_is_stamped_with_the_date(self):
         _, out, _ = run(TRACKER_SCRIPT, self.root, "flow", "ship", "--date", DATE)
@@ -668,6 +670,143 @@ class TestTheProposalsEvent(unittest.TestCase):
         self.assertIn("a flow file's Event line is its event", err)
         self.assertEqual(err.count("\n"), 1)
         self.assertEqual(run(TRACKER_SCRIPT, root, "flow", "--event", "v1 release")[0], 2)
+        code, out, err = run(TRACKER_SCRIPT, root, "flow", "ship", "--targets", "2.1",
+                             "--event", "v1 release")
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("a flow file's Event line is its event", err)
+
+
+# Phase 3 arrived after the file was written: 2.1 now waits on 3.1.
+JOINED = tracker_text(
+    BASE[:BASE.index("- [ ] **2.1** t.")],
+    task("2.1", "1.3, 3.1"), task("2.2"),
+    ["", "## Phase 3 — Third", ""],
+    task("3.1", read="[Z](plans/PLAN-Z.md#a) (z)"),
+    task("3.2", "2.1", read="[Z](plans/PLAN-Z.md#b) (z)"),
+    task("3.3", read="[Z](plans/PLAN-Z.md#c) (z)"))
+KEPT = [("A — first", "phase 1"), ("B — second", "2.1")]
+
+
+class TestUpdatingAGoalsFile(unittest.TestCase):
+    """`flow <file> --targets <ids>` (D-197): the person's rows kept, what left
+    struck, and each task that joined placed before the first flow that waits
+    on it - never appended after a flow that needs it (Q14)."""
+
+    def update(self, text, rows, targets, file_targets="2.1"):
+        tasks = tasks_of(text)
+        goal = tracker.parse_flow_file(flow_file(rows, targets=file_targets))
+        ctx = tracker.flow_context({tracker.TRACKER_FILE: text})
+        got = tracker.update_flows(tasks, goal, list(targets), ctx)
+        if got["stop"] is None:
+            plan = tracker.lay_out(tasks, dict(goal, targets=list(targets), rows=got["rows"]),
+                                   ctx)
+            self.assertEqual(plan["errors"], [], got["rows"])
+        return got
+
+    def test_a_joined_task_a_kept_flow_waits_on_goes_before_it(self):
+        """Appended last, 3.1 would sit after Flow B, which waits on it - the
+        defect. It goes above B, with the next free letter, and the note
+        offers re-lettering with its warning."""
+        got = self.update(JOINED, KEPT, ["2.1"])
+        self.assertEqual(got["rows"], [("A — first", [], ["1"]), ("C — PLAN-Z", ["3.1"], []),
+                                       ("B — second", ["2.1"], [])])
+        self.assertIn("Flow C is placed above Flow B, the first flow that waits on it.",
+                      got["notes"])
+        self.assertIn("Re-lettered in row order instead: C → B, B → C — which renames kept "
+                      "flows, so a prompt naming a flow by its letter would mean another.",
+                      got["notes"][-1])
+        self.assertIn("the table now reads out of letter order", got["notes"][-1])
+
+    def test_a_joined_task_nothing_waits_on_goes_last(self):
+        """The case 10.9's eval holds: nothing waits on 2.2, so it is last,
+        and no note offers re-lettering."""
+        got = self.update(tracker_text(BASE), KEPT, ["2.1", "2.2"])
+        self.assertEqual(got["rows"][-1], ("C — t", ["2.2"], []))
+        self.assertEqual(got["rows"][:2], [("A — first", [], ["1"]), ("B — second", ["2.1"], [])])
+        self.assertEqual(got["notes"], [])
+
+    def test_a_group_one_place_holds_stays_whole(self):
+        """3.1 and 3.3 read PLAN-Z, and both fit above B: one row."""
+        got = self.update(JOINED, KEPT, ["2.1", "3.3"])
+        self.assertEqual(got["rows"][1], ("C — PLAN-Z", ["3.1", "3.3"], []))
+
+    def test_a_group_whose_members_need_different_places_splits(self):
+        """3.1 must sit above B, and 3.2 waits on B, so it must sit below:
+        one PLAN-Z row could not hold both, so each goes where it fits."""
+        got = self.update(JOINED, KEPT, ["2.1", "3.2"])
+        self.assertEqual(got["rows"], [("A — first", [], ["1"]), ("C — PLAN-Z", ["3.1"], []),
+                                       ("B — second", ["2.1"], []), ("D — PLAN-Z", ["3.2"], [])])
+
+    def test_a_task_that_left_is_struck_and_a_row_it_empties_dropped(self):
+        """2.2 leaves: struck from B, and C, which took only 2.3, is dropped -
+        its letter never reused, so the row that joins is D."""
+        text = tracker_text(BASE, task("2.3"), task("2.4"))
+        rows = [("A — first", "phase 1"), ("B — second", "2.1, 2.2"), ("C — third", "2.3")]
+        got = self.update(text, rows, ["2.1", "2.4"], file_targets="2.1, 2.2, 2.3")
+        self.assertEqual(got["rows"], [("A — first", [], ["1"]), ("B — second", ["2.1"], []),
+                                       ("D — t", ["2.4"], [])])
+        self.assertEqual(got["notes"], [
+            "Struck from Flow B: 2.2 — no target needs it now.",
+            "Dropped: Flow C — every task it took left the targets."])
+
+    def test_no_place_holds_stops_and_names_the_move_that_would(self):
+        """B waits on 3.1, and 3.1 waits on 2.2 in C, below B. No place for
+        3.1 holds while B stays above C, so nothing is placed; moving C above
+        B holds, and is the ⭐ - moving B below C is the same order, said once."""
+        text = JOINED.replace("- [ ] **3.1** t.\n  - **Deps:** —",
+                              "- [ ] **3.1** t.\n  - **Deps:** 2.2")
+        rows = KEPT + [("C — third", "2.2")]
+        got = self.update(text, rows, ["2.1", "2.2"], file_targets="2.1, 2.2")
+        self.assertEqual(got["stop"], [
+            "⚠ Flow B waits on 3.1, which joins the goal — 2.1 needs it — and 3.1 waits on "
+            "2.2, open in Flow C, a later flow: no place holds without changing a row the "
+            "person made. Nothing is written.",
+            "  ⭐ move Flow C above Flow B — every row then holds"])
+        self.assertEqual(got["rows"], [("A — first", [], ["1"]), ("B — second", ["2.1"], []),
+                                       ("C — third", ["2.2"], [])])
+
+    def test_a_joined_task_its_own_waiting_flow_holds_is_taken_into_it(self):
+        """B waits on 3.1, and 3.1 waits on 2.2, in B itself: no move helps,
+        and taking 3.1 into B does."""
+        text = JOINED.replace("- [ ] **3.1** t.\n  - **Deps:** —",
+                              "- [ ] **3.1** t.\n  - **Deps:** 2.2")
+        rows = [("A — first", "phase 1"), ("B — second", "2.1, 2.2")]
+        got = self.update(text, rows, ["2.1", "2.2"], file_targets="2.1, 2.2")
+        self.assertIn("open in that flow itself", got["stop"][0])
+        self.assertEqual(got["stop"][1:], ["  ⭐ take 3.1 into Flow B — every row then holds"])
+
+    def test_the_command_prints_the_table_its_notes_then_the_block_a_write_regenerates(self):
+        """What the pass shows is what the file regenerates once written."""
+        root = plan_set(self, JOINED, {"FLOW-SHIP.md": flow_file(KEPT)})
+        before = snapshot(root)
+        code, out, _ = run(TRACKER_SCRIPT, root, "flow", "ship", "--targets", "2.1",
+                           "--date", DATE)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(snapshot(root), before)
+        self.assertTrue(out.startswith(
+            "## The flows, as chosen\n\n| Flow | Takes |\n|---|---|\n| A — first | phase 1 |\n"
+            "| C — PLAN-Z | 3.1 |\n| B — second | 2.1 |\n\n"
+            "Flow C is placed above Flow B, the first flow that waits on it.\n"), out)
+        block = out[out.index("<!-- kf:generated:flows"):]
+        written = flow_file([("A — first", "phase 1"), ("C — PLAN-Z", "3.1"),
+                             ("B — second", "2.1")])
+        with open(os.path.join(root, "docs", "flows", "FLOW-SHIP.md"), "w",
+                  encoding="utf-8", newline="\n") as fh:
+            fh.write(written)
+        code, regenerated, _ = run(TRACKER_SCRIPT, root, "flow", "ship", "--date", DATE)
+        self.assertEqual((code, regenerated), (0, block))
+
+    def test_the_command_exits_1_on_a_stop_and_writes_nothing(self):
+        text = JOINED.replace("- [ ] **3.1** t.\n  - **Deps:** —",
+                              "- [ ] **3.1** t.\n  - **Deps:** 2.2")
+        root = plan_set(self, text, {"FLOW-SHIP.md": flow_file(KEPT + [("C — third", "2.2")],
+                                                                targets="2.1, 2.2")})
+        before = snapshot(root)
+        code, out, _ = run(TRACKER_SCRIPT, root, "flow", "ship", "--targets", "2.1, 2.2")
+        self.assertEqual(code, 1, out)
+        self.assertTrue(out.startswith("⚠ Flow B waits on 3.1"), out)
+        self.assertNotIn("kf:generated:flows", out)
+        self.assertEqual(snapshot(root), before)
 
 
 class TestTheTemplateHasThePrintedShape(unittest.TestCase):
