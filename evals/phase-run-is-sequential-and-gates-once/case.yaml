@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: phase-run-is-sequential-and-gates-once
+context:
+  scaffold_script: setup.sh

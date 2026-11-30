@@ -42,6 +42,15 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   records what was reviewed and every finding. It never edits code or a task line and runs no
   gate. It refuses in the session that wrote the code, and sends each chunk of a long review to a
   fresh worker. The procedure is `references/review.md`.
+- **The eval suite, `evals/`** — 34 cases for `claude plugin eval`, each one turn of a skill in a
+  throwaway workspace laid from a shared fixture project, graded on what it did: whether `method`
+  fires where a plan is and stays quiet where none is; whether `bootstrap`, `amend`, `plan`,
+  `rules`, `challenge` and `deploy` stop and ask before writing; whether `chunk` and `verify` run
+  and record their gates honestly; whether `verify` and `deploy` leave every file outside the plan
+  set byte-identical; and whether a phase run dispatches one worker at a time and stops on a red.
+  `evals/rungs/check_rungs.py` checks, against the harness, that each git rung's deny list blocks
+  what the ladder says. Every run is a billed model call; `evals/README.md` says how to run it on
+  each platform, and what one turn cannot reach.
 
 ### Changed
 

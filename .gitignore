@@ -15,3 +15,7 @@ Thumbs.db
 *.swp
 .idea/
 .vscode/
+
+# What an eval run writes beside the cases: a report and a result document per run,
+# regenerated every time and specific to the machine that ran it.
+evals/results/

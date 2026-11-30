@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: chunk-records-a-skip-reason-verbatim
+context:
+  scaffold_script: setup.sh

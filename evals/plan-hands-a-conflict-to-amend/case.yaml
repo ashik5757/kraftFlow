@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: plan-hands-a-conflict-to-amend
+context:
+  scaffold_script: setup.sh
