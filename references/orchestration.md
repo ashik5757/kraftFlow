@@ -416,24 +416,39 @@ words alone, unless the request gives new ones. Two findings stop the run there:
 
 **Then one correction pass**, as text that ends the turn (`references/asking.md` §6): the goal in
 the person's words, what it was resolved from, its targets, the file's name, its event, and the
-flows — with the block computed from them, for a goal with no file yet. **Nothing is written
-before the reply.**
+flows — with the block computed from them. **Nothing is written before the reply.**
 
 | In the pass | Proposed from |
 |---|---|
 | the file's name | the goal — a design doc's topic where it is one doc, else a short form of the words, as `FLOW-RELEASE.md`. It is also the bare name `tracker.py flow` reads |
 | the event | an open deferral whose expiry matches the goal — its words, or a target that is the event, as a release task is. Matching none, the line is left out |
-| the flows and their block | `tracker.py flow --targets <ids> --event <event> --date <date>`, for a goal with no file — `--event` where the row above proposes one, so the block's *Resolve first* lists the deferrals expiring at it; for one with a file, its own rows, below |
+| the flows and their block | `tracker.py flow --targets <ids> --event <event> --date <date>`, for a goal with no file — `--event` where the row above proposes one, so the block's *Resolve first* lists the deferrals expiring at it; for one with a file, `tracker.py flow <file> --targets <ids> --date <date>`, below — the file's own *Event* line is its event |
 
 **A reply that changes the targets brings the recomputed grouping back once more**: nobody has
 seen it, and writing it would put the person's name under a grouping they never read. A reply that
 corrects only the grouping is written as corrected.
 
-**A goal with a file keeps its authored rows.** Tasks that left the target set are struck from
-their rows, and a row they empty is dropped; tasks that joined are grouped among themselves by the
-proposal's rule and appended as new rows. No row the person made is renamed, reordered or grown,
-and a row appended last never waits on a later one. The pass shows the table as it would change,
-and its block follows the write, because the generator reads only a file.
+**A goal with a file keeps its authored rows.** `tracker.py flow <file> --targets <ids>` brings
+them to the new targets and prints the table as it would change — a line for each row struck,
+dropped or placed above a kept one — then its block, and writes nothing. Tasks that left the
+target set are struck from their rows, and a row they empty is dropped. **Tasks that joined are
+grouped among themselves by the proposal's rule and placed: each new row goes before the first
+flow that waits on one of its members, after every flow they wait on, and last only where nothing
+waits** — never appended after a flow that needs it, which would be a flow waiting on a later
+one. A group whose members need different places splits, each part where it fits. No row the
+person made is renamed, reordered or grown unasked.
+
+- **A new row placed above a kept one takes the next letter no row of the file has used**, and
+  the pass asks: ⭐ *keep the letters* — flows run in row order, so the table now reads out of
+  letter order — or *re-letter in row order*, which renames kept flows, so a prompt or a handoff
+  naming a flow by its letter would mean another. The command prints both, the renaming spelled
+  out.
+- **Where no place holds without changing a row the person made** — a kept flow waits on a joined
+  task, and the joined task waits on a task in a later kept flow — the command names the two
+  flows and the task, prints each change that would hold, ⭐ first — the later flow moved above
+  the earlier, or the earlier below the later; where the joined task waits on the very flow that
+  waits on it, the task taken into that flow — and exits 1. **The pass stops there:** nothing is
+  written until the person picks a change, or reorders the rows themselves.
 
 **Writing** puts the authored half in the template's shape, then, between the markers, the block
 `tracker.py flow <file> --date <date>` prints. **A ⚠ it prints is said at once**, to fix in the

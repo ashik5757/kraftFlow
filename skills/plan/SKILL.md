@@ -111,10 +111,10 @@ it — design docs or words. Follow `${CLAUDE_PLUGIN_ROOT}/references/orchestrat
    filed; one with a file is marked `Reached <date>`, through the pass.
 2. **Propose** — for a new goal, with `--event` only where the pass proposes one, run
    `python "${CLAUDE_PLUGIN_ROOT}/scripts/tracker.py" flow --targets <ids> --event <event> --date <today>`;
-   a goal with a file keeps its rows, and tasks that joined are appended as new ones.
-3. **One correction pass, as text that ends the turn** — the targets, the file's name, the event,
-   the flows and their block. **A reply that moves the targets brings the new grouping back once
-   more.** Nothing is written before the reply.
+   for a goal with a file, `flow <file> --targets <ids> --date <today>`. **Its exit 1 stops the pass.**
+3. **One correction pass, as text that ends the turn** — the targets, the file's name, the event, the
+   flows and block; a row above a kept one asks ⭐ keep the letters or re-letter; a stop gives its moves.
+   **A reply that moves the targets brings the grouping back once more.** Nothing is written before it.
 4. **Write** `docs/flows/FLOW-<GOAL>.md`, then the block `tracker.py flow <file> --date <today>`
    prints, and say any ⚠ at once. Every write adds a revision-log line to the file, and nothing
    else. Hand off with the file, its flows in order, and what it lists under *Resolve first*.

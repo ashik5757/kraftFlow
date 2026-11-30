@@ -72,6 +72,20 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   lists every question `preflight` and `review` ask — and the calls each names instead of
   asking.
 
+### Fixed
+
+- **Updating a goal no longer puts a joined task after a flow that needs it.** `/kf:plan --goal`
+  appended each task that joined an existing goal as a new row at the end, so a kept flow that
+  waited on it waited on a later one, and `tracker.py flow` reported the error only after the file
+  was written. `tracker.py flow <file> --targets <ids>` now brings a goal's file to new targets
+  and prints the result, writing nothing: the person's rows kept, what left struck, and each
+  joined task placed before the first flow that waits on it — a group split where its members
+  need different places. A row placed above a kept one takes the next unused letter, and the pass
+  asks whether to keep the letters or re-letter in row order, warning that re-lettering renames
+  kept flows. Where no place holds without changing the person's rows, it stops, names the two
+  flows and the task, and prints the change that would hold. The detail is in
+  `references/orchestration.md` §7.
+
 ## [0.2.0] - 2026-11-28
 
 ### Added
