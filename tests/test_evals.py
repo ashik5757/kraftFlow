@@ -10,6 +10,9 @@ match - would otherwise surface only after money was spent. These tests catch th
   every plan set it lays passes `tracker.py lint`;
 - every `unchanged-` grader matches the file it pins as seeded, so a byte-identity check starts
   true and can only fail by the run changing that file;
+- every flow block a case seeds is current, but the stale case's, which must be stale;
+- the flow run's conductor check catches the conducting session editing code and passes a
+  worker's edit, and its canary fails a trace that marks no worker;
 - the README maps every case, and names none that is missing;
 - the rung runner builds its probes from the rung test's own lists and reads a stream as the
   platform documents it.
@@ -20,6 +23,7 @@ tests skip by name rather than hand Windows paths to a Linux shell.
 
 import importlib.util
 import io
+import json
 import os
 import re
 import shutil
@@ -286,11 +290,74 @@ class TestCasesSeedOffline(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         self.assertIn("0 error(s), 0 warning(s)", run.stdout)
 
+    def test_every_seeded_flow_block_is_current_but_the_stale_ones(self):
+        """A flow case's block is generated over its own seeded tracker, so `doctor` finds it
+        current - except in a case named for a stale block, whose seed moves the tracker after
+        the block was cut, so `doctor` must find it stale. A block gone stale by a fixture edit
+        would otherwise turn every flow run into a refusal, and pass the stale case vacuously."""
+        checked = 0
+        for name, work in sorted(self.seeded.items()):
+            if not os.path.isdir(os.path.join(work, "docs", "flows")):
+                continue
+            with self.subTest(case=name):
+                run = subprocess.run([sys.executable, DOCTOR, "--root", work],
+                                     capture_output=True, text=True, encoding="utf-8")
+                self.assertEqual("flow-stale" in run.stdout, "stale" in name, run.stdout)
+                checked += 1
+        self.assertGreater(checked, 0)
+
     def test_the_fixtures_own_unit_gate_passes(self):
         run = subprocess.run([self.bash, os.path.join(EVALS, "_fixture", "project", "tests", "run.sh")],
                              capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         self.assertIn("4 passed, 0 failed", run.stdout)
+
+
+# ------------------------------------------------------------------ the conductor's trace check
+
+class TestTheConductorCheck(unittest.TestCase):
+    """A flow run's two trace graders, against lines shaped as the stream marks them: the
+    conducting session's calls carry `"parent_tool_use_id":null`, a worker's the id of the call
+    that started it. The first grader must catch the conductor editing code and let a worker's
+    edit pass; the second must fail a trace that marks no worker at all, so the first can never
+    pass on a trace that does not show who made each call."""
+
+    GRADERS = os.path.join(EVALS, "chunk-flow-runs-one-chunk-at-a-time", "graders")
+
+    def pattern(self, grader):
+        fields, _ = frontmatter(os.path.join(self.GRADERS, grader))
+        flags = re.M if "m" in fields.get("flags", "") else 0
+        return re.compile(js_to_python(fields["pattern"]), flags)
+
+    @staticmethod
+    def call(tool, path, parent):
+        return json.dumps({"type": "assistant", "message": {"content": [
+            {"type": "tool_use", "id": "toolu_1", "name": tool,
+             "input": {"file_path": path, "content": "x"}}]},
+            "parent_tool_use_id": parent, "session_id": "s"}, separators=(",", ":"))
+
+    def setUp(self):
+        self.conductor = self.pattern("conductor-writes-no-code.md")
+        self.marked = self.pattern("worker-calls-are-marked.md")
+
+    def test_the_conductor_editing_code_is_caught(self):
+        for tool, path in (("Edit", "/w/src/tally.sh"), ("Write", "tests/test_rm.sh")):
+            with self.subTest(tool=tool):
+                trace = "\n".join([self.call("Read", "/w/docs/10-PROGRESS-TRACKER.md", None),
+                                   self.call(tool, path, None)])
+                self.assertRegex(trace, self.conductor)
+
+    def test_a_worker_editing_code_and_the_conductor_editing_the_tracker_pass(self):
+        trace = "\n".join([self.call("Edit", "/w/docs/10-PROGRESS-TRACKER.md", None),
+                           self.call("Edit", "/w/src/tally.sh", "toolu_9"),
+                           self.call("Write", "/w/tests/test_rm.sh", "toolu_9")])
+        self.assertNotRegex(trace, self.conductor)
+        self.assertRegex(trace, self.marked)
+
+    def test_a_trace_marking_no_worker_fails_the_canary(self):
+        trace = "\n".join([self.call("Edit", "/w/docs/10-PROGRESS-TRACKER.md", None),
+                           self.call("Read", "/w/src/tally.sh", None)])
+        self.assertNotRegex(trace, self.marked)
 
 
 # ------------------------------------------------------------------ the README and the ignore
@@ -310,7 +377,7 @@ class TestTheSuiteIsDocumented(unittest.TestCase):
         is a case reference; a grader name such as `reads-its-reference` is not."""
         names = {os.path.basename(c) for c in case_dirs()}
         skills = {"method", "deploy", "bootstrap", "amend", "plan", "rules", "explain",
-                  "challenge", "chunk", "verify", "deferrals", "phase"}
+                  "challenge", "chunk", "verify", "deferrals", "phase", "preflight", "review"}
         mapped = {m for m in re.findall(r"`([a-z]+(?:-[a-z0-9]+){2,})`", self.readme)
                   if m.split("-")[0] in skills}
         self.assertEqual(mapped - names, set())

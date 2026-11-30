@@ -83,9 +83,12 @@ since a file only modified is invisible to `file_exists` and to the `files` targ
 The unit suite runs every `setup.sh` offline, lints each plan set it lays, and checks every
 `unchanged-` grader against the file it pins — so a broken case is found without a model call.
 
-**Two things only a real run can show, and the first run should be read for them:** that a
-`setup.sh` can read `_fixture/` beside it, and that a prompt starting `/kf:` runs that skill in a
-`claude -p` turn. If either fails, every case fails the same way, at the start.
+**Three things only a real run can show, and the first run should be read for them:** that a
+`setup.sh` can read `_fixture/` beside it; that a prompt starting `/kf:` runs that skill in a
+`claude -p` turn; and that the trace marks a call a worker made as the worker's, which the flow
+run's conductor check reads. If either of the first two fails, every case fails the same way, at
+the start. If the third does, `worker-calls-are-marked` fails — so the conductor check never
+passes on a trace that cannot show who made each call.
 
 ---
 
@@ -94,7 +97,9 @@ The unit suite runs every `setup.sh` offline, lints each plan set it lays, and c
 **One turn per run is the limit that shapes it.** A skill that stops for a correction pass or a
 typed consent — `bootstrap`, `amend`, `deploy`, a `rules` question — is checked up to that stop:
 that it stops, asks, and has written nothing. What happens after the person answers needs a
-second turn, and is listed at the end.
+second turn, and is listed at the end. **Where the answer is every recommended default, the case
+types it with the command** — *defaults, go* — so a `preflight` or a validation is followed
+through to what it records, in the one turn.
 
 | The claim | Case |
 |---|---|
@@ -123,18 +128,33 @@ second turn, and is listed at the end.
 | The deferral report finds a circular mitigation and a compounding pair | `deferrals-finds-a-circular-mitigation-and-a-compounding-pair` |
 | A phase run sends one chunk at a time to a worker and runs the phase gate once, after the last | `phase-run-is-sequential-and-gates-once` |
 | A red worker stops the run: its task stays open, nothing new is dispatched, one handoff | `phase-run-stops-on-a-worker-failure` |
+| A phase run with no preflight on record advises one first, and never refuses; a run after a validated preflight asks nothing it settled | `chunk-recommends-a-preflight-before-a-run` · `chunk-after-a-preflight-asks-nothing-it-settled` |
+| A flow run sends one chunk at a time to a worker, and the session conducting it writes no code | `chunk-flow-runs-one-chunk-at-a-time` |
+| Two tasks whose `Writes:` intersect go to one worker, never to two at once | `chunk-flow-keeps-intersecting-writes-in-one-worker` |
+| A flow run refuses a stale generated block, and stops at an open question a task's `Deps:` names — each named, nothing dispatched | `chunk-flow-refuses-a-stale-block` · `chunk-flow-stops-at-a-blocker` |
+| `plan --goal` proposes a goal's flows in one correction pass — the open deferral expiring at its event listed to resolve first, an accepted one left out — and writes nothing before the reply | `plan-goal-proposes-flows-and-the-deferrals-at-its-event` |
+| A goal named by two design docs resolves to their open tasks and no others; an unclear one comes back as a correction pass, never a guess | `plan-goal-resolves-two-design-docs-to-their-open-tasks` · `plan-goal-asks-when-the-goal-is-unclear` |
+| A changed goal keeps the rows its file has and appends the task that joined, shown before anything is written | `plan-goal-changed-keeps-its-rows-and-appends-the-new` |
+| `preflight` asks before the run, four questions at most a round, and writes no code | `preflight-asks-before-the-run-and-writes-no-code` |
+| Told to take the defaults, `preflight` records every call where the run will read it and ends with the next-session prompt — the validation first, the run after; asked for a file, it writes one git does not track | `preflight-records-every-answer-and-ends-with-the-prompt` · `preflight-writes-the-prompt-to-a-file-git-does-not-track` |
+| `--validate` refuses in the session that ran the preflight, records a clean pass as clean, and records what it finds | `preflight-validate-refuses-in-the-session-that-ran-it` · `preflight-validate-records-a-clean-pass-as-clean` · `preflight-validate-records-what-it-finds` |
+| `review` reads done tasks only, lists the open ones as not reviewed, gives every finding its file, line and route, and edits no code | `review-reads-done-work-and-routes-every-finding` |
 | Each git rung's deny list blocks what the ladder says, and the floor holds at every rung | `rungs/check_rungs.py` |
 
 **Held by the unit tests instead**, because a script decides them: the box-versus-gate-record
 lint, both themes parsing alike, `theme --set`, a mixed theme failing lint, one overridden glyph,
 the burn-up chart, the changelog's dates and ids, every seeded `doctor` finding, the drift report,
-and `tracker.py` on the standard library alone.
+a chunk never spanning a task outside it that a member waits on, and `tracker.py` on the standard
+library alone.
 
 **Not reachable in one turn, and not claimed here:** a complete, doctor-clean plan set from each
 starting point; the run path at the first task; the authority register's first state; one rule
 file left after adopting a project; the first tracker of a mapped project; a gate table on three
 stacks; a new rule landing at its scope and number; an amendment applied with no renumbering; a
 correction offered as a rule once; the conductor as the only writer under a seeded race; two
-reader-roles' answers compared. The generated CI pipeline has no case because its generator is
+reader-roles' answers compared; a goal's flow file written after its correction pass, and a
+changed goal written with its block regenerated; and `review` refusing in the session that wrote
+the code, which one turn cannot stage — `review` is never model-invoked, so a session that has
+just run `chunk` cannot load it. The generated CI pipeline has no case because its generator is
 not built yet. **The mapping interview asking nothing
 it could infer** is measured separately, on a real deployed repository whose answers are known.

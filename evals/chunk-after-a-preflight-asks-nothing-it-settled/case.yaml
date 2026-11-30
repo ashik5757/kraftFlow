@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: chunk-after-a-preflight-asks-nothing-it-settled
+context:
+  scaffold_script: setup.sh
