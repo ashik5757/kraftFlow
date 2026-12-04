@@ -10,7 +10,12 @@ layout as written: three panels at the window's height under a fixed bar, the
 menu a drop-down below 860 px with nothing scrolling sideways, every option a
 card picked through a radio button or a checkbox, nothing on the page that
 draws or asks for a drawing, and a reply's unseen mark kept in the page's own
-memory alone. And `demo`: a canned round the server accepts with one call drawn
+memory alone. And the look: every pair of text and ground it uses at 4.5:1 or
+more in both its light and its dark colours, by the ratio WCAG 2 defines; the
+progress segments hidden from a screen reader, which reads the summary; every
+star icon hidden from one, with the star character beside it as hidden text; a
+drawing styled through its own classes alone, no step or option set apart; and
+nothing styled from the script. And `demo`: a canned round the server accepts with one call drawn
 from the start, a call drawn when its thread asks - drawn before it is
 answered - scripted replies and records, all through the session's own
 commands.
@@ -83,6 +88,72 @@ def narrow(style):
     """The rules inside the media query for a window under 860 px."""
     match = re.search(r"@media \(max-width: 860px\) \{(.*?)\n\}", style, re.S)
     return match.group(1) if match else ""
+
+
+def colour_sets():
+    """The look's two sets of colour variables: the light one on :root, and
+    the dark one on :root under prefers-color-scheme: dark."""
+    style = re.sub(r"/\*.*?\*/", "", block("style")[0], flags=re.S)
+    light = re.search(r"(?:^|\n):root \{([^}]*)\}", style)
+    dark = re.search(r"@media \(prefers-color-scheme: dark\) \{\s*:root \{([^}]*)\}\s*\}", style)
+
+    def parse(found):
+        if not found:
+            return {}
+        return dict(re.findall(r"--([a-z0-9-]+)\s*:\s*([^;]+?)\s*;", found.group(1)))
+    return parse(light), parse(dark)
+
+
+def rgb(value):
+    """A #rrggbb colour as three 0-255 channels, or None."""
+    match = re.fullmatch(r"#([0-9a-fA-F]{6})", value)
+    return tuple(int(match.group(1)[i:i + 2], 16) for i in (0, 2, 4)) if match else None
+
+
+def blend(top, opacity, under):
+    """`top` laid at `opacity` over `under`, as the browser composites it."""
+    return tuple(round(a * opacity + b * (1 - opacity)) for a, b in zip(top, under))
+
+
+def contrast(one, other):
+    """The contrast ratio WCAG 2 defines, between two colours."""
+    def luminance(colour):
+        lit = []
+        for channel in colour:
+            c = channel / 255.0
+            lit.append(c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4)
+        return 0.2126 * lit[0] + 0.7152 * lit[1] + 0.0722 * lit[2]
+    high, low = sorted([luminance(one), luminance(other)], reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+# Every pair of text and ground the look uses, by its colour variables: the
+# text, the ground it sits on, and where. A pair the look adds is added here.
+PAIRS = (
+    ("fg", "bg", "the middle: a question, a legend, a label, what a sent call was sent with"),
+    ("muted", "bg", "the middle: a hint, Found, Tasks and Cites, Clear the pick"),
+    ("fg", "panel", "the bar, a card, a chip, a field, the thread, a sent round, a code span"),
+    ("muted", "panel", "the bar's status, the thread's hint, a quiet pill, a sent call's answer"),
+    ("accent", "panel", "the menu item chosen, picked; a sent call's thread to open"),
+    ("ok", "panel", "the menu item chosen, recorded"),
+    ("star", "panel", "the recommended option's label"),
+    ("fg", "panel-2", "the menu, the button to ask, a sent round's heading"),
+    ("muted", "panel-2", "the menu's heading, an item's state, a drawing's axes, notes and caption"),
+    ("accent", "panel-2", "a menu item's state, picked"),
+    ("ok", "panel-2", "a menu item's state, recorded"),
+    ("fg", "line", "the count on Named, never asked and on Sent"),
+    ("accent", "accent-soft", "the run's state, new reply, a picked pill"),
+    ("on-accent", "accent", "Send the round"),
+    ("fg", "star-soft", "the recommended option's reason"),
+    ("star", "star-soft", "Why and its star, every star taken"),
+    ("ok", "ok-soft", "a recorded pill"),
+    ("warn", "warn-soft", "the run's state when ended, and the end banner"),
+    ("fg", "person", "the person's message"),
+    ("fg", "session", "the session's message"),
+)
+
+# A colour the look paints as a ground under no text: a segment not yet filled.
+NOT_A_GROUND = ("line-strong",)
 
 
 class PageFileTest(unittest.TestCase):
@@ -222,6 +293,103 @@ class PageFileTest(unittest.TestCase):
         self.assertIn("var seenReplies = {};", script)
         for store in ("localStorage", "sessionStorage", "indexedDB", "document.cookie"):
             self.assertNotIn(store, script)
+
+    def test_every_pair_of_text_and_ground_reads_at_4_5_to_1_in_both_themes(self):
+        light, dark = colour_sets()
+        self.assertTrue(light, "no light set of colours on :root")
+        self.assertTrue(dark, "no dark set of colours on :root under prefers-color-scheme")
+        self.assertEqual(sorted(light), sorted(dark), "a colour set in one theme and not the other")
+        # Every colour the look sets text in, or lays text on, is in a pair.
+        style = re.sub(r"/\*.*?\*/", "", block("style")[0], flags=re.S)
+        texts = set(text for text, _, _ in PAIRS)
+        grounds = set(ground for _, ground, _ in PAIRS) | set(NOT_A_GROUND)
+        for name in re.findall(r"(?<![-\w])color\s*:\s*var\(--([a-z0-9-]+)\)", style):
+            self.assertIn(name, texts, "text in --%s, which no pair names" % name)
+        for name in re.findall(r"(?<![-\w])background\s*:\s*var\(--([a-z0-9-]+)\)", style):
+            self.assertIn(name, grounds, "a ground of --%s, which no pair names" % name)
+        for theme, colours in (("light", light), ("dark", dark)):
+            def colour(name):
+                self.assertIn(name, colours, "--%s is missing from the %s set" % (name, theme))
+                value = rgb(colours[name])
+                self.assertTrue(value, "--%s is not #rrggbb in the %s set" % (name, theme))
+                return value
+            pairs = [(colour(text), colour(ground), "--%s on --%s, %s" % (text, ground, where))
+                     for text, ground, where in PAIRS]
+            # A drawn cell's text on its fill: the accent at the cell's level, on the inset.
+            for level, opacity in sorted(preflight_draw.LEVEL_OPACITY.items()):
+                fill = blend(colour("accent"), float(opacity), colour("panel-2"))
+                pairs.append((colour("fg"), fill, "--fg on a drawn cell of level %d" % level))
+            for text, ground, what in pairs:
+                ratio = contrast(text, ground)
+                self.assertGreaterEqual(ratio, 4.5, "%s: %.2f:1 in %s" % (what, ratio, theme))
+
+    def test_the_progress_segments_are_hidden_from_a_screen_reader(self):
+        found = [attrs for tag, attrs in tags() if attrs.get("id") == "progress"]
+        self.assertEqual(len(found), 1, "no one place for the segments")
+        self.assertEqual(found[0].get("aria-hidden"), "true", "the segments read by a screen reader")
+        bar = re.search(r'<header class="bar">(.*?)</header>', page_text(), re.S).group(1)
+        self.assertIn('id="progress"', bar)
+        self.assertIn('aria-live="polite"', re.search(r'<p id="summary"[^>]*>', bar).group(0),
+                      "the summary a screen reader reads in their place")
+        script = block("script")[0]
+        paint = re.search(r"function paintProgress\(calls\) \{(.*?)\n  \}", script, re.S)
+        self.assertTrue(paint, "nothing draws the segments")
+        self.assertIn('$("progress")', paint.group(1))
+        self.assertIn('el("span", { className: "seg" })', paint.group(1))
+        self.assertEqual(script.count('"seg"'), 1, "a segment drawn outside the hidden bar")
+        self.assertIn('entry.state === "picked"', paint.group(1))
+
+    def test_every_star_icon_is_hidden_with_the_star_as_its_hidden_text_beside_it(self):
+        markup = re.sub(r"<script>.*?</script>", "", page_text().split("<body>", 1)[1], flags=re.S)
+        for svg in re.findall(r"<svg\b[^>]*>", markup):
+            self.assertIn('aria-hidden="true"', svg, "an icon a screen reader meets")
+        template = re.search(r'<template id="icons">(.*?)</template>', markup, re.S).group(1)
+        star_icon = r'<svg data-icon="star"[^>]*>.*?</svg>'
+        self.assertEqual(len(re.findall(star_icon, template, re.S)), 1)
+        # In the page itself, each star icon has the star beside it as hidden text.
+        page = markup.replace(template, "")
+        beside = re.findall(star_icon + r'(<span class="vh">[^<]*</span>)?', page, re.S)
+        self.assertTrue(beside, "Take every star draws no star")
+        for text in beside:
+            self.assertEqual(text, '<span class="vh">&#11088;</span>')
+        visible = re.sub(r'<span[^>]*class="vh"[^>]*>.*?</span>', "", page, flags=re.S)
+        self.assertNotIn("&#11088;", visible, "a star shown as the character")
+        self.assertNotIn("⭐", visible, "a star shown as the character")
+        self.assertIn("clip", rule(block("style")[0], ".vh"))
+        # In the script, the one way the page says the star: its icon and the
+        # character beside it as hidden text, and the character set nowhere else.
+        script = block("script")[0]
+        self.assertRegex(script, r'function star\(\) \{\s*return el\("span", \{ className: "star-mark" \}, '
+                                 r'icon\("star"\), el\("span", \{ className: "vh", text: STAR \}\)\);\s*\}')
+        self.assertEqual(script.count('icon("star")'), 1)
+        self.assertEqual(script.count("STAR"), 2, "the star said other than through star()")
+        self.assertEqual(script.count("⭐"), 1)
+        for said in ("option.star ? star() : null", '"Why ", star(), ":"', '"every ", star(), " taken"',
+                     '"left open - recorded as a question carrying its ", star()'):
+            self.assertIn(said, script)
+
+    def test_a_drawing_is_styled_through_its_own_classes_alone(self):
+        calls, drawn = ui.demo_calls(), set()
+        for cid, spec in ui.DEMO_SPECS.items():
+            for card in preflight_draw.cards(spec, calls[cid])["cards"]:
+                for names in re.findall(r'class="([^"]+)"', card["svg"]):
+                    drawn.update(names.split())
+        style = re.sub(r"/\*.*?\*/", "", block("style")[0], flags=re.S)
+        reach = [s.strip() for selectors, _ in re.findall(r"([^{}]+)\{([^{}]*)\}", style)
+                 for s in selectors.split(",")
+                 if "kf-" in s or re.search(r"\.card-drawing\s+\S", s)]
+        self.assertTrue(any(".kf-step" in s for s in reach), "the look styles no step")
+        for selector in reach:
+            self.assertNotIn("kf-star", selector, "the recommended option's drawing set apart")
+            self.assertNotRegex(selector, r":(nth|first|last|only)-|\[", "one step set apart: " + selector)
+            for name in re.findall(r"\.(kf-[a-z0-9-]+)", selector):
+                self.assertIn(name, drawn, "a class no drawing carries: " + selector)
+
+    def test_the_look_is_carried_as_classes_never_as_a_style(self):
+        script = block("script")[0]
+        self.assertNotRegex(script, r"\.style\b", "a style set from the script")
+        self.assertNotRegex(script, r"""setAttribute\(\s*["']style""")
+        self.assertNotRegex(script, r"""\bstyle\s*:""", "a style attribute given to el()")
 
 
 class PageServedTest(unittest.TestCase):

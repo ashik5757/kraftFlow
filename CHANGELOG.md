@@ -24,6 +24,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the keyboard and a screen reader reach, with an *Other* field and a note; on the right, its
   thread, which takes yours and the session's answers and never answers the question: only its
   own controls do. Below 860 px the menu becomes a drop-down, and nothing scrolls sideways.
+  The page follows the system's light or dark theme, in the system's own font: segments in the
+  bar fill as questions are picked; each question in the menu carries an icon for its state, and
+  *Named, never asked* and *Sent* a count; the recommended option's reason sits in a tinted box,
+  and a drawing on an inset; and the thread reads as a chat, its box to ask in pinned at the
+  panel's foot. The ⭐ is drawn as an icon that a screen reader still reads, and a copy still
+  pastes, as ⭐, and every pair of text and ground reads at 4.5:1 or better in both themes.
   **A question is drawn only when you ask in words** — `draw` and the questions you want, or
   `draw all`, after the run, or later in that question's own thread — and each of its cards
   then carries its option's drawing, from the sections the question cites; nothing on the page
