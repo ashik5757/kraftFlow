@@ -1,0 +1,1134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:,">
+<title>Preflight - kraftFlow</title>
+<!--
+  The preflight page. The page server serves this one file and nothing else:
+  no framework, no font, nothing fetched from the network, and a policy that
+  lets the browser run only the script and style below. Every piece of text
+  from the round, the thread or the server is set as text. The one exception
+  is markup the page server built from escaped text - a card's drawing and a
+  thread reply's paragraphs, code and bold - and it goes through serverMarkup
+  alone. Three panels under a fixed bar: the menu, the call chosen from it with
+  every option a card, and that call's thread. Nothing here draws, or asks for
+  a drawing: the person asks in words. The procedure is
+  references/preflight.md section 8.
+
+  The look is classes and two sets of colour variables - light, and dark under
+  prefers-color-scheme - in the one style below, never a style attribute, in
+  the system's own font. Every icon is inline SVG, hidden from a screen reader.
+  Where the page itself says the star, it draws the star icon, and the star
+  character stays beside it as hidden text, for a screen reader and a copy.
+  A card's drawing is styled through the classes its SVG carries, and no
+  other way.
+-->
+<style>
+:root {
+  --bg: #f3f4f6; --panel: #ffffff; --panel-2: #f8f9fb; --line: #e3e5ea; --line-strong: #cdd1d9;
+  --fg: #15171c; --muted: #5a6070; --accent: #3b4fd6; --on-accent: #ffffff;
+  --accent-soft: #eceffd; --star: #8a5300; --star-soft: #fff5df; --ok: #1b7347;
+  --ok-soft: #e6f4ec; --warn: #8a3a00; --warn-soft: #fff0e3; --person: #eceffd;
+  --session: #f1f2f5; --shadow: rgba(16, 24, 40, 0.06);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e1014; --panel: #161920; --panel-2: #12151a; --line: #262a33; --line-strong: #363c48;
+    --fg: #e7e9ee; --muted: #a1a7b4; --accent: #8d9bff; --on-accent: #0e1014;
+    --accent-soft: #1d2240; --star: #f2c45a; --star-soft: #2a2111; --ok: #5cc58e;
+    --ok-soft: #12261b; --warn: #ffc7a0; --warn-soft: #2d190c; --person: #1d2240;
+    --session: #1c1f27; --shadow: rgba(0, 0, 0, 0.3);
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { height: 100%; }
+body {
+  margin: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column;
+  overflow: hidden; overflow-wrap: anywhere; background: var(--bg); color: var(--fg);
+  font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+h1, h2, h3 { margin: 0; line-height: 1.3; font-weight: 650; }
+h1 { font-size: 20px; }
+h2 { font-size: 18px; }
+h3 { font-size: 16px; }
+p { margin: 0; }
+.muted, .meta, .hint { color: var(--muted); }
+.meta { font-size: 14px; }
+.hint { font-size: 13px; line-height: 1.5; }
+.vh {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.eyebrow {
+  font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--muted);
+}
+.icon { flex: none; width: 18px; height: 18px; }
+
+/* pills: a state, the run's state, a request's state, new reply */
+.pill {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 24px; max-width: 100%;
+  padding: 0 10px; border: 1px solid transparent; border-radius: 999px;
+  font-size: 12px; font-weight: 600; line-height: 1.3; vertical-align: middle;
+}
+.pill .icon { width: 13px; height: 13px; }
+.pill.neutral { background: var(--panel); border-color: var(--line-strong); color: var(--muted); }
+.pill.accent { background: var(--accent-soft); color: var(--accent); }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+.pill.star-pill { background: var(--star-soft); color: var(--star); }
+.pill.with-dot::before {
+  content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: currentColor;
+}
+.dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.star-mark { color: var(--star); }
+.star-mark .icon { width: 1em; height: 1em; vertical-align: -0.125em; }
+
+/* the bar: the run, the round's summary, and the two buttons that end a round */
+.bar {
+  flex: none; display: flex; flex-direction: column; gap: 6px; padding: 12px 24px;
+  background: var(--panel); border-bottom: 1px solid var(--line);
+}
+.bar-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; }
+.bar-run {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; flex: 1 1 320px; min-width: 0;
+}
+.bar-run .pill { font-size: 13px; min-height: 26px; }
+.bar-progress { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.segments { display: flex; flex-wrap: wrap; gap: 4px; max-width: 220px; }
+.segments:empty { display: none; }
+.seg { width: 28px; height: 6px; border-radius: 3px; background: var(--line-strong); }
+.seg.on { background: var(--accent); }
+.summary { font-size: 14px; font-weight: 600; }
+.summary .muted { font-weight: 400; }
+.bar-send { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.status { display: flex; align-items: center; gap: 8px; min-height: 20px; font-size: 13px; color: var(--muted); }
+.status:not(:empty)::before {
+  content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent);
+}
+.ended {
+  display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 10px;
+  border: 1px solid var(--warn); background: var(--warn-soft); color: var(--warn); font-weight: 600;
+}
+
+/* buttons */
+button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; margin: 0; padding: 0 16px; border: 1px solid var(--line-strong);
+  border-radius: 10px; background: var(--panel); color: var(--fg); font: inherit;
+  font-weight: 600; cursor: pointer;
+}
+button .icon { width: 16px; height: 16px; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+button.link {
+  padding: 0 4px; border-color: transparent; background: transparent; color: var(--muted);
+  text-decoration: underline; text-underline-offset: 3px;
+}
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* three panels at the window's height, each scrolling on its own */
+.panels { flex: 1 1 auto; min-height: 0; display: flex; }
+.menu {
+  flex: none; width: clamp(208px, 18vw, 256px); overflow-y: auto; padding: 20px 12px;
+  background: var(--panel-2); border-right: 1px solid var(--line);
+}
+.work { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; }
+.middle { flex: 1 1 auto; min-width: 0; overflow-y: auto; padding: 32px clamp(24px, 2.8vw, 40px) 48px; }
+.middle > * { max-width: 900px; margin: 0 auto; }
+.thread {
+  flex: none; width: clamp(288px, 26vw, 380px); min-height: 0; overflow-y: auto;
+  display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--line);
+}
+.menu-h { margin: 0 10px 8px; }
+.menu-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.menu-list li.split { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 10px; }
+.choose-label, #choose { display: none; }
+
+/* the menu: each item its icon, its name, its state under it, and new reply */
+.item {
+  display: flex; justify-content: flex-start; gap: 10px; width: 100%; padding: 8px 10px;
+  border-color: transparent; background: transparent; font-weight: 400; text-align: left;
+}
+.item:hover { background: var(--panel); }
+.item[aria-current="true"] {
+  background: var(--panel); border-color: var(--line); box-shadow: 0 1px 2px var(--shadow);
+}
+.item .icon { color: var(--muted); }
+.item .lines { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.item .name { font-weight: 600; }
+.mark { font-size: 12px; color: var(--muted); }
+.mark:empty { display: none; }
+.item[data-state="picked"] .icon, .item[data-state="picked"] .mark { color: var(--accent); }
+.item[data-state="picked"] .mark { font-weight: 600; }
+.item[data-state="recorded"] .icon, .item[data-state="recorded"] .mark { color: var(--ok); }
+.count {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  min-width: 22px; height: 22px; padding: 0 7px; border-radius: 999px;
+  background: var(--line); color: var(--fg); font-size: 12px; font-weight: 600;
+}
+
+/* the middle: a call, Sent, or what is named */
+.call, .view { display: flex; flex-direction: column; gap: 20px; }
+.call-head { display: flex; flex-direction: column; gap: 10px; }
+.call-head h2 { font-size: 28px; line-height: 1.25; letter-spacing: -0.01em; }
+.call-head .hint { font-size: 14px; }
+.tags { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.chip {
+  display: inline-flex; align-items: center; min-height: 26px; padding: 0 12px;
+  border: 1px solid var(--line-strong); border-radius: 999px; background: var(--panel);
+  font-size: 13px; font-weight: 600;
+}
+.tags .pill { font-size: 13px; min-height: 26px; }
+.found { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 24px; font-size: 13px; }
+.found div { display: flex; gap: 6px; }
+.found dt { color: var(--muted); }
+.found dd { margin: 0; }
+
+/* a call: every option a card, picked by clicking it */
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+legend { padding: 0; margin-bottom: 12px; font-size: 14px; font-weight: 600; }
+legend .muted, .field .muted { font-weight: 400; }
+.cards {
+  display: grid; gap: 16px; align-items: start;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+}
+.cards.drawn-cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); }
+.card {
+  display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 16px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px; cursor: pointer;
+}
+.card:hover { border-color: var(--line-strong); }
+.card.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.card:has(input:focus-visible) { border-color: var(--accent); }
+.card-head { display: flex; gap: 12px; align-items: flex-start; }
+.card-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+input[type=radio], input[type=checkbox] {
+  flex: none; width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(--accent);
+}
+.card .label { font-size: 16px; font-weight: 650; }
+.card.star .label { color: var(--star); }
+.about { display: flex; flex-direction: column; gap: 8px; }
+.desc { display: block; }
+.why {
+  display: block; padding: 8px 10px; border-radius: 8px; background: var(--star-soft);
+  font-size: 13px; line-height: 1.5;
+}
+.why strong { color: var(--star); }
+
+/* a card's drawing, on an inset: styled through the classes its SVG carries -
+   every step alike, every arrow alike, a cell by its level alone */
+.card-drawing {
+  display: block; color: var(--fg); padding: 14px 8px; border-radius: 10px;
+  background: var(--panel-2); border: 1px solid var(--line);
+}
+.card-drawing svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.kf-step rect { fill: var(--panel); stroke: var(--line-strong); }
+.kf-lanes > line { stroke: var(--muted); }
+.kf-lanes > path { fill: var(--muted); }
+.kf-axis { fill: var(--muted); }
+.kf-cell rect { fill: var(--accent); stroke: var(--line-strong); stroke-opacity: 1; }
+.kf-level-0 rect { stroke-dasharray: 4 3; }
+.kf-level-2 rect, .kf-level-3 rect { stroke: var(--accent); }
+.drawn {
+  display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; border-radius: 10px;
+  background: var(--panel-2); font-size: 13px; color: var(--muted);
+}
+.drawn ul { margin: 0; padding-left: 18px; }
+.drawn .caption { font-style: italic; }
+.other {
+  display: flex; flex-direction: column; gap: 10px; padding: 14px 16px;
+  border: 1px dashed var(--line-strong); border-radius: 14px;
+}
+.other.on { border-style: solid; border-color: var(--accent); }
+.other label { font-weight: 600; }
+.other .card-head { align-items: center; }
+.other .card-head input { margin: 0; }
+
+/* fields */
+select, input[type=text], textarea {
+  max-width: 100%; border: 1px solid var(--line-strong); border-radius: 10px;
+  background: var(--panel); color: var(--fg); font: inherit;
+}
+select, input[type=text] { min-height: 44px; padding: 0 12px; }
+input[type=text], textarea { width: 100%; }
+textarea { min-height: 72px; padding: 10px 12px; resize: vertical; }
+.field { display: block; font-size: 14px; font-weight: 600; }
+.note { display: flex; flex-direction: column; gap: 6px; }
+
+/* a thread, as a chat: its box to ask in pinned at the panel's foot */
+.side { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.side-head {
+  flex: none; display: flex; flex-direction: column; gap: 6px; padding: 20px 20px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.side-head .eyebrow { display: block; margin-bottom: 6px; }
+.side-head .hint { display: flex; gap: 8px; align-items: flex-start; margin-top: 4px; }
+.side-head .hint .icon { width: 16px; height: 16px; margin-top: 2px; }
+.messages {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 16px 20px;
+  display: flex; flex-direction: column; gap: 14px;
+}
+.messages li { max-width: 94%; padding: 10px 12px; }
+.messages li.person {
+  align-self: flex-end; max-width: 88%; border-radius: 14px 14px 4px 14px; background: var(--person);
+}
+.messages li.session { align-self: flex-start; border-radius: 14px 14px 14px 4px; background: var(--session); }
+.who {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  margin: 0 0 4px; font-size: 12px; font-weight: 600;
+}
+.who .pill { min-height: 20px; padding: 0 8px; }
+.messages .text { white-space: pre-wrap; }
+.reply p { margin: 0 0 6px; }
+.reply p:last-child { margin: 0; }
+code {
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 0.9em;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px;
+}
+.ask {
+  flex: none; display: flex; flex-direction: column; gap: 8px; padding: 12px 20px 16px;
+  border-top: 1px solid var(--line);
+}
+.ask .field { font-size: 13px; }
+.ask p { display: flex; justify-content: flex-end; }
+.ask button { background: var(--panel-2); }
+.quiet {
+  flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px; padding: 32px; text-align: center;
+}
+.quiet .hint { max-width: 240px; font-size: 14px; }
+.quiet-icon {
+  display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px;
+  border-radius: 50%; background: var(--panel-2); border: 1px solid var(--line); color: var(--muted);
+}
+.quiet-icon .icon { width: 20px; height: 20px; }
+
+/* what was sent, and what is named */
+.earlier, .earlier ul, .named { list-style: none; margin: 0; padding: 0; }
+.earlier { display: flex; flex-direction: column; gap: 16px; }
+.earlier .entry, .named {
+  border: 1px solid var(--line); border-radius: 14px; background: var(--panel); overflow: hidden;
+}
+.earlier h3 {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 14px 18px;
+  background: var(--panel-2); border-bottom: 1px solid var(--line);
+}
+.earlier ul li, .named li { padding: 14px 18px; border-top: 1px solid var(--line); }
+.earlier ul li { display: flex; flex-direction: column; gap: 6px; }
+.earlier ul li:first-child, .named li:first-child { border-top: 0; }
+.question { font-weight: 600; }
+details { font-size: 14px; }
+details summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+details .messages { flex: none; overflow: visible; padding: 10px 0 0; }
+
+@media (max-width: 860px) {
+  .bar { padding: 12px 16px; gap: 10px; }
+  .bar-row { gap: 10px; }
+  .bar-run { justify-content: space-between; }
+  .bar-send { flex: 1 1 100%; }
+  .bar-send button { flex: 1 1 0; padding: 0 12px; }
+  .panels { flex-direction: column; }
+  .menu {
+    width: auto; overflow: visible; border-right: 0; border-bottom: 1px solid var(--line);
+    padding: 12px 16px; display: flex; flex-direction: column; gap: 6px;
+  }
+  .menu-h, .menu-list { display: none; }
+  .choose-label { display: block; }
+  #choose { display: block; width: 100%; font-weight: 600; }
+  .work { flex-direction: column; overflow-y: auto; }
+  .middle, .thread { flex: none; width: auto; overflow: visible; }
+  .middle { padding: 20px 16px 24px; }
+  .call-head h2 { font-size: 22px; line-height: 1.3; letter-spacing: 0; }
+  .found { flex-direction: column; gap: 2px; }
+  .found dt { min-width: 44px; }
+  .thread { border-left: 0; border-top: 1px solid var(--line); }
+  .side-head { padding: 18px 16px 12px; }
+  .messages { flex: none; overflow: visible; padding: 16px; }
+  .ask { padding: 12px 16px 20px; }
+  .ask p { display: block; }
+  .ask button { width: 100%; }
+  .quiet { padding: 24px 16px; }
+}
+</style>
+</head>
+<body>
+<header class="bar">
+  <div class="bar-row">
+    <div class="bar-run">
+      <h1 id="title">Preflight</h1>
+      <span id="runstate" class="pill with-dot neutral">waiting for the first round</span>
+    </div>
+    <div class="bar-progress">
+      <div id="progress" class="segments" aria-hidden="true"></div>
+      <p id="summary" class="summary" aria-live="polite" aria-atomic="true"><span id="summary-count"></span><span id="summary-left" class="muted"></span></p>
+    </div>
+    <div class="bar-send">
+      <button type="button" id="send" class="primary" aria-describedby="summary send-help" disabled>Send the round <svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M4 12h14M13 6.5l5.5 5.5-5.5 5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button type="button" id="stars" aria-describedby="stars-help" disabled>Take every <span class="star-mark"><svg data-icon="star" class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M12 3.2l2.7 5.5 6 .9-4.35 4.25 1.03 6L12 17l-5.38 2.85 1.03-6L3.3 9.6l6-.9z" fill="currentColor"/></svg><span class="vh">&#11088;</span></span></button>
+      <span id="send-help" class="vh">A call left open is recorded as a question carrying its &#11088;.</span>
+      <span id="stars-help" class="vh">Every call you have not picked takes its &#11088;, and the
+      round is sent. The record says you took them.</span>
+    </div>
+  </div>
+  <p id="status" class="status" role="status" aria-live="polite"></p>
+  <div id="ended" class="ended" role="alert" hidden><svg class="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7.5v5.5M12 16.4v.2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><span id="ended-text"></span></div>
+</header>
+<div class="panels">
+  <nav class="menu" aria-labelledby="menu-h">
+    <h2 id="menu-h" class="menu-h eyebrow">The round</h2>
+    <label for="choose" id="choose-label" class="choose-label eyebrow">The round</label>
+    <select id="choose"></select>
+    <ul id="menu" class="menu-list"></ul>
+  </nav>
+  <div id="work" class="work">
+    <main id="middle" class="middle">
+      <p>Waiting for the session's first round...</p>
+    </main>
+    <aside id="thread" class="thread" aria-label="The thread"></aside>
+  </div>
+</div>
+<template id="icons">
+<svg data-icon="star" class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M12 3.2l2.7 5.5 6 .9-4.35 4.25 1.03 6L12 17l-5.38 2.85 1.03-6L3.3 9.6l6-.9z" fill="currentColor"/></svg>
+<svg data-icon="open" class="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+<svg data-icon="picked" class="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="currentColor"/></svg>
+<svg data-icon="sent" class="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M4 12h14M13 6.5l5.5 5.5-5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg data-icon="recorded" class="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M5.5 12.5l4 4 9-9.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg data-icon="named" class="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M6 21V4M6 4h11l-2 4 2 4H6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg data-icon="history" class="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+<svg data-icon="thread" class="icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M5 5.5h14v10H10l-4 3.5v-3.5H5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+<svg data-icon="info" class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v5.5M12 7.6v.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+</template>
+<script>
+"use strict";
+(function () {
+  var base = location.pathname.replace(/\/?$/, "/");
+  var version = -1, stopped = false, failures = 0, sending = false;
+  var latest = null;          // the page server's last word
+  var built = null;           // the round whose calls have views
+  var views = {}, timers = {}, inflight = {};
+  var chosen = null;          // what the middle shows: "call:<id>", "named" or "sent"
+  var menuShape = null, items = {}, still = {};
+  // How many of each call's session replies have been shown. This page's own
+  // memory and nothing else, so a reload marks every reply unseen again.
+  var seenReplies = {};
+  var counted = null;         // each call's session replies at the last paint
+  var chain = Promise.resolve();
+  var STAR = "⭐";
+  // A call's state as its pill reads it: open and sent neutral, picked in the
+  // accent, recorded in the colour for done.
+  var TONE = { open: "neutral", picked: "accent", sent: "neutral", recorded: "ok" };
+  var THREAD_HINT = "A question here never answers the call; only its pick, " +
+                    "Other and note do. Ask here, too, to see its options drawn.";
+
+  function $(id) { return document.getElementById(id); }
+
+  // Build an element. Strings become text nodes - never markup.
+  function el(tag, attrs) {
+    var node = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (key) {
+      var value = attrs[key];
+      if (key === "text") { node.textContent = value; }
+      else if (key === "className") { node.className = value; }
+      else if (key === "hidden" || key === "disabled") { node[key] = !!value; }
+      else { node.setAttribute(key, value); }
+    });
+    for (var i = 2; i < arguments.length; i++) {
+      var child = arguments[i];
+      if (child === null || child === undefined) { continue; }
+      node.appendChild(typeof child === "string" ? document.createTextNode(child) : child);
+    }
+    return node;
+  }
+
+  // One of the page's own icons, copied from the template that holds them:
+  // inline SVG, hidden from a screen reader.
+  var ICONS = $("icons").content;
+  function icon(name) {
+    return ICONS.querySelector('[data-icon="' + name + '"]').cloneNode(true);
+  }
+
+  // The star as the page says it: its icon, with the character beside it as
+  // its hidden text, so a screen reader, a copy and a search still meet it.
+  function star() {
+    return el("span", { className: "star-mark" }, icon("star"), el("span", { className: "vh", text: STAR }));
+  }
+
+  // A call's state as a pill: its icon and its words.
+  function stateTag(node, state, text) {
+    var shown = state + "\n" + text;
+    if (node.shown === shown) { return node; }
+    node.shown = shown;
+    node.className = "pill " + (TONE[state] || "neutral");
+    node.textContent = "";
+    if (TONE[state]) { node.appendChild(icon(state)); }
+    node.appendChild(document.createTextNode(text));
+    return node;
+  }
+
+  // The panel beside what has no thread of its own: its hint, set quietly.
+  function quiet(text) {
+    return el("div", { className: "quiet" },
+      el("span", { className: "quiet-icon" }, icon("thread")),
+      el("p", { className: "hint", text: text }));
+  }
+
+  // What found a call, the tasks it settles, and what it cites.
+  function found(call) {
+    return el("dl", { className: "found" },
+      el("div", {}, el("dt", { text: "Found" }), el("dd", { text: call.found })),
+      el("div", {}, el("dt", { text: "Tasks" }), el("dd", { text: call.tasks.join(", ") })),
+      call.cites.length
+        ? el("div", {}, el("dt", { text: "Cites" }), el("dd", { text: call.cites.join(", ") }))
+        : null);
+  }
+
+  // A thread's heading - read as "Thread - <header>" - and, on a call still
+  // open, the hint that a question never answers it.
+  function sideHead(id, header, hint) {
+    return el("div", { className: "side-head" },
+      el("h2", { id: "t-" + id }, el("span", { className: "eyebrow" }, "Thread"),
+        el("span", { className: "vh" }, " - "), header),
+      hint ? el("p", { className: "hint" }, icon("info"), el("span", { text: THREAD_HINT })) : null);
+  }
+
+  // The one place markup is inserted: what the page server built from escaped
+  // text - a card's drawing, or a thread reply's paragraphs, code and bold.
+  function serverMarkup(node, markup) {
+    node.innerHTML = markup;
+  }
+
+  function say(text) { $("status").textContent = text; }
+
+  function setText(node, text) { if (node.textContent !== text) { node.textContent = text; } }
+
+  function names(list) {
+    if (list.length < 2) { return list.join(""); }
+    return list.slice(0, -1).join(", ") + " and " + list[list.length - 1];
+  }
+
+  // -- talking to the page server; writes go one at a time, in order
+
+  function post(route, body) {
+    var sent = chain.then(function () {
+      return fetch(base + route, {
+        method: "POST", cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      }).then(function (response) {
+        return response.json().catch(function () { return {}; }).then(function (data) {
+          if (!response.ok) {
+            say("Not sent - " + (data.error || "the page server answered " + response.status) + ".");
+            return false;
+          }
+          return true;
+        });
+      }, function () {
+        say("Not sent - the page server did not answer.");
+        return false;
+      });
+    });
+    chain = sent.catch(function () { return false; });
+    return sent;
+  }
+
+  function poll() {
+    if (stopped) { return; }
+    fetch(base + "state?since=" + version, { cache: "no-store" }).then(function (response) {
+      if (response.status === 404) { end("gone"); return null; }
+      if (!response.ok) { throw new Error(String(response.status)); }
+      return response.json();
+    }).then(function (state) {
+      if (!state) { return; }
+      failures = 0;
+      version = state.version;
+      render(state);
+      if (state.ended) { end(state.ended, state.why); return; }
+      poll();
+    }).catch(function () {
+      failures += 1;
+      if (failures >= 3) { end("unreachable"); return; }
+      say("The page server did not answer - trying again.");
+      setTimeout(poll, 1000 * failures);
+    });
+  }
+
+  function end(kind, why) {
+    stopped = true;
+    var text = {
+      stopped: "This preflight has ended. Nothing more can be sent from this page.",
+      expired: "The page server stopped: " + (why || "no word from the session") +
+               ". Nothing more can be sent from this page, and a call not marked recorded was not recorded.",
+      gone: "This preflight has ended - this page belongs to a page server that is gone. " +
+            "A call not marked recorded was not recorded.",
+      unreachable: "The page server is not answering, so this preflight has ended. " +
+                   "A call not marked recorded was not recorded."
+    }[kind];
+    $("ended-text").textContent = text;
+    $("ended").hidden = false;
+    $("runstate").textContent = "ended";
+    $("runstate").className = "pill with-dot warn";
+    say("");
+    lock(document);
+    Object.keys(views).forEach(function (id) { lock(views[id].node); lock(views[id].side); });
+  }
+
+  // Every control that sends is disabled. The menu still shows each call.
+  function lock(root) {
+    Array.prototype.forEach.call(root.querySelectorAll("input, textarea, button"), function (node) {
+      if (!node.closest(".menu")) { node.disabled = true; }
+    });
+  }
+
+  // -- a call's controls
+
+  function busy(id) { return !!timers[id] || (inflight[id] || 0) > 0; }
+
+  function gather(id) {
+    var view = views[id], picked = [], other = null;
+    view.inputs.forEach(function (input, i) { if (input.checked) { picked.push(view.labels[i]); } });
+    var text = view.other.value.trim();
+    if (view.call.multi || view.otherPick.checked) { other = text || null; }
+    // A single choice holds one pick or Other: its radios share one group.
+    return { call: id, picked: picked, other: other, note: view.note.value };
+  }
+
+  function sendPick(id) {
+    clearTimeout(timers[id]);
+    timers[id] = null;
+    if (!views[id]) { return; }   // its round is no longer open on the page
+    inflight[id] = (inflight[id] || 0) + 1;
+    post("pick", gather(id)).then(function () { inflight[id] -= 1; });
+  }
+
+  function later(id) {
+    clearTimeout(timers[id]);
+    timers[id] = setTimeout(function () { sendPick(id); }, 500);
+  }
+
+  function flush() {
+    Object.keys(timers).forEach(function (id) { if (timers[id] && views[id]) { sendPick(id); } });
+  }
+
+  function markCards(view) {
+    view.inputs.forEach(function (input, i) { view.cards[i].classList.toggle("on", input.checked); });
+    view.otherBox.classList.toggle("on",
+      view.call.multi ? !!view.other.value.trim() : view.otherPick.checked);
+  }
+
+  // A call open on the page: its cards in the middle, its thread on the right.
+  function buildCall(call) {
+    var id = call.id, kind = call.multi ? "checkbox" : "radio";
+    var view = { call: call, inputs: [], labels: [], cards: [], holders: [] };
+    view.state = el("span", { className: "pill" });
+    view.cardsBox = el("div", { className: "cards" });
+    call.options.forEach(function (option, i) {
+      var inputId = "o-" + id + "-" + i;
+      var input = el("input", { type: kind, name: "pick-" + id, id: inputId,
+                                "aria-labelledby": inputId + "-name",
+                                "aria-describedby": inputId + "-about" });
+      input.addEventListener("change", function () { markCards(view); sendPick(id); });
+      // The radio button or checkbox already names the option, and the drawing's
+      // own name is that label again, so a screen reader hears it once.
+      var holder = el("span", { className: "card-drawing", "aria-hidden": "true", hidden: true });
+      var card = el("label", { className: "card" + (option.star ? " star" : ""), "for": inputId },
+        el("span", { className: "card-head" }, input,
+          el("span", { className: "card-text" },
+            el("span", { className: "label", id: inputId + "-name" },
+               option.star ? star() : null, (option.star ? " " : "") + option.label),
+            el("span", { className: "about", id: inputId + "-about" },
+              el("span", { className: "desc", text: option.description }),
+              option.star ? el("span", { className: "why" },
+                el("strong", {}, "Why ", star(), ":"), " " + option.why) : null))),
+        holder);
+      view.inputs.push(input);
+      view.labels.push(option.label);
+      view.cards.push(card);
+      view.holders.push(holder);
+      view.cardsBox.appendChild(card);
+    });
+
+    view.notes = el("ul", {});
+    view.caption = el("p", { className: "caption" });
+    view.drawn = el("div", { className: "drawn", hidden: true }, view.notes, view.caption);
+
+    view.other = el("input", { type: "text", id: "other-" + id, className: "other-text",
+                               maxlength: "2000", autocomplete: "off" });
+    if (call.multi) {
+      view.otherPick = null;
+      view.otherBox = el("div", { className: "other" },
+        el("label", { "for": "other-" + id, text: "Other - your own answer, in words" }), view.other);
+    } else {
+      view.otherPick = el("input", { type: "radio", name: "pick-" + id, id: "otherpick-" + id });
+      view.otherPick.addEventListener("change", function () { markCards(view); sendPick(id); });
+      view.other.setAttribute("aria-label", "Other - your own answer to " + call.header + ", in words");
+      view.otherBox = el("div", { className: "other" },
+        el("span", { className: "card-head" }, view.otherPick,
+          el("label", { "for": "otherpick-" + id, text: "Other - your own answer" })),
+        view.other);
+    }
+    view.other.addEventListener("input", function () {
+      if (!call.multi && view.other.value.trim()) { view.otherPick.checked = true; }
+      markCards(view);
+      later(id);
+    });
+    view.other.addEventListener("blur", function () { if (timers[id]) { sendPick(id); } });
+
+    view.note = el("textarea", { id: "note-" + id, maxlength: "2000", rows: "2" });
+    view.note.addEventListener("input", function () { later(id); });
+    view.note.addEventListener("blur", function () { if (timers[id]) { sendPick(id); } });
+    var clear = null;
+    if (!call.multi) {
+      clear = el("button", { type: "button", className: "link", text: "Clear the pick" });
+      clear.addEventListener("click", function () {
+        view.inputs.forEach(function (input) { input.checked = false; });
+        view.otherPick.checked = false;
+        view.other.value = "";
+        markCards(view);
+        sendPick(id);
+      });
+    }
+
+    view.node = el("article", { className: "call", "aria-labelledby": "q-" + id },
+      el("div", { className: "call-head" },
+        el("p", { className: "tags" }, el("span", { className: "chip", text: call.header }), view.state),
+        el("h2", { id: "q-" + id, tabindex: "-1", text: call.question }),
+        found(call)),
+      el("fieldset", {},
+        el("legend", {}, call.multi ? "Pick any that apply" : "Pick one",
+          el("span", { className: "muted" }, " - click a card")),
+        view.cardsBox, view.drawn, view.otherBox),
+      el("div", { className: "note" },
+        el("label", { className: "field", "for": "note-" + id }, "Note",
+          el("span", { className: "muted" }, " - sent with your pick")),
+        view.note),
+      clear ? el("p", {}, clear) : null);
+
+    view.messages = el("ol", { className: "messages" });
+    view.ask = el("textarea", { id: "ask-" + id, maxlength: "2000", rows: "3" });
+    var ask = el("button", { type: "button", text: "Ask" });
+    ask.addEventListener("click", function () {
+      var text = view.ask.value.trim();
+      if (!text) { view.ask.focus(); return; }
+      post("ask", { call: id, text: text }).then(function (ok) { if (ok) { view.ask.value = ""; } });
+    });
+    view.side = el("section", { className: "side", "aria-labelledby": "t-" + id },
+      sideHead(id, call.header, true),
+      view.messages,
+      el("div", { className: "ask" },
+        el("label", { className: "field", "for": "ask-" + id }, "Ask the session about " + call.header),
+        view.ask,
+        el("p", {}, ask)));
+    return view;
+  }
+
+  // A drawn call's cards each carry their option's drawing; its notes and its
+  // caption are set once, as text, under the cards.
+  function paintDrawing(view, drawing) {
+    var signature = JSON.stringify(drawing);
+    if (view.drawingShown === signature) { return; }
+    view.drawingShown = signature;
+    var byOption = {};
+    (drawing ? drawing.cards : []).forEach(function (card) { byOption[card.option] = card; });
+    view.labels.forEach(function (label, i) {
+      var card = byOption[label], holder = view.holders[i];
+      holder.textContent = "";
+      if (card) { serverMarkup(holder, card.svg); }
+      holder.hidden = !card;
+    });
+    view.notes.textContent = "";
+    (drawing ? drawing.notes : []).forEach(function (note) {
+      view.notes.appendChild(el("li", { text: note }));
+    });
+    view.notes.hidden = !(drawing && drawing.notes.length);
+    view.caption.textContent = drawing ? drawing.caption : "";
+    view.drawn.hidden = !drawing;
+    view.cardsBox.classList.toggle("drawn-cards", !!drawing);
+  }
+
+  // A thread as a chat: the person's messages to one side, each with its
+  // request's state, and the session's to the other.
+  function message(item) {
+    if (item.from === "person") {
+      return el("li", { className: "person" },
+        el("p", { className: "who" }, "You", el("span", { className: "pill neutral", text: item.state })),
+        el("p", { className: "text", text: item.text }));
+    }
+    var body = el("div", { className: "reply" });
+    serverMarkup(body, item.html);
+    return el("li", { className: "session" }, el("p", { className: "who", text: "The session" }), body);
+  }
+
+  function messages(items) {
+    var list = el("ol", { className: "messages" });
+    items.forEach(function (item) { list.appendChild(message(item)); });
+    return list;
+  }
+
+  function updateCall(view, call, entry) {
+    var id = call.id;
+    stateTag(view.state, entry.state, entry.state);
+    if (!busy(id)) {
+      var pick = entry.pick;
+      view.inputs.forEach(function (input, i) {
+        input.checked = pick.picked.indexOf(view.labels[i]) !== -1;
+      });
+      if (!call.multi) { view.otherPick.checked = pick.other !== null && !pick.picked.length; }
+      if (document.activeElement !== view.other) { view.other.value = pick.other || ""; }
+      if (document.activeElement !== view.note) { view.note.value = pick.note; }
+      markCards(view);
+    }
+    paintDrawing(view, call.drawing);
+    var signature = JSON.stringify(call.thread);
+    if (view.threadShown !== signature) {
+      view.threadShown = signature;
+      // A thread read to its foot stays at its foot as a message lands.
+      var list = view.messages, atFoot = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+      list.textContent = "";
+      call.thread.forEach(function (item) { list.appendChild(message(item)); });
+      if (atFoot) { list.scrollTop = list.scrollHeight; }
+    }
+  }
+
+  // -- what was sent, and what is named
+
+  // What a call was sent with, as the line under it reads.
+  function answerLine(answer) {
+    var line = document.createDocumentFragment(), parts = [];
+    if (answer.picked.length) { parts.push(["picked " + answer.picked.join(", ")]); }
+    if (answer.other !== null) { parts.push(["Other: " + answer.other]); }
+    if (answer.open) { parts.push(["left open - recorded as a question carrying its ", star()]); }
+    if (answer.note) { parts.push(["note: " + answer.note]); }
+    parts.forEach(function (part, i) {
+      if (i) { line.appendChild(document.createTextNode("; ")); }
+      part.forEach(function (bit) {
+        line.appendChild(typeof bit === "string" ? document.createTextNode(bit) : bit);
+      });
+    });
+    return line;
+  }
+
+  function roundState(round) {
+    if (round.calls.every(function (c) { return c.state === "recorded"; })) { return "recorded"; }
+    return round.delivered ? "with the session" : "sent";
+  }
+
+  function entryLabel(entry) {
+    return entry.state + (entry.ids.length ? " - " + entry.ids.join(", ") : "");
+  }
+
+  var SENT_HINT = "A call reads sent once you send it, and recorded, with its id, only once " +
+                  "the session has written it into the plan set.";
+
+  // A call of the newest round, once sent: what it was sent with, and its thread.
+  function sentCall(entry, call) {
+    return {
+      node: el("article", { className: "call", "aria-labelledby": "q-" + call.id },
+        el("div", { className: "call-head" },
+          el("p", { className: "tags" }, el("span", { className: "chip", text: call.header }),
+            stateTag(el("span", {}), entry.state, entryLabel(entry))),
+          el("h2", { id: "q-" + call.id, tabindex: "-1", text: call.question }),
+          found(call)),
+        el("p", {}, "Sent: ", answerLine(entry.answer), "."),
+        entry.again ? el("p", { className: "meta", text: "Asked again in round " + entry.again + "." }) : null,
+        el("p", { className: "hint", text: SENT_HINT })),
+      side: el("section", { className: "side", "aria-labelledby": "t-" + call.id },
+        sideHead(call.id, call.header, false),
+        call.thread.length ? messages(call.thread) : quiet("Nothing was asked about this call."))
+    };
+  }
+
+  function sentView(sent, calls) {
+    var list = el("ol", { className: "earlier" });
+    sent.forEach(function (round) {
+      var rows = el("ul", {});
+      round.calls.forEach(function (entry) {
+        var call = calls[entry.id];
+        var item = el("li", {},
+          el("p", { className: "tags" }, el("span", { className: "chip", text: call.header }),
+            stateTag(el("span", {}), entry.state, entryLabel(entry))),
+          el("p", { className: "question", text: call.question }),
+          el("p", { className: "meta" }, answerLine(entry.answer)),
+          entry.again ? el("p", { className: "meta", text: "Asked again in round " + entry.again + "." }) : null);
+        if (call.thread.length) {
+          item.appendChild(el("details", {},
+            el("summary", {}, "Thread (" + call.thread.length + ")"), messages(call.thread)));
+        }
+        rows.appendChild(item);
+      });
+      list.appendChild(el("li", { className: "entry" },
+        el("h3", {}, "Round " + round.round, el("span", { className: "pill neutral", text: roundState(round) }),
+           round.took_stars ? el("span", { className: "pill star-pill" }, "every ", star(), " taken") : null),
+        rows));
+    });
+    return {
+      node: el("section", { className: "view", "aria-labelledby": "sent-h" },
+        el("div", { className: "call-head" },
+          el("h2", { id: "sent-h", tabindex: "-1", text: "Sent" }),
+          el("p", { className: "hint", text: SENT_HINT })),
+        list),
+      side: quiet("Each sent call's thread is kept under it, in the middle.")
+    };
+  }
+
+  function namedView(named) {
+    var list = el("ul", { className: "named" });
+    named.forEach(function (item) {
+      list.appendChild(el("li", {},
+        el("strong", { text: item.kind === "consent" ? "A consent" : "A gate you run" }),
+        " - " + item.text + " (task " + item.task + ")"));
+    });
+    return {
+      node: el("section", { className: "view", "aria-labelledby": "named-h" },
+        el("div", { className: "call-head" },
+          el("h2", { id: "named-h", tabindex: "-1", text: "Named, never asked" }),
+          el("p", { className: "hint", text: "What the run will need and nobody can settle now: a " +
+                    "consent is asked when its moment comes, and a gate you run is yours after the " +
+                    "run. Nothing here is a question." })),
+        list),
+      side: quiet("Nothing here is asked, so nothing here has a thread.")
+    };
+  }
+
+  function waitingView() {
+    return {
+      node: el("section", { className: "view" },
+        el("div", { className: "call-head" },
+          el("h2", { tabindex: "-1", text: "Waiting for the session's first round..." }),
+          el("p", { className: "hint", text: "The calls a run would stop on, asked before it starts. " +
+                    "Only a call's own controls answer it - a pick, Other, its note. Nothing said in " +
+                    "a thread is recorded as an answer." }))),
+      side: quiet("A call's thread opens here, beside it.")
+    };
+  }
+
+  // A view built only from what the session changes: rebuilt when that does.
+  function kept(key, data, build) {
+    var signature = JSON.stringify(data);
+    if (!still[key] || still[key].signature !== signature) {
+      still[key] = { signature: signature, panes: build() };
+    }
+    return still[key].panes;
+  }
+
+  // -- the menu and the two panels beside it
+
+  function place(panel, node) {
+    if (panel.childNodes.length === 1 && panel.firstChild === node) { return; }
+    panel.textContent = "";
+    panel.appendChild(node);
+  }
+
+  function paintMenu(state, newest, keys, unseen, sentFresh, counts) {
+    var heading = newest ? "Round " + newest.round : "The round";
+    var shape = JSON.stringify([heading, keys]);
+    var list = $("menu"), select = $("choose");
+    if (shape !== menuShape) {
+      menuShape = shape;
+      items = {};
+      list.textContent = "";
+      select.textContent = "";
+      $("menu-h").textContent = heading;
+      $("choose-label").textContent = heading;
+      var group = el("optgroup", { label: heading });
+      if (newest) { select.appendChild(group); }
+      keys.forEach(function (key, i) {
+        var call = key.indexOf("call:") === 0 ? state.calls[key.slice(5)] : null;
+        var name = call ? call.header : key === "named" ? "Named, never asked" : "Sent";
+        var mark = el("span", { className: "mark" });
+        var fresh = el("span", { className: "pill accent fresh", hidden: true },
+          el("span", { className: "dot", "aria-hidden": "true" }), "new reply");
+        var count = call ? null : el("span", { className: "count" });
+        var glyph = icon(call ? "open" : key === "named" ? "named" : "history");
+        var button = el("button", { type: "button", className: "item" }, glyph,
+          el("span", { className: "lines" }, el("span", { className: "name", text: name }), mark),
+          count, fresh);
+        button.addEventListener("click", function () { choose(key, true); });
+        var first = !call && (i === 0 || keys[i - 1].indexOf("call:") === 0);
+        list.appendChild(el("li", { className: first ? "split" : "" }, button));
+        var option = el("option", { value: key, text: name });
+        (call ? group : select).appendChild(option);
+        items[key] = { name: name, mark: mark, fresh: fresh, button: button, option: option,
+                       count: count, glyph: glyph, state: null };
+      });
+    }
+    var entries = {};
+    (newest ? newest.calls : []).forEach(function (entry) { entries[entry.id] = entry; });
+    keys.forEach(function (key) {
+      var item = items[key], mark = "", fresh = false;
+      if (key.indexOf("call:") === 0) {
+        mark = entries[key.slice(5)].state;
+        fresh = !!unseen[key.slice(5)];
+      } else if (key === "sent") {
+        fresh = sentFresh;
+      }
+      setText(item.mark, mark);
+      if (item.count) { setText(item.count, String(counts[key])); }
+      if (mark && mark !== item.state && TONE[mark]) {
+        var glyph = icon(mark);
+        item.button.replaceChild(glyph, item.glyph);
+        item.glyph = glyph;
+        item.state = mark;
+        item.button.setAttribute("data-state", mark);
+      }
+      item.fresh.hidden = !fresh;
+      setText(item.option, item.name + (mark ? " - " + mark : "") + (fresh ? " - new reply" : ""));
+      if (key === chosen) { item.button.setAttribute("aria-current", "true"); }
+      else { item.button.removeAttribute("aria-current"); }
+    });
+    if (select.value !== (chosen || "")) { select.value = chosen || ""; }
+  }
+
+  function paintPanes(state, newest) {
+    var panes;
+    if (chosen === null) {
+      panes = kept("waiting", null, waitingView);
+    } else if (chosen.indexOf("call:") === 0) {
+      var id = chosen.slice(5);
+      if (views[id]) {
+        panes = { node: views[id].node, side: views[id].side };
+      } else {
+        var entry = newest.calls.filter(function (e) { return e.id === id; })[0];
+        panes = kept(chosen, [entry, state.calls[id]], function () {
+          return sentCall(entry, state.calls[id]);
+        });
+      }
+    } else if (chosen === "named") {
+      panes = kept("named", newest.named, function () { return namedView(newest.named); });
+    } else {
+      var sent = state.rounds.filter(function (round) { return round.submitted; }).reverse();
+      panes = kept("sent", [sent, state.calls], function () { return sentView(sent, state.calls); });
+    }
+    place($("middle"), panes.node);
+    place($("thread"), panes.side);
+  }
+
+  // The menu, the middle and the thread, from the page server's last word.
+  // A session reply is unseen until its call is shown; the call shown sees its
+  // replies as they land. Returns what the status line should say.
+  function paint() {
+    var state = latest;
+    var newest = state.rounds.length ? state.rounds[state.rounds.length - 1] : null;
+    var calls = newest ? newest.calls : [];
+    var keys = calls.map(function (entry) { return "call:" + entry.id; });
+    if (newest && newest.named.length) { keys.push("named"); }
+    var sentRounds = state.rounds.filter(function (round) { return round.submitted; }).length;
+    if (sentRounds) { keys.push("sent"); }
+    if (keys.indexOf(chosen) === -1) { chosen = keys.length ? keys[0] : null; }
+
+    var inMenu = {}, replies = {}, unseen = {}, answered = [];
+    calls.forEach(function (entry) { inMenu[entry.id] = true; });
+    Object.keys(state.calls).forEach(function (id) {
+      replies[id] = state.calls[id].thread.filter(function (item) {
+        return item.from === "session";
+      }).length;
+      if (chosen === "call:" + id || (chosen === "sent" && !inMenu[id])) {
+        seenReplies[id] = replies[id];
+      }
+      if (replies[id] > (seenReplies[id] || 0)) { unseen[id] = true; }
+      if (replies[id] > ((counted || {})[id] || 0) && (counted || unseen[id])) {
+        answered.push(state.calls[id].header);
+      }
+    });
+    counted = replies;
+    var sentFresh = Object.keys(unseen).some(function (id) { return !inMenu[id]; });
+
+    paintMenu(state, newest, keys, unseen, sentFresh,
+              { named: newest ? newest.named.length : 0, sent: sentRounds });
+    paintPanes(state, newest);
+    if (!answered.length) { return []; }
+    return ["The session answered in the thread" + (answered.length > 1 ? "s" : "") +
+            " of " + names(answered) + "."];
+  }
+
+  function choose(key, moveFocus) {
+    if (!latest) { return; }
+    flush();
+    chosen = key;
+    paint();
+    $("middle").scrollTop = 0;
+    $("thread").scrollTop = 0;
+    $("work").scrollTop = 0;
+    var thread = $("thread").querySelector(".messages");
+    if (thread) { thread.scrollTop = thread.scrollHeight; }
+    if (moveFocus) {
+      var heading = $("middle").querySelector("h2");
+      if (heading) { heading.focus(); }
+    }
+  }
+
+  // The bar's segments: one for each call of the round on the page, filled
+  // once picked. Hidden from a screen reader, which reads the summary.
+  function paintProgress(calls) {
+    var bar = $("progress");
+    while (bar.children.length > calls.length) { bar.removeChild(bar.lastElementChild); }
+    while (bar.children.length < calls.length) { bar.appendChild(el("span", { className: "seg" })); }
+    calls.forEach(function (entry, i) {
+      bar.children[i].classList.toggle("on", entry.state === "picked");
+    });
+  }
+
+  function render(state) {
+    latest = state;
+    var title = state.run ? "Preflight of " + state.run : "Preflight";
+    $("title").textContent = title;
+    document.title = title + " - kraftFlow";
+
+    var newest = state.rounds.length ? state.rounds[state.rounds.length - 1] : null;
+    var open = state.current, news = [];
+    if (open !== built) {
+      built = open;
+      views = {};
+      if (open !== null) {
+        newest.calls.forEach(function (entry) { views[entry.id] = buildCall(state.calls[entry.id]); });
+        news.push("Round " + open + " is on the page.");
+      }
+    }
+    if (open !== null) {
+      var picked = 0;
+      newest.calls.forEach(function (entry) {
+        updateCall(views[entry.id], state.calls[entry.id], entry);
+        if (entry.state === "picked") { picked += 1; }
+      });
+      var total = newest.calls.length, left = total - picked;
+      setText($("summary-count"), picked + " of " + total + " picked");
+      setText($("summary-left"), left ? "; sending leaves " + left + " open" : "");
+    } else {
+      setText($("summary-count"), "");
+      setText($("summary-left"), "");
+    }
+    paintProgress(open !== null ? newest.calls : []);
+    $("send").disabled = $("stars").disabled = stopped || sending || open === null;
+    setText($("runstate"), !newest ? "waiting for the first round"
+      : open !== null ? "round " + open + " on the page"
+      : "round " + newest.round + " " + roundState(newest));
+    $("runstate").className = "pill with-dot " + (open !== null ? "accent" : "neutral");
+    news = news.concat(paint());
+    if (news.length) { say(news.join(" ")); }
+  }
+
+  function submit(takeStars) {
+    if (built === null || sending) { return; }
+    flush();
+    sending = true;
+    $("send").disabled = $("stars").disabled = true;
+    post("submit", { round: built, take_stars: takeStars }).then(function (ok) {
+      sending = false;
+      if (ok) { say("Round sent. Each call reads recorded once the session has written it."); }
+      else if (!stopped && built !== null) { $("send").disabled = $("stars").disabled = false; }
+    });
+  }
+
+  $("send").addEventListener("click", function () { submit(false); });
+  $("stars").addEventListener("click", function () { submit(true); });
+  $("choose").addEventListener("change", function () { choose($("choose").value, false); });
+  poll();
+}());
+</script>
+</body>
+</html>

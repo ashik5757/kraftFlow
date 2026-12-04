@@ -12,6 +12,37 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **`/kf:preflight --ui` — a run's questions asked on a page in the browser instead of through
+  the picker.** In either mode, `/kf:preflight --ui <run>` or `--validate --ui <run>`, the page
+  fills the window: a bar with the round's summary, *Send the round* and *Take every ⭐* over
+  three panels, each scrolling on its own. On the left, a menu of the round's questions, each
+  marked open, picked, sent or recorded, and marked while its thread holds a reply you have not
+  seen; in the middle, the question you choose, every option a card you click — its label, its
+  description and, on the recommended option, its reason — through a radio button or checkbox
+  the keyboard and a screen reader reach, with an *Other* field and a note; on the right, its
+  thread, which takes yours and the session's answers and never answers the question: only its
+  own controls do. Below 860 px the menu becomes a drop-down, and nothing scrolls sideways.
+  The page follows the system's light or dark theme, in the system's own font: segments in the
+  bar fill as questions are picked; each question in the menu carries an icon for its state, and
+  *Named, never asked* and *Sent* a count; the recommended option's reason sits in a tinted box,
+  and a drawing on an inset; and the thread reads as a chat, its box to ask in pinned at the
+  panel's foot. The ⭐ is drawn as an icon that a screen reader still reads, and a copy still
+  pastes, as ⭐, and every pair of text and ground reads at 4.5:1 or better in both themes.
+  **A question is drawn only when you ask in words** — `draw` and the questions you want, or
+  `draw all`, after the run, or later in that question's own thread — and each of its cards
+  then carries its option's drawing, from the sections the question cites; nothing on the page
+  draws unasked, and without `--ui` the words are answered in the terminal. A question reads
+  *recorded*, with its id, only once the plan set holds it, and what is recorded is exactly what
+  the picker route records. The page server, `scripts/preflight_ui.py`, listens on 127.0.0.1 at
+  a port the system assigns, behind two unguessable tokens and a `Host` check, sends no
+  cross-origin header, writes no file, and stops when the preflight does or after 30 minutes
+  without the session. `preflight_ui.py demo` serves a canned round, one question drawn, to try
+  the page without a preflight. `--ui` is refused in a sub-agent, a `-p` run, anywhere the
+  picker is unavailable, and without Python, each time naming the route that remains. The
+  procedure is `references/preflight.md` §8.
+
 ## [0.3.0] - 2026-11-30
 
 ### Added

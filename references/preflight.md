@@ -2,8 +2,8 @@
 
 > **What this file is.** How a run's open calls are settled before it starts — what a preflight
 > reads, the five kinds of call it finds, how each is put to the person and recorded, why the run
-> then belongs to another session — and how a preflight is validated from a context that never
-> saw it. Load it for `/kf:preflight`, in either mode.
+> then belongs to another session — how a preflight is validated from a context that never saw
+> it, and how either asks on a page under `--ui`. Load it for `/kf:preflight`, in either mode.
 >
 > It owns the *procedure*. How a question is asked belongs to `references/asking.md`; what a
 > worker returns, and why it never talks to the person, to `references/orchestration.md` §4; the
@@ -114,6 +114,9 @@ that work never had.
   is explained and the same item asked again. **A choice still open when the person ends the
   preflight is recorded as a `Q-#` carrying its ⭐** — the work may run on the ⭐; the record never
   says it was chosen.
+
+**Under `--ui` the calls are asked on a page instead of through the picker, and every rule above
+holds there** — §8.
 
 ---
 
@@ -229,7 +232,277 @@ another fresh session. A clean one's prompt names the run.
 
 ---
 
-## 8. What a preflight never does
+## 8. Asking on the page — `--ui`
+
+**`/kf:preflight --ui <run>` asks the run's calls on a page in the browser instead of through the
+picker, and records exactly what §5 records**; `/kf:preflight --validate --ui <run>` asks a
+validation's findings there, after §7's refusal has had its say. **It is opt-in and never the
+default** — the picker stays that — and it is the same question on a second surface: **every rule
+in `references/asking.md` holds on the page**, and a run cannot tell which surface asked its calls,
+because it must never need to.
+
+**Drawings are asked for in words, after the run, starting with `draw`** —
+`/kf:preflight --ui --phase 4 draw all`, or `… draw the rounding questions`. No run form holds the
+word `draw`, so the words part from the run after task ids and after a flow's name. **Without
+`--ui`, the words are answered in the terminal** — drawings need `--ui` — and the preflight asks
+through the picker as it would have; nothing is refused.
+
+| Word | Means | Never |
+|---|---|---|
+| **the page** | the browser view of one preflight: three panels at the window's height, each scrolling on its own, under a fixed bar — the menu, the call chosen from it with its options as cards, and that call's thread. The bar holds the run's name and state, the round's summary — *N of M picked; sending leaves K open* — *Send the round* and *Take every ⭐*. Below about 860 px the menu becomes a drop-down at the top, and the call and its thread stack in one panel; nothing scrolls sideways | a record — it holds nothing once the preflight ends; the registers are the record |
+| **the menu** | the page's left panel: the round's calls by header, each marked *open*, *picked*, *sent* or *recorded*, and marked while its thread holds a reply not yet seen; *Named, never asked* and *Sent* last, each opening in the middle as a call does | a control that answers anything — choosing from it changes only the call shown |
+| **a card** | one option of a call as the control that picks it: its label, its description and, on the ⭐, its reason, as text — with its drawing once the call is drawn. Clicking it picks the option; the keyboard and a screen reader meet a radio button or a checkbox | a picture alone — the text on the card is the option, and the drawing illustrates it |
+| **the page server** | `python "<the plugin's folder>/scripts/preflight_ui.py" serve` — one process for one preflight, on 127.0.0.1 at a port the OS assigns, holding the interview in memory | a writer of anything; it is given no path into the project |
+| **a round** | every open call whose options depend on no other open call | four calls — four is the picker's limit, not the page's |
+| **a thread** | one call's conversation: the person's questions about it, and the session's answers | an answer to the call |
+| **a drawing** | one option's SVG, on its card, drawn by the page server from a spec of the whole call that the session writes — **only when the person asks in words** | an option, a recommendation, or authoritative — the options' text is; and never drawn unasked |
+
+### The procedure
+
+1. **The `Read:` pass goes out first, in the terminal, as text that ends the turn** (§4) — never
+   on the page, where a pass beside a form of options is a pass nobody corrects
+   (`references/asking.md` §6).
+2. **Before the page opens, say in the terminal what may ask there**: writing the hand-over files
+   and running the page server's commands may each ask for approval, under the person's own
+   permission mode, and approving them for the session keeps the page from waiting on a terminal
+   nobody is watching. **Nothing is pre-approved** — the plugin grants itself no permission.
+   Words asking for drawings that name no call found are said here too (*A drawing*, below).
+3. **Start the page server in the background.** `serve` prints the page's URL and, on a line of
+   its own, the session's address, `http://127.0.0.1:<port>/<session token>`. **Give the person
+   the URL, always** — the server also opens it in the default browser, and a printed URL is what
+   reaches a page the browser did not open. The address stays in the session's commands: it is
+   what lets a request post as the session.
+4. **Post the first round, then wait** — *How the session waits*, below. A call the person's
+   words named arrives drawn, its spec in the round (*A drawing*, below).
+5. **Handle every event `wait` returned, together**, then wait again.
+6. **On a submission, record as §5 says, then post the ids back with `recorded`.** Then post the
+   next round, its calls drawn as *A drawing* says, or, when no call is left, `stop` the server —
+   the page then says the preflight has ended.
+7. **Write the entry (§5) with one bullet more — *asked on the page* — and end with the
+   next-session prompt in the terminal (§6).** A thread is not recorded: the picker records no
+   conversation either, and a `D-#` holds the pick, its note and the ⭐'s reason, as it always has.
+
+| Event `wait` returns | What the session does |
+|---|---|
+| `ask` — a question in a call's thread | answers it with `reply`. **The call stays open**, its options, picks and ⭐ where they were — the question in return that closes a picker's dialog closes nothing here. A question asking to see its call drawn is carried out with `draw` before the `reply` — *A drawing*, below |
+| `submit` — the round sent | reads each answer as a picker's is read, then step 6 — *Only a call's own controls answer it*, below |
+| `idle` — nobody on the page | says in the terminal that the page seems closed, prints the URL again, and keeps waiting |
+
+### The commands
+
+```
+python "<the plugin's folder>/scripts/preflight_ui.py" serve
+python "<the plugin's folder>/scripts/preflight_ui.py" --server <address> round <file>
+python "<the plugin's folder>/scripts/preflight_ui.py" --server <address> wait
+python "<the plugin's folder>/scripts/preflight_ui.py" --server <address> reply <call> <file>
+python "<the plugin's folder>/scripts/preflight_ui.py" --server <address> draw <call> <file>
+python "<the plugin's folder>/scripts/preflight_ui.py" --server <address> recorded <call> <id> [<call> <id> …]
+python "<the plugin's folder>/scripts/preflight_ui.py" --server <address> stop
+```
+
+**The address goes before the command, spelled the same on both shells**, and nothing is written
+to carry it between commands.
+
+**Every file the session hands over — a round with the drawings it carries, a drawing spec, a
+thread reply — is UTF-8, written in the system's temporary directory, never in the project or the
+plan set.** Not standard input, which Windows PowerShell 5.1 re-encodes, and not an argument,
+whose quotes, newlines and backticks each shell mangles its own way: both turn a ⭐ or a dash into
+`?` in the text the person reads, and say nothing. **The page server writes no file, and the
+session writes only the plan set.**
+
+### How the session waits
+
+**`wait` runs in the background, and the session is re-invoked when it exits.** It returns every
+pending event at once, one JSON object per line. Between events the session is idle, costs
+nothing, and leaves the terminal free.
+
+**Where the session has no background command** — background tasks turned off, or a `--bare`
+session — **it runs `wait --within 540` in the foreground, passing a `timeout` of 600000 ms, and
+runs it again whenever it returns with no event.** 540 s sits under the shell's ten-minute ceiling
+on a foreground command; at the two-minute default, the command is stopped before the server
+answers.
+
+**`idle` fires once per absence**: when no tab has polled the page for 5 minutes, and again only
+after a tab has polled and then gone quiet for another 5. A `wait` run while the absence lasts
+waits for other events — so the URL is reprinted once, not a turn every five minutes. **A pending
+`wait` is the session's contact**, so the page server's own 30-minute limit ends only a server
+whose session is gone.
+
+### Only a call's own controls answer it
+
+**An answer reaches the registers only from a submission, and a submission carries only what the
+call's own controls hold** — the picked options, the *Other* field and the note. **Nothing said in
+a thread is recorded as an answer, and nothing said there moves a pick**; nor does anything typed
+in the terminal while the page is open. A thread reply that would settle the call is read back in
+the thread — *that would be `<option>`; pick it on the call to answer* — and the call stays open
+until its controls move.
+
+> **Why it is structural.** A person writes *"go with the second one, but cap it at 50"* in a
+> thread. Read as the answer, it writes a `D-#` saying they chose what they only discussed — and
+> the record looks correct, so nobody can tell it came from a sentence rather than a pick. That is
+> the failure `references/asking.md` exists against, arriving through a second channel.
+
+**A submission is read as a picker's answer is** (`references/asking.md` §3): a pick whose note
+asks something or attaches a condition is not yet an answer, and *Other* that names no option is
+read back in the thread — either way the same item goes into the next round. ***Take every ⭐***
+is *"defaults, go"*, and the record says the person took it. **A call submitted as left open is a
+`Q-#` carrying its ⭐** (§4).
+
+### A round
+
+- **Every open call whose options depend on no other open call.** A call that does waits for the
+  next round, as it waits under the picker.
+- **Two to four options each, exactly one ⭐, first, with its reason** — its label ending
+  `(Recommended)`, each question standing on its own — so a call reads the same on either surface.
+  **The page server refuses a round with a call that has no ⭐, two, a ⭐ not first or one without
+  its reason, fewer than two options or more than four, a shape past its limits, or a `drawing`
+  it would refuse (*A drawing*, below) — naming the call — and a refused round is never shown**;
+  the session corrects it and posts again.
+- **A call the person asked to see drawn carries its spec as its `drawing`**, checked with the
+  round, so it arrives drawn.
+- **Consents and `runs: user` gates go in its `named` list** — shown in the menu under *Named,
+  never asked*, read-only, and never asked (§3), so the person meets them before the run as well
+  as in the entry.
+
+### A drawing — asked for in words, and never more than the options
+
+**A call is drawn only when the person asks in words, and nothing on the page draws**, because
+every drawing costs a turn. There are two places to ask:
+
+- **The words `--ui` is invoked with** — `draw`, then one call, several or all, by what it is
+  about or by the task it stops. **Those calls arrive drawn**: the session writes each one's spec
+  and carries it in the round as the call's `drawing`, the page server checks it with the round,
+  and a refused spec refuses the round, naming the call. **The words hold for the whole
+  preflight** — *all* draws every round's calls, a call asked again included. Words that name no
+  call found are said in the terminal before the page opens. A call they name whose cited
+  sections say nothing a drawing could show arrives with plain cards, and the session says why
+  in that call's thread with `reply` as it posts the round, so the menu marks the reply unseen.
+- **The call's own thread**, later. **The session writes the spec, posts it with `draw`, and only
+  then answers with `reply`**, so the thread says *drawn* once the cards hold the drawing — `draw`
+  answers no request. A request there draws that call and no other; **one naming other calls is
+  answered by pointing at their threads**, or at the words `--ui` is invoked with. Where the
+  call's cited sections say nothing a drawing could show, the session says so in the thread and
+  draws nothing. **`draw` on a call already drawn replaces its drawing**, so *show it as a grid
+  instead* is carried out. A call drawn on its thread's request and asked again in a later round
+  arrives drawn again — its spec written fresh from its new options and carried in the round.
+
+**Every option is a card, drawn or not** — its label, its description and the ⭐'s reason as
+text, picked by clicking it — so the control never changes under the person. A drawn call's
+cards each carry their option's drawing: its lane's steps top to bottom, or its cells on the axes
+every card names. The spec's notes and the caption — *drawn from <sources> — the options' text is
+authoritative* — sit once, under the cards. **A drawing moves nothing the controls hold**: no
+pick, no *Other*, no note and no ⭐. So *"draw it, and go with the second"* draws the call, and
+its second half is read back as any other. A call asked again keeps no drawing of options it no
+longer has.
+
+**The session writes the spec from the call's own options and the sections the call cites, and
+draws only what those sections say: every option drawn, none added, dropped, renamed or
+reordered, and the ⭐ never moved.** The page server refuses a spec whose lanes or columns are not
+exactly the call's options, or whose sources are not among its `cites`; the session says so in
+the thread rather than drawing something else.
+
+> **A drawing persuades in a way a line of text does not, and on a card it sits on the thing
+> clicked.** One that draws a consequence no cited section states, or quietly leaves an option
+> out, steers the pick and leaves no trace in the record. So the card keeps its option's own text,
+> set by the page and never left to the SVG, and the drawing only illustrates it. Two of the
+> guards are the page server's; the third — draw only what the sources say — is this
+> paragraph's.
+
+### *Recorded* only after the registers hold it
+
+**A submitted call reads *sent*. It reads *recorded*, with its `D-#` or `Q-#`, only once the
+registers are written and `recorded` has posted the ids.** A page that said *saved* on submission
+would leave a person whose session died before writing believing their answers were kept — and
+the next session would find nothing, and only if somebody looked.
+
+### The three shapes
+
+**The session writes them and the page server reads them, so they live here and nowhere else.**
+A shape past a limit is refused, never cut.
+
+```jsonc
+// A round — posted with `round <file>`
+{
+  "run": "--phase 4", "round": 1,
+  "calls": [{
+    "id": "c1",                                 // the session's handle, unique within the run
+    "header": "Rounding",                       // at most 12 characters, as the picker's chip
+    "question": "How do refunds round?",        // stands on its own
+    "tasks": ["4.2", "4.3"],                    // whose worker would stop on it
+    "found": "a choice 4.2 leaves open",        // or "open question Q-<n>"
+    "cites": ["05 §Billing", "08 §Decisions"],  // where it was found; a drawing's sources come from here
+    "multi": false,
+    "options": [                                // 2–4; exactly one ⭐, and it is first
+      { "label": "To the cent (Recommended)", "description": "…", "star": true, "why": "…" },
+      { "label": "To the unit", "description": "…" }
+    ],
+    "drawing": { "call": "c1", "shape": "lanes", … }  // only where the person asked, in words, to
+                                                      // see this call drawn — a spec as below
+  }],
+  "named": [                                    // shown, never asked
+    { "kind": "consent",   "text": "the deploy to staging", "task": "4.6" },
+    { "kind": "user-gate", "text": "e2e",                    "task": "4.5" }
+  ]
+}
+
+// An event — what `wait` returns: one JSON object per line, every pending one
+{ "seq": 7, "kind": "ask",    "call": "c1", "text": "What does option 2 cost a reader?" }
+{ "seq": 8, "kind": "submit", "took_stars": false,
+  "answers": [ { "call": "c1", "picked": ["To the cent (Recommended)"], "other": null, "note": "" },
+               { "call": "c2", "picked": [], "other": null, "note": "", "open": true } ] }
+{ "seq": 9, "kind": "idle" }                    // no tab has polled for 5 minutes
+// No event asks for a drawing: the person asks in words, and a thread's request is an "ask"
+
+// A drawing spec — carried in the round as a call's "drawing", or posted with `draw c1 <file>`;
+// it is drawn a card at a time, one option's lane or column on each
+{ "call": "c1", "shape": "lanes",               // or "grid"
+  "sources": ["05 §Billing"],                   // must be among the call's cites
+  "lanes": [                                    // exactly the call's options, by label
+    { "option": "To the cent (Recommended)", "steps": ["refund requested", "rounded to 0.01", "paid"] },
+    { "option": "To the unit",               "steps": ["refund requested", "rounded to 1", "paid", "remainder kept"] } ],
+  "notes": ["The ledger stores cents either way."] }
+{ "call": "c1", "shape": "grid", "sources": ["05 §Billing"],
+  "axes": ["what the customer sees", "reversible later"],
+  "columns": { "To the cent (Recommended)": [ {"text": "exact", "level": 3}, {"text": "yes", "level": 3} ],
+               "To the unit":               [ {"text": "off by < 1", "level": 1}, {"text": "no", "level": 0} ] } }
+```
+
+| Limit | Value | Why that number |
+|---|---|---|
+| Options per call | 2–4, exactly one ⭐, first, with its `why` | the picker's, so a call is the same on either surface |
+| Header | 12 characters | the picker's chip |
+| Steps per lane · axes per grid | 8 · 6 | past these a drawing reads worse than the text it replaces |
+| Characters per label, step, cell or note | 60 | one line at the page's width |
+| Notes per drawing | 3 | past three, the notes are the text the drawing was meant to replace |
+| A grid cell's `level` | an integer, 0–3 — none, low, some, full | drawn as the cell's fill strength, **its text always shown**, so colour never carries the meaning alone |
+| A card's drawing | at most 300 px wide; a label, step or cell wrapped at a word, **never cut** — a word longer than a line broken across it, every character shown, so a spec within the 60-character limits is never refused for it | two cards side by side in the middle panel at a laptop's width and one at a phone's, with nothing scrolling sideways |
+| Thread message from the page · reply from the session | 2,000 · 8,000 characters | a question, not a document; an answer that fits a screen |
+| Request body | 64 KiB | the largest round of twelve calls is under 20 KiB |
+| Page long-poll | 25 s | under the 30 s many proxies cut idle connections at |
+| `idle` | no tab polling for 5 minutes, once per absence | far past the long-poll, so a reload or a throttled background tab never reads as gone |
+| Page server, no session contact | 30 minutes, then it exits and the page says so | longer than any one answer takes, shorter than a forgotten afternoon |
+
+### Where `--ui` is refused
+
+**Wherever nobody can read the page, and where the page server cannot run.** The refusal names
+the route that works instead, and nothing else about the preflight changes.
+
+| Where | Because | Instead |
+|---|---|---|
+| a sub-agent | it asks nobody (`references/asking.md` §7) | its calls go back in its result, unasked |
+| a `-p` run | it executes one prompt and exits, and nobody is at a page | plain text, as `references/asking.md` §7 says |
+| `dontAsk` mode, or a run with permission prompts off | nobody is there to answer | plain text, likewise |
+| a machine with no Python | the page server cannot run | the picker, which still works |
+
+**A page nobody can reach is reported, not refused.** In a session on another machine — a
+container, SSH, a cloud session — or one driven through Remote Control from another device,
+127.0.0.1 is not where the person is. The URL is always printed, so an editor that forwards the
+port can open it; where nothing does, the person says so, the session stops the page server, and
+the calls still open go through the picker.
+
+---
+
+## 9. What a preflight never does
 
 | Never | Because |
 |---|---|
@@ -240,11 +513,12 @@ another fresh session. A clean one's prompt names the run.
 | Ask a consent ahead of its act | the thing it would name does not exist yet (§3) |
 | Record a ⭐ as chosen when nobody chose it | an unanswered choice is a `Q-#` carrying its ⭐ (§4) |
 | Validate in the session that ran it | that context cannot see what the record lacks (§7) |
+| Record anything said in a thread as an answer | only a call's own controls answer it (§8) |
 | Weigh whether a decision is right | that is `/kf:challenge` |
 
 ---
 
-## 9. What this file does not cover
+## 10. What this file does not cover
 
 | For | Read |
 |---|---|
