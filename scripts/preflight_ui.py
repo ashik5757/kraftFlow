@@ -1145,6 +1145,7 @@ DEMO_RUN = "--phase 4 (demo)"
 DEMO_NAMED = [{"kind": "consent", "text": "the deploy to staging", "task": "4.6"},
               {"kind": "user-gate", "text": "e2e", "task": "4.5"}]
 DEMO_ROUNDS = (("c1", "c2", "c3"), ("c4",))
+DEMO_DRAWN = ("c1",)   # drawn from the start, as if the words `--ui` came with named it
 
 
 def _option(label, description, why=None):
@@ -1228,15 +1229,38 @@ DEMO_SPECS = {
 }
 
 
-def demo_reply(call, text):
-    """A scripted thread answer: an option named is read back, never taken."""
+def demo_round(number, ids, drawn=DEMO_DRAWN):
+    """A canned round: the calls `ids`, each in `drawn` carrying its spec, as
+    a call the person asked to see drawn arrives drawn."""
+    calls = demo_calls()
+    return {"run": DEMO_RUN, "round": number, "named": DEMO_NAMED,
+            "calls": [dict(calls[cid], drawing=DEMO_SPECS[cid]) if cid in drawn
+                      else calls[cid] for cid in ids]}
+
+
+def demo_asks_to_draw(text):
+    """Whether a thread question asks to see its call drawn: the demo's
+    stand-in for a session reading the person's words."""
+    return re.search(r"\bdraw", text, re.I) is not None
+
+
+def demo_reply(call, text, drawn=None):
+    """A scripted thread answer: an option named is read back, never taken; a
+    call just drawn, from `drawn`, its spec, is said to be drawn."""
     asked = text.lower()
+    said = []
+    if drawn is not None:
+        said.append("Drawn from %s: each card now carries its option's drawing. **A drawing "
+                    "moves no pick**, and the options' text is authoritative."
+                    % ", ".join("`%s`" % source for source in drawn["sources"]))
     for option in call["options"]:
         name = option["label"].replace(RECOMMENDED, "").strip().lower()
         if name and name in asked:
-            return ("That would be `%s`; pick it on the call to answer. **Nothing said in a "
-                    "thread is recorded as an answer.**\n\nThis is the demo's scripted reply."
-                    % option["label"])
+            said.append("That would be `%s`; pick it on the call to answer. **Nothing said in "
+                        "a thread is recorded as an answer.**" % option["label"])
+            break
+    if said:
+        return "\n\n".join(said + ["This is the demo's scripted reply."])
     star = call["options"][0]
     return ("This is the demo's scripted reply. In a preflight the session answers here, and "
             "the call stays open: **only its pick, Other and note answer it**.\n\n"
@@ -1245,18 +1269,20 @@ def demo_reply(call, text):
 
 def demo_session(address, page_url, out, pause=0.6):
     """The session's side of the demo, scripted, through the same commands a
-    session runs: a canned reply to every question, and every submission
-    recorded under ids made up on the spot. A call whose note asks something is
-    not yet answered, so it is asked again in the next round, as a preflight
-    asks it. Nothing is written anywhere."""
+    session runs: round 1 with one call drawn from the start, a canned reply to
+    every question - a question asking to see its call drawn drawn first, with
+    `draw`, then answered - and every submission recorded under ids made up on
+    the spot. A call whose note asks something is not yet answered, so it is
+    asked again in the next round, as a preflight asks it, and drawn again if
+    it was drawn. Nothing is written anywhere."""
     calls = demo_calls()
     rounds = [list(ids) for ids in DEMO_ROUNDS]
+    drawn = set(DEMO_DRAWN)
     made_up = {"D": 0, "Q": 0}
     number = [1]
 
     def a_round(ids):
-        return {"run": DEMO_RUN, "round": number[0], "named": DEMO_NAMED,
-                "calls": [calls[cid] for cid in ids]}
+        return demo_round(number[0], ids, drawn)
 
     try:
         post(address, "round", a_round(rounds.pop(0)))
@@ -1267,9 +1293,14 @@ def demo_session(address, page_url, out, pause=0.6):
             for event in answer.get("events", []):
                 time.sleep(pause)
                 if event["kind"] == "ask":
-                    post(address, "reply", {"call": event["call"],
-                                            "text": demo_reply(calls[event["call"]],
-                                                               event["text"])})
+                    cid, spec = event["call"], None
+                    if demo_asks_to_draw(event["text"]):
+                        drew, _ = post(address, "draw", {"call": cid, "spec": DEMO_SPECS[cid]})
+                        if drew == 200:
+                            drawn.add(cid)
+                            spec = DEMO_SPECS[cid]
+                    post(address, "reply", {"call": cid,
+                                            "text": demo_reply(calls[cid], event["text"], spec)})
                 elif event["kind"] == "idle":
                     out.write("the page seems closed - it is at %s\n" % page_url)
                     out.flush()
@@ -1325,7 +1356,8 @@ def build_parser():
                         "(default: one the system assigns)")
     s.add_argument("--no-open", action="store_true",
                    help="print the URL and open no browser")
-    m = sub.add_parser("demo", help="serve a canned round with scripted replies, to check "
+    m = sub.add_parser("demo", help="serve a canned round, one call drawn, with scripted "
+                                    "replies - a call drawn when its thread asks - to check "
                                     "the page without a preflight")
     m.add_argument("--port", type=int, default=0,
                    help="a port to listen on, failing if it is taken - never scanned")

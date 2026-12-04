@@ -12,9 +12,12 @@
   no framework, no font, nothing fetched from the network, and a policy that
   lets the browser run only the script and style below. Every piece of text
   from the round, the thread or the server is set as text. The one exception
-  is markup the page server built from escaped text - a drawing's SVG and a
+  is markup the page server built from escaped text - a card's drawing and a
   thread reply's paragraphs, code and bold - and it goes through serverMarkup
-  alone. The procedure is references/preflight.md section 8.
+  alone. Three panels under a fixed bar: the menu, the call chosen from it with
+  every option a card, and that call's thread. Nothing here draws, or asks for
+  a drawing: the person asks in words. The procedure is
+  references/preflight.md section 8.
 -->
 <style>
 :root {
@@ -30,14 +33,15 @@
   }
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { height: 100%; }
 body {
-  margin: 0; background: var(--bg); color: var(--fg);
+  margin: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column;
+  overflow: hidden; overflow-wrap: anywhere; background: var(--bg); color: var(--fg);
   font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
-header.top, main { max-width: 1180px; margin: 0 auto; padding: 0 16px; }
-header.top { padding-top: 20px; }
-h1 { font-size: 1.5rem; margin: 0 0 4px; }
-h2 { font-size: 1.2rem; margin: 28px 0 8px; }
+h1 { font-size: 1.2rem; margin: 0; }
+h2 { font-size: 1.15rem; margin: 6px 0; }
 h3 { font-size: 1.05rem; margin: 6px 0; }
 p { margin: 6px 0; }
 .muted, .meta, .hint { color: var(--muted); }
@@ -47,117 +51,173 @@ p { margin: 6px 0; }
   clip: rect(0 0 0 0); white-space: nowrap;
 }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-.status { min-height: 1.5em; }
+
+/* the bar: the run, the round's summary, and the two buttons that end a round */
+.bar { flex: none; background: var(--card); border-bottom: 1px solid var(--line); padding: 8px 16px; }
+.bar-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+.bar-run { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; flex: 1 1 16rem; min-width: 0; }
+.bar-send { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.bar-send button { margin: 0; }
+.summary { margin: 0; font-weight: 600; }
+.status { min-height: 1.5em; margin: 4px 0 0; font-size: 0.9rem; }
 .ended {
   border: 2px solid var(--alert-fg); background: var(--alert-bg); color: var(--alert-fg);
-  padding: 12px 16px; border-radius: 6px; font-weight: 600; margin: 12px 0;
+  padding: 10px 14px; border-radius: 6px; font-weight: 600; margin: 6px 0 2px;
 }
+
+/* three panels at the window's height, each scrolling on its own */
+.panels { flex: 1 1 auto; min-height: 0; display: flex; }
+.menu { flex: none; width: 14rem; overflow-y: auto; border-right: 1px solid var(--line); padding: 12px; }
+.work { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; }
+.middle { flex: 1 1 auto; min-width: 0; overflow-y: auto; padding: 16px; }
+.thread { flex: none; width: 20rem; overflow-y: auto; border-left: 1px solid var(--line); padding: 16px; }
+.menu-h { font-size: 0.95rem; margin: 0 0 8px; color: var(--muted); }
+.menu-list { list-style: none; margin: 0; padding: 0; }
+.menu-list li { margin: 0 0 4px; }
+.menu-list li.split { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; }
+.choose-label, #choose { display: none; }
+@media (max-width: 860px) {
+  .panels { flex-direction: column; }
+  .menu {
+    width: auto; overflow: visible; border-right: 0; border-bottom: 1px solid var(--line);
+    padding: 8px 16px;
+  }
+  .menu-h, .menu-list { display: none; }
+  .choose-label { display: block; font-weight: 600; font-size: 0.9rem; }
+  #choose { display: block; width: 100%; }
+  .work { flex-direction: column; overflow-y: auto; }
+  .middle, .thread { flex: none; width: auto; overflow: visible; }
+  .thread { border-left: 0; border-top: 1px solid var(--line); }
+}
+
 .chip {
   display: inline-block; background: var(--chip); border: 1px solid var(--line);
   border-radius: 999px; padding: 0 10px; font-size: 0.85rem; font-weight: 600;
 }
 .badge {
   display: inline-block; border: 1px solid currentColor; border-radius: 4px;
-  padding: 0 6px; font-size: 0.8rem; margin-left: 6px; white-space: nowrap;
+  padding: 0 6px; font-size: 0.8rem; margin-left: 6px;
 }
-.call {
-  display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px;
-  background: var(--card); border: 1px solid var(--line); border-radius: 8px;
-  padding: 16px; margin: 12px 0;
-}
-@media (max-width: 860px) { .call { grid-template-columns: minmax(0, 1fr); } }
-fieldset { border: 1px solid var(--line); border-radius: 6px; margin: 10px 0; padding: 8px 12px; }
-legend { padding: 0 4px; font-weight: 600; }
-.option { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; }
-.option input[type=radio], .option input[type=checkbox] { margin-top: 5px; flex: none; }
-.option label { display: block; }
-.option .label { display: block; font-weight: 600; }
-.option.star .label { color: var(--star); }
-.option .desc, .option .why { display: block; }
-.option .why { font-size: 0.9rem; color: var(--muted); }
-.other-text { width: 100%; margin-top: 4px; }
-input[type=text], textarea {
-  font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line);
-  border-radius: 4px; padding: 6px 8px; width: 100%;
-}
-textarea { min-height: 3.2em; resize: vertical; }
-label.field { display: block; font-weight: 600; margin-top: 10px; }
 button {
   font: inherit; color: var(--fg); background: var(--chip); border: 1px solid var(--line);
   border-radius: 6px; padding: 6px 14px; margin: 8px 8px 0 0; cursor: pointer;
 }
 button.primary { background: var(--accent); color: var(--card); border-color: var(--accent); }
 button:disabled { opacity: 0.55; cursor: not-allowed; }
-.drawing { color: var(--fg); margin: 12px 0 0; overflow-x: auto; }
-.drawing svg { max-width: none; }
-.drawing .kf-star { font-weight: 700; }
-.thread {
-  border-left: 1px solid var(--line); padding-left: 16px; display: flex; flex-direction: column;
+.item {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; width: 100%; margin: 0;
+  padding: 6px 10px; text-align: left; background: transparent; border-color: transparent;
 }
-@media (max-width: 860px) { .thread { border-left: 0; padding-left: 0; } }
-.thread h4 { margin: 0 0 6px; font-size: 1rem; }
-.messages { list-style: none; margin: 0; padding: 0; }
+.item[aria-current="true"] { background: var(--chip); border-color: var(--line); }
+.item .name { font-weight: 600; flex: 1 1 auto; }
+.mark { font-size: 0.8rem; color: var(--muted); }
+.fresh { font-size: 0.8rem; font-weight: 600; color: var(--accent); }
+select, input[type=text], textarea {
+  font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line);
+  border-radius: 4px; padding: 6px 8px; max-width: 100%;
+}
+input[type=text], textarea { width: 100%; }
+textarea { min-height: 3.2em; resize: vertical; }
+label.field { display: block; font-weight: 600; margin-top: 12px; }
+
+/* a call: every option a card, picked by clicking it */
+fieldset { border: 0; margin: 12px 0; padding: 0; min-width: 0; }
+legend { padding: 0; font-weight: 600; margin-bottom: 6px; }
+.cards {
+  display: grid; gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+}
+.cards.drawn-cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 20.5rem), 1fr)); }
+.card {
+  display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 10px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 8px; cursor: pointer;
+}
+.card.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.card:has(input:focus-visible) { border-color: var(--accent); }
+.card-head { display: flex; gap: 8px; align-items: flex-start; }
+.card-head input { margin-top: 5px; flex: none; }
+.card .label { font-weight: 600; }
+.card.star .label { color: var(--star); }
+.about, .desc, .why { display: block; }
+.why { font-size: 0.9rem; color: var(--muted); }
+.card-drawing { display: block; color: var(--fg); margin-top: 6px; }
+.card-drawing svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.drawn { margin: 10px 0 0; font-size: 0.9rem; color: var(--muted); }
+.drawn ul { margin: 0 0 4px; padding-left: 1.2em; }
+.drawn .caption { font-style: italic; }
+.other { margin-top: 12px; padding: 10px; border: 1px dashed var(--line); border-radius: 8px; }
+.other.on { border-style: solid; border-color: var(--accent); }
+.other .card-head { margin-bottom: 4px; }
+
+/* a thread */
+.messages { list-style: none; margin: 8px 0; padding: 0; }
 .messages li { border-radius: 6px; padding: 6px 10px; margin: 0 0 8px; }
 .messages li.person { background: var(--person); }
 .messages li.session { background: var(--session); }
 .messages .who { font-size: 0.85rem; font-weight: 600; margin: 0; }
-.messages .text { white-space: pre-wrap; overflow-wrap: anywhere; }
-.reply p { margin: 4px 0; overflow-wrap: anywhere; }
+.messages .text { white-space: pre-wrap; }
+.reply p { margin: 4px 0; }
 code {
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.92em;
   background: var(--chip); border-radius: 3px; padding: 0 3px;
 }
 .named li, .earlier li { margin: 4px 0; }
-.send { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 8px; }
-.earlier .entry { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; list-style: none; }
-.earlier ol { padding: 0; }
+.earlier { padding: 0; }
+.earlier .entry {
+  background: var(--card); border: 1px solid var(--line); border-radius: 6px;
+  padding: 8px 12px; list-style: none;
+}
+.earlier ul { padding-left: 1.2em; }
 details summary { cursor: pointer; }
 </style>
 </head>
 <body>
-<header class="top">
-  <h1 id="title">Preflight</h1>
-  <p class="muted">The calls a run would stop on, asked before it starts. <strong>Only a call's own
-  controls answer it</strong> - a pick, <em>Other</em>, its note. Nothing said in a thread is
-  recorded as an answer.</p>
+<header class="bar">
+  <div class="bar-row">
+    <div class="bar-run">
+      <h1 id="title">Preflight</h1>
+      <span id="runstate" class="badge">waiting for the first round</span>
+    </div>
+    <div class="bar-send">
+      <p id="summary" class="summary" aria-live="polite"></p>
+      <button type="button" id="send" class="primary" aria-describedby="summary send-help" disabled>Send the round</button>
+      <button type="button" id="stars" aria-describedby="stars-help" disabled>Take every &#11088;</button>
+      <span id="send-help" class="vh">A call left open is recorded as a question carrying its &#11088;.</span>
+      <span id="stars-help" class="vh">Every call you have not picked takes its &#11088;, and the
+      round is sent. The record says you took them.</span>
+    </div>
+  </div>
   <p id="status" class="status" role="status" aria-live="polite"></p>
   <div id="ended" class="ended" role="alert" hidden></div>
 </header>
-<main>
-  <p id="waiting">Waiting for the session's first round...</p>
-
-  <section id="named" aria-labelledby="named-h" hidden>
-    <h2 id="named-h">Named, never asked</h2>
-    <p class="hint">What the run will need and nobody can settle now: a consent is asked when its
-    moment comes, and a gate you run is yours after the run. Nothing here is a question.</p>
-    <ul id="named-list" class="named"></ul>
-  </section>
-
-  <section id="round" aria-labelledby="round-h" hidden>
-    <h2 id="round-h">Round</h2>
-    <div id="calls"></div>
-    <div class="send">
-      <p id="summary" aria-live="polite"></p>
-      <button type="button" id="send" class="primary">Send the round</button>
-      <button type="button" id="stars" aria-describedby="stars-help">Take every &#11088;</button>
-      <p id="stars-help" class="hint">Take every &#11088; is <em>defaults, go</em>: every call you
-      have not picked takes its &#11088;, and the round is sent. The record says you took them.</p>
-    </div>
-  </section>
-
-  <section id="earlier" aria-labelledby="earlier-h" hidden>
-    <h2 id="earlier-h">Sent</h2>
-    <p class="hint">A call reads <em>sent</em> once you send it, and <em>recorded</em>, with its
-    id, only once the session has written it into the plan set.</p>
-    <ol id="earlier-list" class="earlier"></ol>
-  </section>
-</main>
+<div class="panels">
+  <nav class="menu" aria-labelledby="menu-h">
+    <h2 id="menu-h" class="menu-h">The round</h2>
+    <label for="choose" id="choose-label" class="choose-label">The round</label>
+    <select id="choose"></select>
+    <ul id="menu" class="menu-list"></ul>
+  </nav>
+  <div id="work" class="work">
+    <main id="middle" class="middle">
+      <p>Waiting for the session's first round...</p>
+    </main>
+    <aside id="thread" class="thread" aria-label="The thread"></aside>
+  </div>
+</div>
 <script>
 "use strict";
 (function () {
   var base = location.pathname.replace(/\/?$/, "/");
-  var version = -1, stopped = false, failures = 0, shown = null, replies = -1;
-  var views = {}, timers = {}, inflight = {}, seen = {};
+  var version = -1, stopped = false, failures = 0, sending = false;
+  var latest = null;          // the page server's last word
+  var built = null;           // the round whose calls have views
+  var views = {}, timers = {}, inflight = {};
+  var chosen = null;          // what the middle shows: "call:<id>", "named" or "sent"
+  var menuShape = null, items = {}, still = {};
+  // How many of each call's session replies have been shown. This page's own
+  // memory and nothing else, so a reload marks every reply unseen again.
+  var seenReplies = {};
+  var counted = null;         // each call's session replies at the last paint
   var chain = Promise.resolve();
   var STAR = "⭐";
 
@@ -182,12 +242,19 @@ details summary { cursor: pointer; }
   }
 
   // The one place markup is inserted: what the page server built from escaped
-  // text - a drawing's SVG, or a thread reply's paragraphs, code and bold.
+  // text - a card's drawing, or a thread reply's paragraphs, code and bold.
   function serverMarkup(node, markup) {
     node.innerHTML = markup;
   }
 
   function say(text) { $("status").textContent = text; }
+
+  function setText(node, text) { if (node.textContent !== text) { node.textContent = text; } }
+
+  function names(list) {
+    if (list.length < 2) { return list.join(""); }
+    return list.slice(0, -1).join(", ") + " and " + list[list.length - 1];
+  }
 
   // -- talking to the page server; writes go one at a time, in order
 
@@ -248,12 +315,20 @@ details summary { cursor: pointer; }
     }[kind];
     $("ended").textContent = text;
     $("ended").hidden = false;
+    $("runstate").textContent = "ended";
     say("");
-    Array.prototype.forEach.call(document.querySelectorAll("input, textarea, button"),
-      function (node) { node.disabled = true; });
+    lock(document);
+    Object.keys(views).forEach(function (id) { lock(views[id].node); lock(views[id].side); });
   }
 
-  // -- the round on the page
+  // Every control that sends is disabled. The menu still shows each call.
+  function lock(root) {
+    Array.prototype.forEach.call(root.querySelectorAll("input, textarea, button"), function (node) {
+      if (!node.closest(".menu")) { node.disabled = true; }
+    });
+  }
+
+  // -- a call's controls
 
   function busy(id) { return !!timers[id] || (inflight[id] || 0) > 0; }
 
@@ -269,6 +344,7 @@ details summary { cursor: pointer; }
   function sendPick(id) {
     clearTimeout(timers[id]);
     timers[id] = null;
+    if (!views[id]) { return; }   // its round is no longer open on the page
     inflight[id] = (inflight[id] || 0) + 1;
     post("pick", gather(id)).then(function () { inflight[id] -= 1; });
   }
@@ -279,44 +355,67 @@ details summary { cursor: pointer; }
   }
 
   function flush() {
-    Object.keys(timers).forEach(function (id) { if (timers[id]) { sendPick(id); } });
+    Object.keys(timers).forEach(function (id) { if (timers[id] && views[id]) { sendPick(id); } });
   }
 
+  function markCards(view) {
+    view.inputs.forEach(function (input, i) { view.cards[i].classList.toggle("on", input.checked); });
+    view.otherBox.classList.toggle("on",
+      view.call.multi ? !!view.other.value.trim() : view.otherPick.checked);
+  }
+
+  // A call open on the page: its cards in the middle, its thread on the right.
   function buildCall(call) {
-    var id = call.id, view = { call: call, inputs: [], labels: [] };
-    var kind = call.multi ? "checkbox" : "radio";
+    var id = call.id, kind = call.multi ? "checkbox" : "radio";
+    var view = { call: call, inputs: [], labels: [], cards: [], holders: [] };
     view.state = el("span", { className: "badge" });
-    var options = el("fieldset", {},
-      el("legend", { text: call.multi ? "Pick any that apply" : "Pick one" }));
+    view.cardsBox = el("div", { className: "cards" });
     call.options.forEach(function (option, i) {
       var inputId = "o-" + id + "-" + i;
-      var input = el("input", { type: kind, name: "pick-" + id, id: inputId });
-      input.addEventListener("change", function () { sendPick(id); });
+      var input = el("input", { type: kind, name: "pick-" + id, id: inputId,
+                                "aria-labelledby": inputId + "-name",
+                                "aria-describedby": inputId + "-about" });
+      input.addEventListener("change", function () { markCards(view); sendPick(id); });
+      // The radio button or checkbox already names the option, and the drawing's
+      // own name is that label again, so a screen reader hears it once.
+      var holder = el("span", { className: "card-drawing", "aria-hidden": "true", hidden: true });
+      var card = el("label", { className: "card" + (option.star ? " star" : ""), "for": inputId },
+        el("span", { className: "card-head" }, input,
+          el("span", { className: "label", id: inputId + "-name" },
+             (option.star ? STAR + " " : "") + option.label)),
+        el("span", { className: "about", id: inputId + "-about" },
+          el("span", { className: "desc", text: option.description }),
+          option.star ? el("span", { className: "why" }, "Why " + STAR + ": " + option.why) : null),
+        holder);
       view.inputs.push(input);
       view.labels.push(option.label);
-      options.appendChild(el("div", { className: "option" + (option.star ? " star" : "") }, input,
-        el("label", { "for": inputId },
-          el("span", { className: "label" }, (option.star ? STAR + " " : "") + option.label),
-          el("span", { className: "desc", text: option.description }),
-          option.star ? el("span", { className: "why" }, "Why " + STAR + ": " + option.why) : null)));
+      view.cards.push(card);
+      view.holders.push(holder);
+      view.cardsBox.appendChild(card);
     });
+
+    view.notes = el("ul", {});
+    view.caption = el("p", { className: "caption" });
+    view.drawn = el("div", { className: "drawn", hidden: true }, view.notes, view.caption);
 
     view.other = el("input", { type: "text", id: "other-" + id, className: "other-text",
                                maxlength: "2000", autocomplete: "off" });
     if (call.multi) {
       view.otherPick = null;
-      options.appendChild(el("div", { className: "option other" }, el("div", {},
-        el("label", { "for": "other-" + id, text: "Other - your own answer, in words" }),
-        view.other)));
+      view.otherBox = el("div", { className: "other" },
+        el("label", { "for": "other-" + id, text: "Other - your own answer, in words" }), view.other);
     } else {
       view.otherPick = el("input", { type: "radio", name: "pick-" + id, id: "otherpick-" + id });
-      view.otherPick.addEventListener("change", function () { sendPick(id); });
+      view.otherPick.addEventListener("change", function () { markCards(view); sendPick(id); });
       view.other.setAttribute("aria-label", "Other - your own answer to " + call.header + ", in words");
-      options.appendChild(el("div", { className: "option other" }, view.otherPick, el("div", {},
-        el("label", { "for": "otherpick-" + id, text: "Other - your own answer" }), view.other)));
+      view.otherBox = el("div", { className: "other" },
+        el("span", { className: "card-head" }, view.otherPick,
+          el("label", { "for": "otherpick-" + id, text: "Other - your own answer" })),
+        view.other);
     }
     view.other.addEventListener("input", function () {
       if (!call.multi && view.other.value.trim()) { view.otherPick.checked = true; }
+      markCards(view);
       later(id);
     });
     view.other.addEventListener("blur", function () { if (timers[id]) { sendPick(id); } });
@@ -331,47 +430,64 @@ details summary { cursor: pointer; }
         view.inputs.forEach(function (input) { input.checked = false; });
         view.otherPick.checked = false;
         view.other.value = "";
+        markCards(view);
         sendPick(id);
       });
     }
 
-    view.drawState = el("span", { className: "badge", hidden: true, id: "drawstate-" + id });
-    view.draw = el("button", { type: "button", "aria-describedby": "drawstate-" + id },
-                   "Draw these options");
-    view.draw.addEventListener("click", function () {
-      view.draw.disabled = true;
-      post("draw", { call: id }).then(function (ok) { if (!ok && !stopped) { view.draw.disabled = false; } });
-    });
-    view.drawing = el("div", { className: "drawing", hidden: true });
+    var cites = call.cites.length ? " - cites " + call.cites.join(", ") : "";
+    view.node = el("article", { className: "call", "aria-labelledby": "q-" + id },
+      el("p", {}, el("span", { className: "chip", text: call.header }), view.state),
+      el("h2", { id: "q-" + id, tabindex: "-1", text: call.question }),
+      el("p", { className: "meta" }, "Found: " + call.found + " - tasks " + call.tasks.join(", ") + cites),
+      el("fieldset", {},
+        el("legend", { text: call.multi ? "Pick any that apply - click a card" : "Pick one - click a card" }),
+        view.cardsBox, view.drawn, view.otherBox),
+      el("label", { className: "field", "for": "note-" + id }, "Note - sent with your pick"),
+      view.note,
+      clear ? el("p", {}, clear) : null);
 
     view.messages = el("ol", { className: "messages" });
-    view.ask = el("textarea", { id: "ask-" + id, maxlength: "2000", rows: "2" });
+    view.ask = el("textarea", { id: "ask-" + id, maxlength: "2000", rows: "3" });
     var ask = el("button", { type: "button", text: "Ask" });
     ask.addEventListener("click", function () {
       var text = view.ask.value.trim();
       if (!text) { view.ask.focus(); return; }
       post("ask", { call: id, text: text }).then(function (ok) { if (ok) { view.ask.value = ""; } });
     });
-
-    var cites = call.cites.length ? " - cites " + call.cites.join(", ") : "";
-    view.node = el("article", { className: "call", id: "call-" + id, "aria-labelledby": "q-" + id },
-      el("div", {},
-        el("p", {}, el("span", { className: "chip", text: call.header }), view.state),
-        el("h3", { id: "q-" + id, text: call.question }),
-        el("p", { className: "meta" }, "Found: " + call.found + " - tasks " + call.tasks.join(", ") + cites),
-        options,
-        el("label", { className: "field", "for": "note-" + id }, "Note - sent with your pick"),
-        view.note,
-        el("p", {}, clear, view.draw, view.drawState),
-        view.drawing),
-      el("aside", { className: "thread", "aria-labelledby": "t-" + id },
-        el("h4", { id: "t-" + id }, "Thread - " + call.header),
-        el("p", { className: "hint", text: "A question here never answers the call; only its pick, Other and note do." }),
-        view.messages,
-        el("label", { className: "field", "for": "ask-" + id }, "Ask the session about " + call.header),
-        view.ask,
-        el("p", {}, ask)));
+    view.side = el("section", { "aria-labelledby": "t-" + id },
+      el("h2", { id: "t-" + id }, "Thread - " + call.header),
+      el("p", { className: "hint", text: "A question here never answers the call; only its pick, " +
+                "Other and note do. Ask here, too, to see its options drawn." }),
+      view.messages,
+      el("label", { className: "field", "for": "ask-" + id }, "Ask the session about " + call.header),
+      view.ask,
+      el("p", {}, ask));
     return view;
+  }
+
+  // A drawn call's cards each carry their option's drawing; its notes and its
+  // caption are set once, as text, under the cards.
+  function paintDrawing(view, drawing) {
+    var signature = JSON.stringify(drawing);
+    if (view.drawingShown === signature) { return; }
+    view.drawingShown = signature;
+    var byOption = {};
+    (drawing ? drawing.cards : []).forEach(function (card) { byOption[card.option] = card; });
+    view.labels.forEach(function (label, i) {
+      var card = byOption[label], holder = view.holders[i];
+      holder.textContent = "";
+      if (card) { serverMarkup(holder, card.svg); }
+      holder.hidden = !card;
+    });
+    view.notes.textContent = "";
+    (drawing ? drawing.notes : []).forEach(function (note) {
+      view.notes.appendChild(el("li", { text: note }));
+    });
+    view.notes.hidden = !(drawing && drawing.notes.length);
+    view.caption.textContent = drawing ? drawing.caption : "";
+    view.drawn.hidden = !drawing;
+    view.cardsBox.classList.toggle("drawn-cards", !!drawing);
   }
 
   function message(item) {
@@ -385,12 +501,10 @@ details summary { cursor: pointer; }
     return el("li", { className: "session" }, el("p", { className: "who", text: "The session" }), body);
   }
 
-  function thread(list, items, key) {
-    var signature = JSON.stringify(items);
-    if (seen[key] === signature) { return; }
-    seen[key] = signature;
-    list.textContent = "";
+  function messages(items) {
+    var list = el("ol", { className: "messages" });
     items.forEach(function (item) { list.appendChild(message(item)); });
+    return list;
   }
 
   function updateCall(view, call, entry) {
@@ -404,18 +518,18 @@ details summary { cursor: pointer; }
       if (!call.multi) { view.otherPick.checked = pick.other !== null && !pick.picked.length; }
       if (document.activeElement !== view.other) { view.other.value = pick.other || ""; }
       if (document.activeElement !== view.note) { view.note.value = pick.note; }
+      markCards(view);
     }
-    var asked = call.draw === "sent" || call.draw === "with the session";
-    view.draw.disabled = asked || stopped;
-    view.drawState.hidden = !call.draw;
-    view.drawState.textContent = call.draw ? "drawing " + call.draw : "";
-    if (call.drawing && view.shownDrawing !== call.drawing) {
-      view.shownDrawing = call.drawing;
-      serverMarkup(view.drawing, call.drawing);
-      view.drawing.hidden = false;
+    paintDrawing(view, call.drawing);
+    var signature = JSON.stringify(call.thread);
+    if (view.threadShown !== signature) {
+      view.threadShown = signature;
+      view.messages.textContent = "";
+      call.thread.forEach(function (item) { view.messages.appendChild(message(item)); });
     }
-    thread(view.messages, call.thread, "open:" + id);
   }
+
+  // -- what was sent, and what is named
 
   function answerText(answer) {
     var parts = [];
@@ -431,104 +545,282 @@ details summary { cursor: pointer; }
     return round.delivered ? "with the session" : "sent";
   }
 
+  function entryLabel(entry) {
+    return entry.state + (entry.ids.length ? " - " + entry.ids.join(", ") : "");
+  }
+
+  var SENT_HINT = "A call reads sent once you send it, and recorded, with its id, only once " +
+                  "the session has written it into the plan set.";
+
+  // A call of the newest round, once sent: what it was sent with, and its thread.
+  function sentCall(entry, call) {
+    var cites = call.cites.length ? " - cites " + call.cites.join(", ") : "";
+    return {
+      node: el("article", { className: "call", "aria-labelledby": "q-" + call.id },
+        el("p", {}, el("span", { className: "chip", text: call.header }),
+          el("span", { className: "badge", text: entryLabel(entry) })),
+        el("h2", { id: "q-" + call.id, tabindex: "-1", text: call.question }),
+        el("p", { className: "meta" }, "Found: " + call.found + " - tasks " + call.tasks.join(", ") + cites),
+        el("p", { text: "Sent: " + answerText(entry.answer) + "." }),
+        entry.again ? el("p", { className: "meta", text: "Asked again in round " + entry.again + "." }) : null,
+        el("p", { className: "hint", text: SENT_HINT })),
+      side: el("section", { "aria-labelledby": "t-" + call.id },
+        el("h2", { id: "t-" + call.id }, "Thread - " + call.header),
+        call.thread.length ? messages(call.thread)
+                           : el("p", { className: "hint", text: "Nothing was asked about this call." }))
+    };
+  }
+
+  function sentView(sent, calls) {
+    var list = el("ol", { className: "earlier" });
+    sent.forEach(function (round) {
+      var rows = el("ul", {});
+      round.calls.forEach(function (entry) {
+        var call = calls[entry.id];
+        var item = el("li", {},
+          el("span", { className: "chip", text: call.header }),
+          el("span", { className: "badge", text: entryLabel(entry) }),
+          el("p", { text: call.question }),
+          el("p", { className: "meta", text: answerText(entry.answer) }),
+          entry.again ? el("p", { className: "meta", text: "Asked again in round " + entry.again + "." }) : null);
+        if (call.thread.length) {
+          item.appendChild(el("details", {},
+            el("summary", {}, "Thread (" + call.thread.length + ")"), messages(call.thread)));
+        }
+        rows.appendChild(item);
+      });
+      list.appendChild(el("li", { className: "entry" },
+        el("h3", {}, "Round " + round.round, el("span", { className: "badge", text: roundState(round) }),
+           round.took_stars ? el("span", { className: "badge", text: "every " + STAR + " taken" }) : null),
+        rows));
+    });
+    return {
+      node: el("section", { "aria-labelledby": "sent-h" },
+        el("h2", { id: "sent-h", tabindex: "-1", text: "Sent" }),
+        el("p", { className: "hint", text: SENT_HINT }), list),
+      side: el("p", { className: "hint", text: "Each sent call's thread is kept under it, in the middle." })
+    };
+  }
+
+  function namedView(named) {
+    var list = el("ul", { className: "named" });
+    named.forEach(function (item) {
+      list.appendChild(el("li", {},
+        el("strong", { text: item.kind === "consent" ? "A consent" : "A gate you run" }),
+        " - " + item.text + " (task " + item.task + ")"));
+    });
+    return {
+      node: el("section", { "aria-labelledby": "named-h" },
+        el("h2", { id: "named-h", tabindex: "-1", text: "Named, never asked" }),
+        el("p", { className: "hint", text: "What the run will need and nobody can settle now: a " +
+                  "consent is asked when its moment comes, and a gate you run is yours after the " +
+                  "run. Nothing here is a question." }),
+        list),
+      side: el("p", { className: "hint", text: "Nothing here is asked, so nothing here has a thread." })
+    };
+  }
+
+  function waitingView() {
+    return {
+      node: el("section", {},
+        el("h2", { tabindex: "-1", text: "Waiting for the session's first round..." }),
+        el("p", { className: "hint", text: "The calls a run would stop on, asked before it starts. " +
+                  "Only a call's own controls answer it - a pick, Other, its note. Nothing said in " +
+                  "a thread is recorded as an answer." })),
+      side: el("p", { className: "hint", text: "A call's thread opens here, beside it." })
+    };
+  }
+
+  // A view built only from what the session changes: rebuilt when that does.
+  function kept(key, data, build) {
+    var signature = JSON.stringify(data);
+    if (!still[key] || still[key].signature !== signature) {
+      still[key] = { signature: signature, panes: build() };
+    }
+    return still[key].panes;
+  }
+
+  // -- the menu and the two panels beside it
+
+  function place(panel, node) {
+    if (panel.childNodes.length === 1 && panel.firstChild === node) { return; }
+    panel.textContent = "";
+    panel.appendChild(node);
+  }
+
+  function paintMenu(state, newest, keys, unseen, sentFresh) {
+    var heading = newest ? "Round " + newest.round : "The round";
+    var shape = JSON.stringify([heading, keys]);
+    var list = $("menu"), select = $("choose");
+    if (shape !== menuShape) {
+      menuShape = shape;
+      items = {};
+      list.textContent = "";
+      select.textContent = "";
+      $("menu-h").textContent = heading;
+      $("choose-label").textContent = heading;
+      var group = el("optgroup", { label: heading });
+      if (newest) { select.appendChild(group); }
+      keys.forEach(function (key, i) {
+        var call = key.indexOf("call:") === 0 ? state.calls[key.slice(5)] : null;
+        var name = call ? call.header : key === "named" ? "Named, never asked" : "Sent";
+        var mark = el("span", { className: "mark" });
+        var fresh = el("span", { className: "fresh", hidden: true },
+          el("span", { "aria-hidden": "true", text: "● " }), "new reply");
+        var button = el("button", { type: "button", className: "item" },
+          el("span", { className: "name", text: name }), mark, fresh);
+        button.addEventListener("click", function () { choose(key, true); });
+        var first = !call && (i === 0 || keys[i - 1].indexOf("call:") === 0);
+        list.appendChild(el("li", { className: first ? "split" : "" }, button));
+        var option = el("option", { value: key, text: name });
+        (call ? group : select).appendChild(option);
+        items[key] = { name: name, mark: mark, fresh: fresh, button: button, option: option };
+      });
+    }
+    var entries = {};
+    (newest ? newest.calls : []).forEach(function (entry) { entries[entry.id] = entry; });
+    keys.forEach(function (key) {
+      var item = items[key], mark = "", fresh = false;
+      if (key.indexOf("call:") === 0) {
+        mark = entries[key.slice(5)].state;
+        fresh = !!unseen[key.slice(5)];
+      } else if (key === "sent") {
+        fresh = sentFresh;
+      }
+      setText(item.mark, mark);
+      item.fresh.hidden = !fresh;
+      setText(item.option, item.name + (mark ? " - " + mark : "") + (fresh ? " - new reply" : ""));
+      if (key === chosen) { item.button.setAttribute("aria-current", "true"); }
+      else { item.button.removeAttribute("aria-current"); }
+    });
+    if (select.value !== (chosen || "")) { select.value = chosen || ""; }
+  }
+
+  function paintPanes(state, newest) {
+    var panes;
+    if (chosen === null) {
+      panes = kept("waiting", null, waitingView);
+    } else if (chosen.indexOf("call:") === 0) {
+      var id = chosen.slice(5);
+      if (views[id]) {
+        panes = { node: views[id].node, side: views[id].side };
+      } else {
+        var entry = newest.calls.filter(function (e) { return e.id === id; })[0];
+        panes = kept(chosen, [entry, state.calls[id]], function () {
+          return sentCall(entry, state.calls[id]);
+        });
+      }
+    } else if (chosen === "named") {
+      panes = kept("named", newest.named, function () { return namedView(newest.named); });
+    } else {
+      var sent = state.rounds.filter(function (round) { return round.submitted; }).reverse();
+      panes = kept("sent", [sent, state.calls], function () { return sentView(sent, state.calls); });
+    }
+    place($("middle"), panes.node);
+    place($("thread"), panes.side);
+  }
+
+  // The menu, the middle and the thread, from the page server's last word.
+  // A session reply is unseen until its call is shown; the call shown sees its
+  // replies as they land. Returns what the status line should say.
+  function paint() {
+    var state = latest;
+    var newest = state.rounds.length ? state.rounds[state.rounds.length - 1] : null;
+    var calls = newest ? newest.calls : [];
+    var keys = calls.map(function (entry) { return "call:" + entry.id; });
+    if (newest && newest.named.length) { keys.push("named"); }
+    if (state.rounds.some(function (round) { return round.submitted; })) { keys.push("sent"); }
+    if (keys.indexOf(chosen) === -1) { chosen = keys.length ? keys[0] : null; }
+
+    var inMenu = {}, replies = {}, unseen = {}, answered = [];
+    calls.forEach(function (entry) { inMenu[entry.id] = true; });
+    Object.keys(state.calls).forEach(function (id) {
+      replies[id] = state.calls[id].thread.filter(function (item) {
+        return item.from === "session";
+      }).length;
+      if (chosen === "call:" + id || (chosen === "sent" && !inMenu[id])) {
+        seenReplies[id] = replies[id];
+      }
+      if (replies[id] > (seenReplies[id] || 0)) { unseen[id] = true; }
+      if (replies[id] > ((counted || {})[id] || 0) && (counted || unseen[id])) {
+        answered.push(state.calls[id].header);
+      }
+    });
+    counted = replies;
+    var sentFresh = Object.keys(unseen).some(function (id) { return !inMenu[id]; });
+
+    paintMenu(state, newest, keys, unseen, sentFresh);
+    paintPanes(state, newest);
+    if (!answered.length) { return []; }
+    return ["The session answered in the thread" + (answered.length > 1 ? "s" : "") +
+            " of " + names(answered) + "."];
+  }
+
+  function choose(key, moveFocus) {
+    if (!latest) { return; }
+    flush();
+    chosen = key;
+    paint();
+    $("middle").scrollTop = 0;
+    $("thread").scrollTop = 0;
+    $("work").scrollTop = 0;
+    if (moveFocus) {
+      var heading = $("middle").querySelector("h2");
+      if (heading) { heading.focus(); }
+    }
+  }
+
   function render(state) {
+    latest = state;
     var title = state.run ? "Preflight of " + state.run : "Preflight";
     $("title").textContent = title;
     document.title = title + " - kraftFlow";
-    $("waiting").hidden = state.rounds.length > 0;
 
     var newest = state.rounds.length ? state.rounds[state.rounds.length - 1] : null;
-    var named = newest ? newest.named : [];
-    $("named").hidden = !named.length;
-    var namedKey = JSON.stringify(named);
-    if (seen.named !== namedKey) {
-      seen.named = namedKey;
-      $("named-list").textContent = "";
-      named.forEach(function (item) {
-        $("named-list").appendChild(el("li", {},
-          el("strong", { text: item.kind === "consent" ? "A consent" : "A gate you run" }),
-          " - " + item.text + " (task " + item.task + ")"));
-      });
-    }
-
-    var open = state.current;
-    if (open !== shown) {
-      shown = open;
+    var open = state.current, news = [];
+    if (open !== built) {
+      built = open;
       views = {};
-      $("calls").textContent = "";
       if (open !== null) {
-        $("round-h").textContent = "Round " + open;
-        newest.calls.forEach(function (entry) {
-          views[entry.id] = buildCall(state.calls[entry.id]);
-          $("calls").appendChild(views[entry.id].node);
-        });
-        say("Round " + open + " is on the page.");
+        newest.calls.forEach(function (entry) { views[entry.id] = buildCall(state.calls[entry.id]); });
+        news.push("Round " + open + " is on the page.");
       }
     }
-    $("round").hidden = open === null;
     if (open !== null) {
       var picked = 0;
       newest.calls.forEach(function (entry) {
         updateCall(views[entry.id], state.calls[entry.id], entry);
         if (entry.state === "picked") { picked += 1; }
       });
-      var left = newest.calls.length - picked;
-      $("summary").textContent = picked + " of " + newest.calls.length + " picked." +
-        (left ? " Sending leaves " + left + " open - each is recorded as a question carrying its " + STAR + "." : "");
+      var total = newest.calls.length, left = total - picked;
+      setText($("summary"), picked + " of " + total + " picked" +
+              (left ? "; sending leaves " + left + " open" : ""));
+    } else {
+      setText($("summary"), "");
     }
-
-    var count = 0;
-    Object.keys(state.calls).forEach(function (id) {
-      state.calls[id].thread.forEach(function (item) { if (item.from === "session") { count += 1; } });
-    });
-    if (replies >= 0 && count > replies) { say("The session answered in a thread."); }
-    replies = count;
-
-    var sent = state.rounds.filter(function (round) { return round.submitted; }).reverse();
-    $("earlier").hidden = !sent.length;
-    var earlierKey = JSON.stringify([sent, state.calls]);
-    if (seen.earlier === earlierKey) { return; }
-    seen.earlier = earlierKey;
-    var list = $("earlier-list");
-    list.textContent = "";
-    sent.forEach(function (round) {
-      var calls = el("ul", {});
-      round.calls.forEach(function (entry) {
-        var call = state.calls[entry.id];
-        var label = entry.state + (entry.ids.length ? " - " + entry.ids.join(", ") : "");
-        var item = el("li", {},
-          el("span", { className: "chip", text: call.header }),
-          el("span", { className: "badge", text: label }),
-          el("p", { text: call.question }),
-          el("p", { className: "meta", text: answerText(entry.answer) }),
-          entry.again ? el("p", { className: "meta", text: "Asked again in round " + entry.again + "." }) : null);
-        if (call.thread.length) {
-          var messages = el("ol", { className: "messages" });
-          call.thread.forEach(function (m) { messages.appendChild(message(m)); });
-          item.appendChild(el("details", {}, el("summary", {}, "Thread (" + call.thread.length + ")"), messages));
-        }
-        calls.appendChild(item);
-      });
-      list.appendChild(el("li", { className: "entry" },
-        el("h3", {}, "Round " + round.round, el("span", { className: "badge", text: roundState(round) }),
-           round.took_stars ? el("span", { className: "badge", text: "every " + STAR + " taken" }) : null),
-        calls));
-    });
+    $("send").disabled = $("stars").disabled = stopped || sending || open === null;
+    setText($("runstate"), !newest ? "waiting for the first round"
+      : open !== null ? "round " + open + " on the page"
+      : "round " + newest.round + " " + roundState(newest));
+    news = news.concat(paint());
+    if (news.length) { say(news.join(" ")); }
   }
 
   function submit(takeStars) {
-    if (shown === null) { return; }
+    if (built === null || sending) { return; }
     flush();
-    $("send").disabled = true;
-    $("stars").disabled = true;
-    post("submit", { round: shown, take_stars: takeStars }).then(function (ok) {
-      if (!stopped) { $("send").disabled = false; $("stars").disabled = false; }
-      if (ok) { say("Round sent. It reads recorded once the session has written it."); }
+    sending = true;
+    $("send").disabled = $("stars").disabled = true;
+    post("submit", { round: built, take_stars: takeStars }).then(function (ok) {
+      sending = false;
+      if (ok) { say("Round sent. Each call reads recorded once the session has written it."); }
+      else if (!stopped && built !== null) { $("send").disabled = $("stars").disabled = false; }
     });
   }
 
   $("send").addEventListener("click", function () { submit(false); });
   $("stars").addEventListener("click", function () { submit(true); });
+  $("choose").addEventListener("change", function () { choose($("choose").value, false); });
   poll();
 }());
 </script>

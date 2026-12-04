@@ -4,20 +4,25 @@ What Python can hold the page to, read as a file and as served: one file, with
 nothing fetched from the network and no framework; one script and one style,
 and a policy that lets the browser run those two and nothing inserted later;
 text from the round, the thread or the server never set as markup - the one
-markup sink takes only what the page server built from escaped text; every
-control the script builds carries a label; a dark theme; and the drawing's
-container setting the colour the SVG draws in. And `demo`: a canned round the
-server accepts, scripted replies, drawings and records, all through the
-session's own commands.
+markup sink takes only what the page server built from escaped text, a card's
+drawing and a thread reply; every control labelled; a dark theme. And the
+layout as written: three panels at the window's height under a fixed bar, the
+menu a drop-down below 860 px with nothing scrolling sideways, every option a
+card picked through a radio button or a checkbox, nothing on the page that
+draws or asks for a drawing, and a reply's unseen mark kept in the page's own
+memory alone. And `demo`: a canned round the server accepts with one call drawn
+from the start, a call drawn when its thread asks - drawn before it is
+answered - scripted replies and records, all through the session's own
+commands.
 
-What only a person can check - that the page reads well, that every control
-is reachable by keyboard and named by a screen reader, in light and dark - is
-the `page` gate's, run by hand against `demo`. Nothing here opens a browser.
+What only a person can check - that the page reads well, that the panels
+scroll on their own, that every control is reachable by keyboard and named by
+a screen reader, in light and dark - is the `page` gate's, run by hand against
+`demo`. Nothing here opens a browser.
 """
 
 import base64
 import hashlib
-import json
 import os
 import re
 import subprocess
@@ -64,6 +69,22 @@ def block(name):
     return found
 
 
+def rule(style, selector):
+    """The declarations of every rule whose selector list names `selector`."""
+    found = []
+    style = re.sub(r"/\*.*?\*/", "", style, flags=re.S)
+    for selectors, body in re.findall(r"([^{}]+)\{([^{}]*)\}", style):
+        if selector in [s.strip() for s in selectors.split(",")]:
+            found.append(body)
+    return " ".join(found)
+
+
+def narrow(style):
+    """The rules inside the media query for a window under 860 px."""
+    match = re.search(r"@media \(max-width: 860px\) \{(.*?)\n\}", style, re.S)
+    return match.group(1) if match else ""
+
+
 class PageFileTest(unittest.TestCase):
 
     def test_one_script_and_one_style_both_inline(self):
@@ -98,10 +119,15 @@ class PageFileTest(unittest.TestCase):
                          script)
         self.assertTrue(sink, "innerHTML outside serverMarkup")
         uses = re.findall(r"serverMarkup\([^,]+, ([^)]+)\)", script)
-        self.assertEqual(sorted(uses), ["call.drawing", "item.html", "markup"],
+        self.assertEqual(sorted(uses), ["card.svg", "item.html", "markup"],
                          "serverMarkup fed something the page server did not build")
         self.assertNotRegex(script, r"setAttribute\(\s*[\"']on")
         self.assertNotRegex(page_text(), r"<[a-z]+[^>]*\son[a-z]+\s*=", "an inline handler")
+
+    def test_a_drawing_notes_and_caption_are_set_as_text(self):
+        script = block("script")[0]
+        self.assertIn('el("li", { text: note })', script)
+        self.assertIn("view.caption.textContent = drawing ? drawing.caption", script)
 
     def test_every_control_the_script_builds_is_labelled(self):
         script = block("script")[0]
@@ -112,14 +138,22 @@ class PageFileTest(unittest.TestCase):
         self.assertEqual(ids - labelled, set(), "a control with no label for it")
         for button in re.findall(r'el\("button", \{([^}]*)\}', script):
             self.assertIn('type: "button"', button)
-        for tag, attrs in tags():
+
+    def test_every_control_in_the_page_itself_is_labelled(self):
+        found = tags()
+        labels = set(attrs.get("for") for tag, attrs in found if tag == "label")
+        controls = [attrs for tag, attrs in found if tag in ("input", "select", "textarea")]
+        self.assertTrue(controls, "the page holds no control of its own")
+        for attrs in controls:
+            self.assertIn(attrs.get("id"), labels, attrs)
+        for tag, attrs in found:
             if tag == "button":
                 self.assertEqual(attrs.get("type"), "button")
 
     def test_light_and_dark_and_the_drawing_takes_the_page_colour(self):
         style = block("style")[0]
         self.assertIn("@media (prefers-color-scheme: dark)", style)
-        self.assertRegex(style, r"\.drawing\s*\{[^}]*\bcolor\s*:")
+        self.assertRegex(rule(style, ".card-drawing"), r"\bcolor\s*:")
         self.assertRegex(style, r":focus-visible\s*\{[^}]*outline")
         metas = [attrs for tag, attrs in tags() if tag == "meta"]
         self.assertIn({"name": "color-scheme", "content": "light dark"}, metas)
@@ -131,6 +165,63 @@ class PageFileTest(unittest.TestCase):
         for state in ('"sent"', '"with the session"', '"recorded"'):
             self.assertIn(state, script)
         self.assertIn('"picked"', script)
+
+    def test_three_panels_at_the_windows_height_under_a_fixed_bar(self):
+        style = block("style")[0]
+        body = rule(style, "body")
+        self.assertIn("height: 100vh", body)
+        self.assertIn("overflow: hidden", body)
+        self.assertIn("flex-direction: column", body)
+        self.assertIn("flex: none", rule(style, ".bar"))
+        for panel in (".menu", ".middle", ".thread"):
+            self.assertIn("overflow-y: auto", rule(style, panel), panel)
+        found = tags()
+        ids = dict((attrs.get("id"), (tag, attrs)) for tag, attrs in found if attrs.get("id"))
+        self.assertEqual(ids["middle"][0], "main")
+        self.assertEqual(ids["thread"][0], "aside")
+        self.assertEqual([attrs.get("class") for tag, attrs in found if tag == "nav"], ["menu"])
+        # The bar: the run's name and state, the round's summary and its two buttons.
+        bar = re.search(r'<header class="bar">(.*?)</header>', page_text(), re.S).group(1)
+        for part in ('id="title"', 'id="runstate"', 'id="summary"', 'id="send"', 'id="stars"',
+                     'id="status"'):
+            self.assertIn(part, bar)
+
+    def test_below_860_px_the_menu_is_a_drop_down_and_nothing_scrolls_sideways(self):
+        style = block("style")[0]
+        small = narrow(style)
+        self.assertTrue(small, "no rule for a window under 860 px")
+        self.assertIn("display: none", rule(style, "#choose"), "the drop-down shows when wide")
+        self.assertIn("display: none", rule(small, ".menu-list"))
+        self.assertIn("display: block", rule(small, "#choose"))
+        self.assertIn("flex-direction: column", rule(small, ".panels"))
+        self.assertIn("overflow-y: auto", rule(small, ".work"))
+        self.assertIn("overflow: visible", rule(small, ".middle"))
+        self.assertNotRegex(style, r"overflow-x\s*:\s*(auto|scroll)")
+        self.assertIn("overflow-wrap: anywhere", rule(style, "body"))
+        self.assertIn("min-width: 0", rule(style, "fieldset"))
+        self.assertIn("max-width: 100%", rule(style, ".card-drawing svg"))
+
+    def test_every_option_is_a_card_picked_through_a_radio_button_or_a_checkbox(self):
+        script = block("script")[0]
+        self.assertIn('kind = call.multi ? "checkbox" : "radio"', script)
+        card = re.search(r'var card = el\("label", \{ className: "card"[^;]*?;', script, re.S)
+        self.assertTrue(card, "an option that is not a card")
+        for part in ('"for": inputId', "input", "option.label", "option.description",
+                     "option.why", "holder"):
+            self.assertIn(part, card.group(0))
+        self.assertIn('el("input", { type: kind, name: "pick-" + id, id: inputId', script)
+
+    def test_nothing_on_the_page_draws_or_asks_for_a_drawing(self):
+        text, script = page_text(), block("script")[0]
+        self.assertNotIn("Draw these options", text)
+        self.assertEqual(sorted(set(re.findall(r'\bpost\("([a-z]+)"', script))),
+                         ["ask", "pick", "submit"])
+
+    def test_a_reply_unseen_is_kept_in_the_pages_own_memory_alone(self):
+        script = block("script")[0]
+        self.assertIn("var seenReplies = {};", script)
+        for store in ("localStorage", "sessionStorage", "indexedDB", "document.cookie"):
+            self.assertNotIn(store, script)
 
 
 class PageServedTest(unittest.TestCase):
@@ -165,8 +256,12 @@ class PageServedTest(unittest.TestCase):
             script = re.search(rb"<script>(.*?)</script>", body, re.S).group(1)
             digest = base64.b64encode(hashlib.sha256(script).digest()).decode("ascii")
             self.assertEqual(policy["script-src"], "'sha256-%s'" % digest)
+            style = re.search(rb"<style>(.*?)</style>", body, re.S).group(1)
+            digest = base64.b64encode(hashlib.sha256(style).digest()).decode("ascii")
+            self.assertEqual(policy["style-src"], "'sha256-%s'" % digest)
             self.assertNotIn("unsafe", headers["content-security-policy"])
             self.assertNotIn(b"\r\n", body)
+            self.assertNotIn(b" style=", body, "an inline style the policy would block")
 
 
 class DemoTest(unittest.TestCase):
@@ -174,8 +269,12 @@ class DemoTest(unittest.TestCase):
     def test_every_canned_round_and_drawing_is_one_the_server_accepts(self):
         calls = ui.demo_calls()
         for number, ids in enumerate(ui.DEMO_ROUNDS, 1):
-            ui.check_round({"run": ui.DEMO_RUN, "round": number, "named": ui.DEMO_NAMED,
-                            "calls": [calls[cid] for cid in ids]})
+            for drawn in ((), ui.DEMO_DRAWN, tuple(calls)):
+                held = ui.check_round(ui.demo_round(number, ids, drawn))
+                for call in held["calls"]:
+                    self.assertEqual(call["drawing"] is not None, call["id"] in drawn)
+        self.assertEqual(len(ui.DEMO_DRAWN), 1, "round 1 has one call drawn from the start")
+        self.assertIn(ui.DEMO_DRAWN[0], ui.DEMO_ROUNDS[0])
         self.assertEqual(sorted(ui.DEMO_SPECS), sorted(calls))
         for cid, spec in ui.DEMO_SPECS.items():
             drawn = preflight_draw.cards(spec, calls[cid])
@@ -190,6 +289,20 @@ class DemoTest(unittest.TestCase):
                       ui.demo_reply(call, "Is to the unit cheaper?"))
         self.assertIn("only its pick, Other and note answer it",
                       ui.demo_reply(call, "Why does this matter?"))
+
+    def test_a_scripted_reply_to_a_drawing_says_it_is_drawn_and_reads_the_rest_back(self):
+        call, spec = ui.demo_calls()["c1"], ui.DEMO_SPECS["c1"]
+        said = ui.demo_reply(call, "Draw it, and go with to the unit", spec)
+        self.assertTrue(said.startswith("Drawn from `05 §Billing`"), said)
+        self.assertIn("**A drawing moves no pick**", said)
+        self.assertIn("That would be `To the unit`; pick it on the call to answer", said)
+        self.assertNotIn("Drawn", ui.demo_reply(call, "Draw it", None))
+
+    def test_a_thread_asks_to_draw_in_words(self):
+        for text in ("Could you draw these?", "Drawing, please", "DRAW IT"):
+            self.assertTrue(ui.demo_asks_to_draw(text), text)
+        for text in ("Why the first?", "Is a withdrawal refunded?", ""):
+            self.assertFalse(ui.demo_asks_to_draw(text), text)
 
     def test_demo_serves_the_round_and_answers_from_its_script(self):
         proc = subprocess.Popen([sys.executable, SCRIPT, "demo", "--no-open"],
@@ -228,14 +341,30 @@ class DemoTest(unittest.TestCase):
         self.assertEqual([c["id"] for c in state["rounds"][0]["calls"]], ["c1", "c2", "c3"])
         self.assertEqual(len(state["rounds"][0]["named"]), 2)
         self.assertEqual(http(port, "GET", "/%s/" % token)[0], 200)
+        drawing = state["calls"]["c1"]["drawing"]
+        self.assertEqual([card["option"] for card in drawing["cards"]],
+                         ["To the cent (Recommended)", "To the unit"])
+        self.assertIn("the options' text is authoritative", drawing["caption"])
+        self.assertIsNone(state["calls"]["c2"]["drawing"])
+        self.assertIsNone(state["calls"]["c3"]["drawing"])
 
         on_page("POST", "ask", {"call": "c1", "text": "Is To the unit cheaper?"})
+        on_page("POST", "ask", {"call": "c2", "text": "Could you draw these options?"})
         on_page("POST", "pick", {"call": "c3", "picked": ["SMS"], "note": "only if cheap?"})
-        until(lambda s: len(s["calls"]["c1"]["thread"]) == 2, "answered the thread")
-        state = on_page("GET", "state?hold=0")
+        on_page("POST", "ask", {"call": "c3", "text": "Draw this one too, please."})
+        state = until(lambda s: len(s["calls"]["c1"]["thread"]) == 2, "answered the thread")
         self.assertIn("<code>To the unit</code>", state["calls"]["c1"]["thread"][1]["html"])
         self.assertEqual(state["rounds"][0]["calls"][0]["state"], "open",
                          "a thread answer moved a pick")
+        state = until(lambda s: len(s["calls"]["c2"]["thread"]) == 2, "answered the draw")
+        self.assertIsNotNone(state["calls"]["c2"]["drawing"], "answered before it was drawn")
+        self.assertEqual(len(state["calls"]["c2"]["drawing"]["cards"]), 3)
+        self.assertIn("Drawn from <code>06 §Payouts</code>",
+                      state["calls"]["c2"]["thread"][1]["html"])
+        self.assertEqual(state["rounds"][0]["calls"][1]["state"], "open",
+                         "a drawing moved a pick")
+        state = until(lambda s: len(s["calls"]["c3"]["thread"]) == 2, "drew the third call")
+        self.assertIsNotNone(state["calls"]["c3"]["drawing"])
 
         on_page("POST", "submit", {"round": 1, "take_stars": True})
         state = until(lambda s: s["current"] == 2, "posted its second round")
@@ -245,6 +374,9 @@ class DemoTest(unittest.TestCase):
         self.assertEqual((first["c3"]["state"], first["c3"]["again"]), ("sent", 2))
         self.assertTrue(state["rounds"][0]["took_stars"])
         self.assertEqual([c["id"] for c in state["rounds"][1]["calls"]], ["c3", "c4"])
+        self.assertIsNotNone(state["calls"]["c3"]["drawing"],
+                             "a call drawn on its thread's request came back undrawn")
+        self.assertIsNone(state["calls"]["c4"]["drawing"])
 
 
 if __name__ == "__main__":

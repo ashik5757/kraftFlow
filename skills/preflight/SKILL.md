@@ -2,7 +2,7 @@
 name: preflight
 description: Settle every call a run would stop on before it starts — read a phase, a flow or named tasks as their workers will, put each open question and each choice a task leaves open to the person, ⭐ first and four a round, record every answer where those workers read, and end with the prompt that starts the run in a fresh session. With --validate, check from a context that never saw the preflight that its record leaves nothing a worker would stop on. With --ui, ask either on a page in the browser instead of through the picker.
 when_to_use: Use before a phase, a flow or a chain of several chunks runs — when the user asks to settle, grill or interview a run before it starts, to get every question out of the way first, or to prepare a run for another session. Use with --validate in a fresh session after a preflight, to check its record before the run starts. Add --ui when the user wants the calls on a page in the browser.
-argument-hint: "[--validate] [--ui] <flow file> [<flow>] | --phase N | <ids>"
+argument-hint: "[--validate] [--ui] <flow file> [<flow>] | --phase N | <ids> [draw <which>]"
 disable-model-invocation: true
 ---
 
@@ -94,13 +94,13 @@ another validation**, in another fresh session — its own records are unchecked
 exactly step 5's, and the entry gains one bullet: *asked on the page*. Read
 `${CLAUDE_PLUGIN_ROOT}/references/preflight.md` §8 first — the procedure, the commands of
 `python "${CLAUDE_PLUGIN_ROOT}/scripts/preflight_ui.py"`, the shapes and limits live there alone.
-**Refuse `--ui`, naming the route that remains**, where nobody can read the page or it cannot run:
+**Refuse `--ui`, naming the route that remains**: a sub-agent returns its calls unasked; a `-p` run,
+`dontAsk` or permission prompts off, plain text (`references/asking.md` §7); no Python, the picker.
 
-| Where | The route that remains |
-|---|---|
-| a sub-agent | its calls go back in its result, unasked |
-| a `-p` run, and anywhere else the picker is unavailable — `dontAsk`, permission prompts off | plain text, as `references/asking.md` §7 says |
-| a machine with no Python | the picker, which still works |
+**Words after the run, starting `draw`, name calls to draw** — one, several or `all`, by what each
+is about or the task it stops — and those arrive drawn, in every round. A call's own thread may ask
+later: `draw` it, then `reply`; one naming other calls is pointed at their threads. **Nothing on
+the page draws unasked.** Without `--ui`, say drawings need it, and ask through the picker.
 
 **The `Read:` pass, the consents and the prompt stay in the terminal**; give the person the URL,
 always. **Only a call's own controls answer it** — a thread question gets a `reply`, and the call
