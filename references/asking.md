@@ -332,8 +332,8 @@ answers its own question with the ⭐ has written a decision with nobody's name 
 | | `--validate` in the session that ran the preflight | not asked: refused, ending with the next-session prompt. A sub-agent runs it only on the person's word, never offered as the default | — |
 | | `--ui`: each call, and with `--validate` each finding | choices, as without it — two to four options, the ⭐ first with its reason; unanswered when the preflight ends, a `Q-#` carrying it | the page, every independent call a round, after the `Read:` pass's reply in the terminal |
 | | `--ui`: a question about a call | not an answer — answered in the call's thread; a reply that would settle the call is read back there, and the call stays open until its own controls move | the call's thread |
-| | `--ui`: a drawing of a call's options | not asked — drawn on the person's request, every option and no other, from the call's cited sections | the page, under the call |
-| | `--ui`: a consent the run will need; a `runs: user` gate | not asked — each named, beside the round | the page, read-only |
+| | `--ui`: a drawing of a call's options | not asked — drawn only when the person asks in words: `draw` and the calls after the run, holding for the whole preflight, or in the call's own thread, which draws that call alone. Every option and no other, from the call's cited sections; nothing on the page draws. The words without `--ui` are answered in the terminal, and the picker asks as it would have | the page, each option's drawing on its card |
+| | `--ui`: a consent the run will need; a `runs: user` gate | not asked — each named, in the menu under *Named, never asked* | the page, read-only |
 | | `--ui`: the approvals its commands and hand-over files may need | not asked by the skill — named before the page opens; the person's permission mode asks | the terminal |
 | | `--ui` where nobody can read the page, or no Python runs | not asked: refused, naming the picker or plain text instead | — |
 | | the next-session prompt as a file | not asked — the prompt is given in the reply, and written to `temp/handoff/` only on request | — |

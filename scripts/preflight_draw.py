@@ -1,10 +1,14 @@
-"""kraftFlow preflight drawing - one call's options, drawn as SVG from a spec.
+"""kraftFlow preflight drawing - a call's options, drawn a card at a time.
 
-The page server imports this module when the person asks to see a call's
-options drawn; it has no command line. The spec is the session's, written from
-the call's options and the sections the call cites. The call is the round's, as
-the page server holds it. A drawing persuades in a way a line of text does not,
-so it may say no more than the options do:
+The page server imports this module when the person has asked, in words, to
+see a call drawn; it has no command line. The spec is the session's, written
+from the call's options and the sections the call cites, and it covers the
+whole call. The call is the round's, as the page server holds it. On the page
+every option is a card - its label, its description and the recommended
+option's reason, set as text by the page - and a drawn call's cards each carry
+their option's drawing. A drawing persuades in a way a line of text does not,
+and on a card it sits on the thing clicked, so it may say no more than the
+options do:
 
 - a spec whose lanes or columns are not exactly the call's options - each
   option's label once, and no other - is refused, never drawn;
@@ -16,22 +20,31 @@ so it may say no more than the options do:
   fill and line of text is the page's own colour, `currentColor`, so the
   drawing follows the page's theme, light or dark.
 
-Options are drawn in the call's order, whatever order the spec gives them, so a
-drawing never reorders them; the recommended option keeps its label and is
-marked by class `kf-star`. Every drawing ends with its caption: drawn from its
-sources, the options' text authoritative.
+A card's drawing is one option's: its lane's steps top to bottom, or its cells
+on the axes every card names. It is at most MAX_WIDTH px wide, and every card
+of a call is as wide as the others. A step, an axis or a cell wider than its
+line is wrapped at a word and never cut; a word wider than a line is broken
+across lines, every character shown. Each SVG is labelled with its option, for
+a screen reader, and the recommended option's is marked by class `kf-star`.
+Cards come in the call's order, whatever order the spec gives them, so a
+drawing never reorders the options. The spec's notes and its caption - drawn
+from its sources, the options' text authoritative - are given once, as text,
+for the page to set under the cards.
 
 Python 3 standard library only. Writes nothing.
 
 Use, from the page server:
     import preflight_draw
     try:
-        svg = preflight_draw.draw(spec, call)
+        drawn = preflight_draw.cards(spec, call)
     except preflight_draw.SpecError as refusal:
         ...  # str(refusal) names the call and what was refused
+    # drawn["cards"]: [{"option": label, "svg": "<svg ...>"}, ...], the call's order
+    # drawn["notes"], drawn["caption"]: text, set once under the cards
 """
 
 import html
+import math
 import re
 import unicodedata
 
@@ -55,16 +68,20 @@ LEVEL_OPACITY = {0: "0", 1: "0.12", 2: "0.24", 3: "0.4"}
 
 CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 
+MAX_WIDTH = 300  # px, a card's drawing at its widest: two cards side by side in
+                 # the middle panel at a laptop's width, one at a phone's
+MIN_WIDTH = 120  # px, a card's drawing at its narrowest
 FONT = 12        # px
 CHAR = 7.2       # an estimate of one character's width at FONT, generous; a
                  # wide or fullwidth character - most CJK, most emoji - counts
                  # double, so the estimate errs wide. MAX_CHARS still counts
                  # characters, not units.
-PAD = 10
-GAP = 24         # between lanes
-BOX = 28         # a step's box, a grid row
+PAD = 10         # round the drawing, and inside a box
+LEADING = 16     # one line of text to the next
+INSET = 6        # above the first line in a box, and below the last
 ARROW = 22       # between two steps
-LINE = 18        # a note or the caption
+AXIS_GAP = 4     # between an axis and its cell
+ROW_GAP = 10     # between one axis's cell and the next axis
 
 
 class SpecError(ValueError):
@@ -213,7 +230,7 @@ def check(spec, call):
     return drawing
 
 
-# -- drawing ------------------------------------------------------------------
+# -- drawing, a card at a time ---------------------------------------------------
 
 def _e(text):
     return html.escape(text, quote=True)
@@ -229,13 +246,48 @@ def units(text):
     return sum(2 if unicodedata.east_asian_width(c) in ("W", "F") else 1 for c in text)
 
 
-def _width(texts):
-    return max(units(t) for t in texts) * CHAR + 2 * PAD
+def _fits(width):
+    """How many CHAR units fit in `width` px."""
+    return int(math.floor(width / CHAR + 1e-6))
 
 
-def _label(x, y, text, cls=None):
+def wrap(text, most):
+    """`text` as lines of at most `most` units, broken at a word and never cut.
+
+    A word wider than a line is broken across lines at the line's width, every
+    character kept; the words of a line are joined by one space.
+    """
+    lines, line, used = [], "", 0
+    for word in text.split():
+        size = units(word)
+        if line and used + 1 + size <= most:
+            line, used = line + " " + word, used + 1 + size
+            continue
+        if line:
+            lines.append(line)
+        while size > most:
+            taken, width = 0, 0
+            for c in word:
+                if width + units(c) > most and taken:
+                    break
+                width += units(c)
+                taken += 1
+            lines.append(word[:taken])
+            word = word[taken:]
+            size = units(word)
+        line, used = word, size
+    if line:
+        lines.append(line)
+    return lines
+
+
+def _lines(x, baseline, lines, cls=None):
+    """One string as one text element, a line to each tspan."""
     attr = ' class="%s"' % cls if cls else ""
-    return '<text x="%s" y="%s"%s>%s</text>' % (_n(x), _n(y), attr, _e(text))
+    spans = "".join('<tspan x="%s" y="%s">%s</tspan>'
+                    % (_n(x), _n(baseline + i * LEADING), _e(line))
+                    for i, line in enumerate(lines))
+    return "<text%s>%s</text>" % (attr, spans)
 
 
 def _box(x, y, w, h, level=None):
@@ -248,6 +300,13 @@ def _box(x, y, w, h, level=None):
         _n(x), _n(y), _n(w), _n(h), paint)
 
 
+def _boxed(y, width, lines, level=None):
+    """A box holding wrapped lines, at the drawing's full width; its parts and height."""
+    height = 2 * INSET + len(lines) * LEADING
+    return [_box(PAD, y, width - 2 * PAD, height, level),
+            _lines(2 * PAD, y + INSET + FONT, lines)], height
+
+
 def _arrow(x, top, bottom):
     head = bottom - 6
     return ('<line x1="%s" y1="%s" x2="%s" y2="%s" stroke="currentColor"/>'
@@ -256,77 +315,73 @@ def _arrow(x, top, bottom):
                _n(x - 4), _n(head), _n(x + 4), _n(head), _n(x), _n(bottom)))
 
 
-def _lanes(drawing):
-    parts, x, height = [], PAD, 0
-    for label in drawing["options"]:
-        steps = drawing["steps"][label]
-        width = max(_width([label] + steps), 120)
-        star = label == drawing["starred"]
-        parts.append('<g class="kf-lane%s">' % (" kf-star" if star else ""))
-        parts.append(_label(x, PAD + FONT, label, "kf-option"))
-        y = PAD + FONT + PAD
-        for i, step in enumerate(steps):
-            if i:
-                parts.append(_arrow(x + width / 2, y - ARROW, y))
-            parts.append(_box(x, y, width, BOX))
-            parts.append(_label(x + PAD, y + BOX / 2 + FONT / 3, step))
-            y += BOX + ARROW
-        parts.append("</g>")
-        height = max(height, y - ARROW)
-        x += width + GAP
-    return parts, x - GAP + PAD, height
+def _width(drawing):
+    """One width for every card of the call: its widest string on one line, at
+    most MAX_WIDTH and at least MIN_WIDTH."""
+    if drawing["shape"] == "lanes":
+        boxed = [s for label in drawing["options"] for s in drawing["steps"][label]]
+        free = []
+    else:
+        boxed = [t for label in drawing["options"] for t, _ in drawing["cells"][label]]
+        free = drawing["axes"]
+    widest = max([units(s) * CHAR + 4 * PAD for s in boxed]
+                 + [units(s) * CHAR + 2 * PAD for s in free])
+    return min(MAX_WIDTH, max(MIN_WIDTH, widest))
 
 
-def _grid(drawing):
-    labels, axes = drawing["options"], drawing["axes"]
-    first = _width(axes)
-    widths = [max(_width([label] + [t for t, _ in drawing["cells"][label]]), 80)
-              for label in labels]
-    parts = []
-    y = PAD
-    x = PAD + first
-    for label, width in zip(labels, widths):
-        star = label == drawing["starred"]
-        parts.append(_label(x + PAD, y + BOX / 2 + FONT / 3, label,
-                            "kf-option kf-star" if star else "kf-option"))
-        x += width
-    for row, axis in enumerate(axes):
-        y = PAD + BOX * (row + 1)
-        parts.append(_label(PAD, y + BOX / 2 + FONT / 3, axis, "kf-axis"))
-        x = PAD + first
-        for label, width in zip(labels, widths):
-            text, level = drawing["cells"][label][row]
-            parts.append('<g class="kf-cell kf-level-%d">' % level)
-            parts.append(_box(x, y, width, BOX, level))
-            parts.append(_label(x + PAD, y + BOX / 2 + FONT / 3, text))
-            parts.append("</g>")
-            x += width
-    return parts, PAD + first + sum(widths) + PAD, PAD + BOX * (len(axes) + 1)
+def _lane(steps, width):
+    parts, y = [], PAD
+    for i, step in enumerate(steps):
+        if i:
+            parts.append(_arrow(width / 2, y - ARROW, y))
+        drawn, height = _boxed(y, width, wrap(step, _fits(width - 4 * PAD)))
+        parts.append('<g class="kf-step">%s</g>' % "".join(drawn))
+        y += height + ARROW
+    return parts, y - ARROW + PAD
+
+
+def _column(axes, cells, width):
+    parts, y = [], PAD
+    for axis, (text, level) in zip(axes, cells):
+        named = wrap(axis, _fits(width - 2 * PAD))
+        parts.append(_lines(PAD, y + FONT, named, "kf-axis"))
+        y += len(named) * LEADING + AXIS_GAP
+        drawn, height = _boxed(y, width, wrap(text, _fits(width - 4 * PAD)), level)
+        parts.append('<g class="kf-cell kf-level-%d">%s</g>' % (level, "".join(drawn)))
+        y += height + ROW_GAP
+    return parts, y - ROW_GAP + PAD
 
 
 def caption(sources):
-    """The line every drawing ends with."""
+    """The line set once under a drawn call's cards."""
     return "drawn from %s — the options' text is authoritative" % ", ".join(sources)
 
 
-def draw(spec, call):
-    """The SVG of one call's options, as text, or SpecError if the spec is refused."""
+def cards(spec, call):
+    """The call drawn a card at a time, or SpecError if the spec is refused.
+
+    Returns a dict: `shape`; `cards`, one {"option": label, "svg": text} per
+    option in the call's order, each SVG one option's drawing, at most
+    MAX_WIDTH px wide and labelled with its option; and `notes` and `caption`,
+    text given once, for the page to set - as text - under the cards.
+    """
     drawing = check(spec, call)
-    body, width, height = (_lanes if drawing["shape"] == "lanes" else _grid)(drawing)
-    lines = drawing["notes"] + [caption(drawing["sources"])]
-    y = height + PAD
-    for i, line in enumerate(lines):
-        y += LINE
-        cls = "kf-caption" if i == len(lines) - 1 else "kf-note"
-        body.append(_label(PAD, y, line, cls))
-    width = max([width] + [_width([line]) for line in lines])
-    height = y + PAD
-    text = caption(drawing["sources"])
-    return "".join([
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %s %s" width="%s"'
-        ' height="%s" role="img" aria-label="%s" class="kf-drawing kf-%s"'
-        ' font-size="%d" fill="currentColor">'
-        % (_n(width), _n(height), _n(width), _n(height), _e(text),
-           drawing["shape"], FONT),
-        "<title>%s</title>" % _e(text),
-    ] + body + ["</svg>"])
+    width = _width(drawing)
+    drawn = []
+    for label in drawing["options"]:
+        if drawing["shape"] == "lanes":
+            body, height = _lane(drawing["steps"][label], width)
+        else:
+            body, height = _column(drawing["axes"], drawing["cells"][label], width)
+        star = " kf-star" if label == drawing["starred"] else ""
+        svg = "".join([
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %s %s" width="%s"'
+            ' height="%s" role="img" aria-label="%s" class="kf-drawing kf-card kf-%s%s"'
+            ' font-size="%d" fill="currentColor">'
+            % (_n(width), _n(height), _n(width), _n(height), _e(label),
+               drawing["shape"], star, FONT),
+            "<title>%s</title>" % _e(label),
+        ] + body + ["</svg>"])
+        drawn.append({"option": label, "svg": svg})
+    return {"shape": drawing["shape"], "cards": drawn, "notes": list(drawing["notes"]),
+            "caption": caption(drawing["sources"])}

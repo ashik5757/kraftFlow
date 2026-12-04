@@ -25,7 +25,12 @@ What it holds to:
   An answer leaves only in a submission, and nothing said in a thread moves a
   pick;
 - a round that breaks a picker rule is refused, naming the call, and never
-  shown; a drawing spec that is not exactly the call's options is refused;
+  shown - and so is one whose call carries a drawing spec that is not exactly
+  the call's options, so a call the person asked to see drawn arrives drawn;
+- nothing the page sends asks for a drawing: the person asks in words, and a
+  thread's request arrives as a question. `draw` turns a shown call's cards
+  drawn, or drawn anew, and answers no request - the session's `reply` does. A
+  call asked again keeps no drawing of options it no longer has;
 - a call reads `recorded` only once the session posts its ids, after its
   submission;
 - after 30 minutes with no word from the session it exits, and the page says
@@ -141,7 +146,9 @@ def _refuse(where, message, status=400):
 
 
 ROUND_KEYS = {"run", "round", "calls", "named"}
-CALL_KEYS = {"id", "header", "question", "tasks", "found", "cites", "multi", "options"}
+CALL_KEYS = {"id", "header", "question", "tasks", "found", "cites", "multi", "options",
+             "drawing"}
+OPTIONAL_KEYS = {"multi", "drawing"}
 OPTION_KEYS = {"label", "description", "star", "why"}
 NAMED_KEYS = {"kind", "text", "task"}
 NAMED_KINDS = ("consent", "user-gate")
@@ -181,7 +188,12 @@ def _keys(where, value, allowed, what):
 
 
 def check_call(call):
-    """One call of a round, checked as the picker would ask it."""
+    """One call of a round, checked as the picker would ask it.
+
+    A call the person asked, in words, to see drawn carries its drawing spec as
+    `drawing`; it is drawn here, with the call, so a spec the drawing module
+    refuses refuses the call, and the call is held already drawn.
+    """
     if not isinstance(call, dict):
         _refuse(None, "a call is not an object")
     cid = call.get("id")
@@ -190,7 +202,7 @@ def check_call(call):
                 % (cid,))
     where = "call %s" % cid
     _keys(where, call, CALL_KEYS, "a call")
-    missing = sorted(CALL_KEYS - {"multi"} - set(call))
+    missing = sorted(CALL_KEYS - OPTIONAL_KEYS - set(call))
     if missing:
         _refuse(where, "it has no %s" % ", ".join(missing))
     multi = call.get("multi", False)
@@ -250,7 +262,19 @@ def check_call(call):
         elif "why" in option:
             _refuse(where, "%r carries a why, and only the ⭐ does" % label)
         checked["options"].append(entry)
+
+    checked["drawing"] = None
+    if "drawing" in call:
+        checked["drawing"] = _drawn(checked, call["drawing"])
     return checked
+
+
+def _drawn(call, spec):
+    """The call's cards drawn from `spec`, or Refused naming the call."""
+    try:
+        return preflight_draw.cards(spec, call)
+    except preflight_draw.SpecError as refusal:
+        raise Refused(str(refusal))
 
 
 def check_round(data, run=None, after=0, recorded=()):
@@ -363,7 +387,7 @@ class Interview(object):
         self.picks = {}        # id -> what its controls hold, for the round open on the page
         self.events = []       # every event, in seq order
         self.taken = 0         # how many of them a `wait` has taken
-        self.requests = []     # a thread question or a drawing asked for
+        self.requests = []     # every thread question, and the state it is in
         self.ended = None
         now = clock()
         self.last_contact = now
@@ -398,8 +422,8 @@ class Interview(object):
             _refuse(None, "no call %r is on the page" % (call,), 404)
         return self.calls[call]
 
-    def _request(self, kind, call):
-        self.requests.append({"kind": kind, "call": call, "state": "sent"})
+    def _request(self, call):
+        self.requests.append({"call": call, "state": "sent"})
         return len(self.requests) - 1
 
     # -- the clocks
@@ -460,8 +484,9 @@ class Interview(object):
             for call in checked["calls"]:
                 held = self.calls.get(call["id"])
                 call["thread"] = held["thread"] if held else []
-                call["drawing"] = None       # a drawing was of the options as they were
-                call["draw"] = None
+                # Its drawing is the round's own, drawn by check_call, or None: one
+                # drawn before was of the options as they were, so it is never
+                # carried to a call asked again.
                 self.calls[call["id"]] = call
             self.rounds.append({"round": checked["round"],
                                 "calls": [c["id"] for c in checked["calls"]],
@@ -512,18 +537,16 @@ class Interview(object):
             self._changed()
 
     def draw(self, call, spec):
+        """A shown call's cards drawn - or drawn anew, replacing the drawing they
+        had. It moves no pick, and answers no request: the `reply` after it does."""
         with self.cond:
             self._live()
             held = self._call(call)
-            try:
-                svg = preflight_draw.draw(spec, held)
-            except preflight_draw.SpecError as refusal:
-                raise Refused(str(refusal))
-            held["drawing"] = svg
-            for request in self.requests:
-                if (request["call"] == call and request["kind"] == "draw"
-                        and request["state"] != "answered"):
-                    request["state"] = "answered"
+            showing = self._open_round()
+            if showing is None or call not in showing["calls"]:
+                _refuse("call %s" % call, "it is not open on the page - only a call in the "
+                                          "round not yet sent is drawn", 409)
+            held["drawing"] = _drawn(held, spec)
             self._changed()
 
     def recorded(self, records):
@@ -603,22 +626,9 @@ class Interview(object):
             self._live()
             held = self._call(call)
             text = _string("call %s" % call, text, "the question", ASK_CHARS, lines=True)
-            request = self._request("ask", call)
+            request = self._request(call)
             held["thread"].append({"from": "person", "text": text, "request": request})
             self._event("ask", request, call=call, text=text)
-            self._changed()
-
-    def ask_drawing(self, call):
-        with self.cond:
-            self._live()
-            showing = self._open_round()
-            if showing is None or call not in showing["calls"]:
-                _refuse(None, "call %r is not open for picking" % (call,), 409)
-            held = self.calls[call]
-            if held["draw"] is not None and self.requests[held["draw"]]["state"] != "answered":
-                _refuse("call %s" % call, "its drawing is asked for already", 409)
-            held["draw"] = self._request("draw", call)
-            self._event("draw", held["draw"], call=call)
             self._changed()
 
     def submit(self, number, take_stars):
@@ -699,8 +709,7 @@ class Interview(object):
                 else:
                     thread.append({"from": "session", "html": item["html"]})
             view["thread"] = thread
-            view["draw"] = (self.requests[held["draw"]]["state"]
-                            if held["draw"] is not None else None)
+            # The cards' SVGs in the call's order, the notes and the caption - or None.
             view["drawing"] = held["drawing"]
             calls[cid] = view
         return {"version": self.version, "run": self.run, "ended": self.ended,
@@ -828,10 +837,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.server.interview.ask(body.get("call"), body.get("text"))
         self._send(200, {"ok": True})
 
-    def ask_drawing(self, body, query):
-        self.server.interview.ask_drawing(body.get("call"))
-        self._send(200, {"ok": True})
-
     def submit(self, body, query):
         self.server.interview.submit(body.get("round"), body.get("take_stars", False))
         self._send(200, {"ok": True})
@@ -878,7 +883,6 @@ ROUTES = {
     ("page", "GET", "state"): Handler.view,
     ("page", "POST", "pick"): Handler.pick,
     ("page", "POST", "ask"): Handler.ask,
-    ("page", "POST", "draw"): Handler.ask_drawing,
     ("page", "POST", "submit"): Handler.submit,
     ("session", "POST", "round"): Handler.post_round,
     ("session", "POST", "wait"): Handler.wait,
@@ -1108,7 +1112,7 @@ def cmd_reply(args, address):
 def cmd_draw(args, address):
     spec = _read_json(args.file)
     status, answer = post(address, "draw", {"call": args.call, "spec": spec})
-    return _answered(status, answer, "drawn under call %s" % args.call)
+    return _answered(status, answer, "call %s's cards drawn" % args.call)
 
 
 def cmd_recorded(args, address):
@@ -1241,10 +1245,10 @@ def demo_reply(call, text):
 
 def demo_session(address, page_url, out, pause=0.6):
     """The session's side of the demo, scripted, through the same commands a
-    session runs: a canned reply to every question, a canned drawing for every
-    request, and every submission recorded under ids made up on the spot. A
-    call whose note asks something is not yet answered, so it is asked again
-    in the next round, as a preflight asks it. Nothing is written anywhere."""
+    session runs: a canned reply to every question, and every submission
+    recorded under ids made up on the spot. A call whose note asks something is
+    not yet answered, so it is asked again in the next round, as a preflight
+    asks it. Nothing is written anywhere."""
     calls = demo_calls()
     rounds = [list(ids) for ids in DEMO_ROUNDS]
     made_up = {"D": 0, "Q": 0}
@@ -1266,9 +1270,6 @@ def demo_session(address, page_url, out, pause=0.6):
                     post(address, "reply", {"call": event["call"],
                                             "text": demo_reply(calls[event["call"]],
                                                                event["text"])})
-                elif event["kind"] == "draw":
-                    post(address, "draw", {"call": event["call"],
-                                           "spec": DEMO_SPECS[event["call"]]})
                 elif event["kind"] == "idle":
                     out.write("the page seems closed - it is at %s\n" % page_url)
                     out.flush()
@@ -1339,7 +1340,9 @@ def build_parser():
     y = sub.add_parser("reply", help="answer in a call's thread, from a UTF-8 file")
     y.add_argument("call")
     y.add_argument("file")
-    d = sub.add_parser("draw", help="draw a call's options from a spec in a UTF-8 file")
+    d = sub.add_parser("draw", help="turn a shown call's cards drawn, from a spec in a UTF-8 "
+                                    "file - replacing a drawing it has; it answers no "
+                                    "request, and `reply` does")
     d.add_argument("call")
     d.add_argument("file")
     c = sub.add_parser("recorded", help="mark sent calls recorded, with their ids")

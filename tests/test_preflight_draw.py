@@ -1,11 +1,15 @@
 """Tests for scripts/preflight_draw.py.
 
-The module draws one call's options as SVG for the preflight page. What these
-hold it to: a drawing is exactly the call's options - none added, dropped,
-renamed or reordered - from sources among the call's cites; a spec past a limit
-is refused rather than cut; every string is escaped; and the SVG carries no
-colour, script, style, link or id of its own. It has no command line: the page
-server imports it.
+The module draws a call's options a card at a time for the preflight page. What
+these hold it to: one SVG per option, in the call's order, each one option's
+lane or column and no other's, labelled with its option; every card at most
+300 px wide, a step, an axis or a cell wrapped at a word and never cut, and a
+word wider than a line broken across it with every character shown; the notes
+and the caption given once, as text. And what a drawing always was: exactly the
+call's options - none added, dropped, renamed or reordered - from sources among
+the call's cites; a spec past a limit refused rather than cut; every string
+escaped; and no colour, script, style, link or id of its own. It has no command
+line: the page server imports it.
 """
 
 import copy
@@ -65,62 +69,102 @@ def spec(base, **changes):
     return s
 
 
-def texts(svg):
-    """Every line of text the drawing shows, unescaped, in document order."""
-    return [el.text for el in ET.fromstring(svg).iter(SVG + "text")]
+def root(svg):
+    return ET.fromstring(svg)
 
 
-class DrawsTheShapes(unittest.TestCase):
+def lines(el):
+    """The lines one text element shows, unescaped."""
+    return [span.text for span in el.iter(SVG + "tspan")]
 
-    def test_lanes_draws_every_option_and_step(self):
-        shown = texts(pd.draw(LANES, CALL))
-        for lane in LANES["lanes"]:
-            self.assertIn(lane["option"], shown)
-            for step in lane["steps"]:
-                self.assertIn(step, shown)
-        self.assertIn("The ledger stores cents either way.", shown)
 
-    def test_grid_draws_every_axis_and_cell(self):
-        svg = pd.draw(GRID, CALL)
-        shown = texts(svg)
-        for name in GRID["axes"] + [STAR, OTHER, "exact", "yes", "off by < 1", "no"]:
-            self.assertIn(name, shown)
+def shown(svg):
+    """Every string the drawing shows, its lines joined by a space, in order."""
+    return [" ".join(lines(el)) for el in root(svg).iter(SVG + "text")]
+
+
+def drawn(base, call=CALL):
+    return pd.cards(base, call)
+
+
+def svgs(base, call=CALL):
+    return [card["svg"] for card in drawn(base, call)["cards"]]
+
+
+class DrawsACardAtATime(unittest.TestCase):
+
+    def test_one_card_per_option_in_the_calls_order_whatever_the_specs(self):
+        for base, reordered in (
+                (LANES, spec(LANES, lanes=list(reversed(LANES["lanes"])))),
+                (GRID, spec(GRID, columns=dict(reversed(list(GRID["columns"].items())))))):
+            with self.subTest(shape=base["shape"]):
+                for s in (base, reordered):
+                    self.assertEqual([STAR, OTHER],
+                                     [card["option"] for card in drawn(s)["cards"]])
+
+    def test_a_lane_card_holds_its_own_steps_top_to_bottom_and_no_other(self):
+        star, other = svgs(LANES)
+        self.assertEqual(LANES["lanes"][0]["steps"], shown(star))
+        self.assertEqual(LANES["lanes"][1]["steps"], shown(other))
+        self.assertNotIn("remainder kept", shown(star))
+        tops = [float(r.get("y")) for r in root(other).iter(SVG + "rect")]
+        self.assertEqual(sorted(tops), tops)
+        arrows = list(root(other).iter(SVG + "line"))
+        self.assertEqual(len(LANES["lanes"][1]["steps"]) - 1, len(arrows))
+
+    def test_a_grid_card_names_every_axis_with_its_own_cell(self):
+        star, other = svgs(GRID)
+        self.assertEqual(["what the customer sees", "exact", "reversible later", "yes"],
+                         shown(star))
+        self.assertEqual(["what the customer sees", "off by < 1", "reversible later", "no"],
+                         shown(other))
+        for svg in (star, other):
+            axes = [" ".join(lines(el)) for el in root(svg).iter(SVG + "text")
+                    if el.get("class") == "kf-axis"]
+            self.assertEqual(GRID["axes"], axes)
 
     def test_a_cells_level_is_its_fill_strength_and_its_text_is_always_shown(self):
-        root = ET.fromstring(pd.draw(GRID, CALL))
-        cells = [g for g in root.iter(SVG + "g") if "kf-cell" in g.get("class", "")]
-        self.assertEqual(4, len(cells))
-        for g in cells:
-            level = int(re.search(r"kf-level-(\d)", g.get("class")).group(1))
-            rect = g.find(SVG + "rect")
-            self.assertEqual(pd.LEVEL_OPACITY[level], rect.get("fill-opacity"))
-            self.assertTrue(g.find(SVG + "text").text)
+        levels = []
+        for svg in svgs(GRID):
+            for g in root(svg).iter(SVG + "g"):
+                if "kf-cell" not in g.get("class", ""):
+                    continue
+                level = int(re.search(r"kf-level-(\d)", g.get("class")).group(1))
+                levels.append(level)
+                self.assertEqual(pd.LEVEL_OPACITY[level],
+                                 g.find(SVG + "rect").get("fill-opacity"))
+                self.assertTrue(lines(g.find(SVG + "text")))
+        self.assertEqual([3, 3, 1, 0], levels)
         strengths = [float(pd.LEVEL_OPACITY[n]) for n in pd.LEVELS]
         self.assertEqual(sorted(strengths), strengths)
 
-    def test_every_drawing_ends_with_its_caption(self):
+    def test_each_card_is_labelled_with_its_option_for_a_screen_reader(self):
         for base in (LANES, GRID):
-            with self.subTest(shape=base["shape"]):
-                svg = pd.draw(spec(base, sources=["05 §Billing", "08 §Decisions"]), CALL)
-                expected = ("drawn from 05 §Billing, 08 §Decisions — "
-                            "the options' text is authoritative")
-                self.assertEqual(expected, texts(svg)[-1])
-                self.assertEqual(expected, ET.fromstring(svg).get("aria-label"))
-
-    def test_options_are_drawn_in_the_calls_order_whatever_the_specs(self):
-        reordered = spec(LANES, lanes=list(reversed(LANES["lanes"])))
-        shown = texts(pd.draw(reordered, CALL))
-        self.assertLess(shown.index(STAR), shown.index(OTHER))
-        columns = dict(reversed(list(GRID["columns"].items())))
-        shown = texts(pd.draw(spec(GRID, columns=columns), CALL))
-        self.assertLess(shown.index(STAR), shown.index(OTHER))
+            for card in drawn(base)["cards"]:
+                svg = root(card["svg"])
+                self.assertEqual("img", svg.get("role"))
+                self.assertEqual(card["option"], svg.get("aria-label"))
+                self.assertEqual(card["option"], svg.find(SVG + "title").text)
 
     def test_the_recommended_option_is_marked_where_the_call_marks_it(self):
-        root = ET.fromstring(pd.draw(spec(LANES, lanes=list(reversed(LANES["lanes"]))),
-                                     CALL))
-        starred = [g for g in root.iter(SVG + "g") if "kf-star" in g.get("class", "")]
-        self.assertEqual(1, len(starred))
-        self.assertEqual(STAR, starred[0].find(SVG + "text").text)
+        reordered = spec(LANES, lanes=list(reversed(LANES["lanes"])))
+        marked = [card["option"] for card in drawn(reordered)["cards"]
+                  if "kf-star" in root(card["svg"]).get("class").split()]
+        self.assertEqual([STAR], marked)
+
+    def test_the_notes_and_the_caption_are_given_once_as_text(self):
+        hostile = "<b>cents</b> & more"
+        result = drawn(spec(LANES, sources=["05 §Billing", "08 §Decisions"],
+                            notes=["The ledger stores cents either way.", hostile]))
+        self.assertEqual(["The ledger stores cents either way.", hostile], result["notes"])
+        self.assertEqual("drawn from 05 §Billing, 08 §Decisions — "
+                         "the options' text is authoritative", result["caption"])
+        self.assertEqual(result["caption"], pd.caption(["05 §Billing", "08 §Decisions"]))
+        for card in result["cards"]:
+            for text in result["notes"] + [result["caption"]]:
+                self.assertNotIn(text, shown(card["svg"]))
+        self.assertEqual([], drawn(GRID)["notes"])
+        self.assertEqual(("lanes", "grid"), (result["shape"], drawn(GRID)["shape"]))
 
     def test_the_limits_themselves_are_drawn(self):
         at = "x" * pd.MAX_CHARS
@@ -129,23 +173,121 @@ class DrawsTheShapes(unittest.TestCase):
         lanes = spec(LANES, lanes=[
             {"option": STAR, "steps": [at] * pd.MAX_STEPS},
             {"option": at, "steps": ["one"]}], notes=[at] * pd.MAX_NOTES)
-        self.assertIn(at, texts(pd.draw(lanes, call)))
+        result = drawn(lanes, call)
+        self.assertEqual([at] * pd.MAX_STEPS,
+                         ["".join(lines(el))
+                          for el in root(result["cards"][0]["svg"]).iter(SVG + "text")])
+        self.assertEqual([at] * pd.MAX_NOTES, result["notes"])
         grid = spec(GRID, axes=[at] * pd.MAX_AXES, columns={
             STAR: [{"text": at, "level": 0}] * pd.MAX_AXES,
             at: [{"text": "y", "level": 3}] * pd.MAX_AXES})
-        self.assertIn(at, texts(pd.draw(grid, call)))
+        self.assertEqual(2, len(drawn(grid, call)["cards"]))
 
-    def test_the_spec_is_not_changed(self):
-        before = copy.deepcopy(LANES)
-        pd.draw(LANES, CALL)
-        self.assertEqual(before, LANES)
+    def test_the_spec_and_the_call_are_not_changed(self):
+        before, call = copy.deepcopy(LANES), copy.deepcopy(CALL)
+        drawn(LANES)
+        self.assertEqual((before, call), (LANES, CALL))
+
+    def test_the_whole_call_in_one_svg_is_gone(self):
+        self.assertFalse(hasattr(pd, "draw"))
+
+
+class FitsACard(unittest.TestCase):
+    """At most 300 px wide; wrapped at a word and never cut."""
+
+    WIDE = "漢"          # a CJK ideograph: east_asian_width W
+    FULL = "ａ"          # a fullwidth a: F
+    EMOJI = "\U0001F642"     # W
+
+    def assert_fits(self, svg):
+        """Every line and box ends inside the card, by the module's own estimate."""
+        el = root(svg)
+        width = float(el.get("width"))
+        self.assertLessEqual(width, pd.MAX_WIDTH)
+        self.assertEqual("0 0 %s %s" % (el.get("width"), el.get("height")), el.get("viewBox"))
+        for span in el.iter(SVG + "tspan"):
+            end = float(span.get("x")) + pd.units(span.text) * pd.CHAR
+            self.assertLessEqual(end, width - pd.PAD + 1e-6, span.text)
+        for rect in el.iter(SVG + "rect"):
+            self.assertLessEqual(float(rect.get("x")) + float(rect.get("width")),
+                                 width - pd.PAD + 1e-6)
+        return width
+
+    def at_the_limits(self, text):
+        lanes = spec(LANES, lanes=[{"option": STAR, "steps": [text] * pd.MAX_STEPS},
+                                   {"option": OTHER, "steps": [text]}])
+        grid = spec(GRID, axes=[text] * pd.MAX_AXES, columns={
+            STAR: [{"text": text, "level": 2}] * pd.MAX_AXES,
+            OTHER: [{"text": text, "level": 1}] * pd.MAX_AXES})
+        return svgs(lanes) + svgs(grid)
+
+    def test_every_card_is_at_most_300_px_wide_at_the_limits(self):
+        self.assertEqual(300, pd.MAX_WIDTH)
+        for text in ("x" * pd.MAX_CHARS, "word " * 11 + "words",
+                     self.WIDE * pd.MAX_CHARS, self.EMOJI * 30 + self.FULL * 30):
+            with self.subTest(text=text[:12]):
+                widths = [self.assert_fits(svg) for svg in self.at_the_limits(text)]
+                self.assertEqual(pd.MAX_WIDTH, max(widths))
+
+    def test_every_card_of_a_call_is_as_wide_as_the_others(self):
+        for base in (LANES, GRID):
+            widths = {root(svg).get("width") for svg in svgs(base)}
+            self.assertEqual(1, len(widths))
+            self.assertLess(float(widths.pop()), pd.MAX_WIDTH)
+
+    def test_a_step_too_long_for_a_line_is_wrapped_at_a_word_never_cut(self):
+        step = "the refund is rounded to the nearest unit and the remainder kept"[:60]
+        self.assertEqual(60, len(step))
+        star, _ = svgs(spec(LANES, lanes=[{"option": STAR, "steps": [step]},
+                                          LANES["lanes"][1]]))
+        text = root(star).find(SVG + "g").find(SVG + "text")
+        self.assertGreater(len(lines(text)), 1)
+        self.assertEqual(step.split(), " ".join(lines(text)).split())
+        for line in lines(text):
+            self.assertEqual(line, line.strip())
+            self.assertTrue(step.startswith(line) or (" " + line) in step, line)
+        self.assert_fits(star)
+
+    def test_a_word_wider_than_a_line_is_broken_across_it_every_character_shown(self):
+        word = "x" * pd.MAX_CHARS
+        for svg in self.at_the_limits(word):
+            for el in root(svg).iter(SVG + "text"):
+                self.assertGreater(len(lines(el)), 1)
+                self.assertEqual(word, "".join(lines(el)))
+            self.assert_fits(svg)
+
+    def test_wrap_breaks_at_a_word_and_counts_wide_characters_double(self):
+        self.assertEqual(["one two", "three"], pd.wrap("one two three", 8))
+        self.assertEqual(["one two three"], pd.wrap("one two three", 13))
+        self.assertEqual(["abcd", "efgh", "ij k"], pd.wrap("abcdefghij k", 4))
+        self.assertEqual(["ab", "cd"], pd.wrap("ab   cd", 3))
+        self.assertEqual([self.WIDE * 2, self.WIDE], pd.wrap(self.WIDE * 3, 5))
+        self.assertEqual(["a" + self.EMOJI, self.FULL + "b"],
+                         pd.wrap("a" + self.EMOJI + self.FULL + "b", 3))
+        self.assertEqual(["x"], pd.wrap("x", 1))
+
+    def test_units_counts_a_wide_or_fullwidth_character_as_two(self):
+        self.assertEqual(2, pd.units("ab"))
+        self.assertEqual(2, pd.units(self.WIDE))
+        self.assertEqual(2, pd.units(self.FULL))
+        self.assertEqual(2, pd.units(self.EMOJI))
+        self.assertEqual(2 + 4 + 2 + 2, pd.units("ab" + self.WIDE * 2 + self.EMOJI + self.FULL))
+
+    def test_the_limit_still_counts_characters(self):
+        ok = spec(LANES, lanes=[{"option": STAR, "steps": [self.WIDE * pd.MAX_CHARS]},
+                                LANES["lanes"][1]])
+        self.assert_fits(svgs(ok)[0])
+        past = spec(LANES, lanes=[{"option": STAR, "steps": [self.WIDE * (pd.MAX_CHARS + 1)]},
+                                  LANES["lanes"][1]])
+        with self.assertRaises(pd.SpecError):
+            pd.cards(past, CALL)
 
 
 class RefusesMoreThanTheOptions(unittest.TestCase):
 
     def refused(self, s, call=CALL, says=None):
         with self.assertRaises(pd.SpecError) as raised:
-            pd.draw(s, call)
+            pd.cards(s, call)
         message = str(raised.exception)
         self.assertTrue(message.startswith("call %s:" % call.get("id")), message)
         if says:
@@ -222,6 +364,7 @@ class RefusesPastItsLimitsRatherThanCutting(unittest.TestCase):
             "an unknown shape": spec(LANES, shape="sankey"),
             "a key its shape does not have": spec(LANES, axes=["a"]),
             "markup carried in a key of its own": spec(GRID, html="<b>x</b>"),
+            "a width of its own": spec(LANES, width=600),
             "a spec that is not an object": ["lanes"],
         }
         for level in (-1, 4, 2.5, "2", True, None):
@@ -231,13 +374,13 @@ class RefusesPastItsLimitsRatherThanCutting(unittest.TestCase):
         for name, s in cases.items():
             with self.subTest(name):
                 with self.assertRaises(pd.SpecError):
-                    pd.draw(s, CALL)
+                    pd.cards(s, CALL)
 
     def test_a_call_naming_one_option_twice_is_refused(self):
         call = copy.deepcopy(CALL)
         call["options"][1]["label"] = STAR
         with self.assertRaises(pd.SpecError):
-            pd.draw(spec(LANES, lanes=[LANES["lanes"][0]]), call)
+            pd.cards(spec(LANES, lanes=[LANES["lanes"][0]]), call)
 
 
 class EscapesEveryString(unittest.TestCase):
@@ -251,87 +394,47 @@ class EscapesEveryString(unittest.TestCase):
         s = spec(LANES, sources=['05 "§<Billing>"'], notes=[self.HOSTILE], lanes=[
             {"option": STAR, "steps": [self.HOSTILE]},
             {"option": "<b>unit</b>", "steps": ["a & b"]}])
-        svg = pd.draw(s, call)
-        self.assertNotIn("<script", svg)
-        self.assertNotIn("<b>", svg)
-        root = ET.fromstring(svg)   # well-formed, the attribute included
-        shown = [el.text for el in root.iter(SVG + "text")]
-        self.assertIn(self.HOSTILE, shown)
-        self.assertIn("<b>unit</b>", shown)
-        self.assertIn('05 "§<Billing>"', root.get("aria-label"))
+        result = pd.cards(s, call)
+        for card in result["cards"]:
+            self.assertNotIn("<script", card["svg"])
+            self.assertNotIn("<b>", card["svg"])
+            root(card["svg"])                     # well-formed, the attributes included
+        star, other = (root(card["svg"]) for card in result["cards"])
+        self.assertEqual(self.HOSTILE, " ".join(lines(star.find(SVG + "g").find(SVG + "text"))))
+        self.assertEqual("<b>unit</b>", other.get("aria-label"))
+        self.assertEqual("<b>unit</b>", other.find(SVG + "title").text)
+        self.assertEqual([self.HOSTILE], result["notes"], "the notes are text, for the page")
+        self.assertIn('05 "§<Billing>"', result["caption"])
 
     def test_a_grid_is_escaped_too(self):
-        s = spec(GRID, axes=[self.HOSTILE, "b"])
-        svg = pd.draw(s, CALL)
-        self.assertNotIn("<script", svg)
-        self.assertIn(self.HOSTILE, texts(svg))
+        for svg in svgs(spec(GRID, axes=[self.HOSTILE, "b"])):
+            self.assertNotIn("<script", svg)
+            self.assertIn(self.HOSTILE, shown(svg))
 
 
 class CarriesNothingOfItsOwn(unittest.TestCase):
 
     def test_no_colour_script_style_link_or_id(self):
         for base in (LANES, GRID):
-            with self.subTest(shape=base["shape"]):
-                svg = pd.draw(base, CALL)
-                self.assertIsNone(re.search(r"#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(", svg))
-                for word in ("<script", "<style", "style=", "href", "url(",
-                             "<foreignObject", " id="):
-                    self.assertNotIn(word, svg)
-                self.assertIsNone(re.search(r"\son[a-z]+=", svg))
-                root = ET.fromstring(svg)
-                for el in root.iter():
-                    for paint in ("fill", "stroke"):
-                        if el.get(paint) is not None:
-                            self.assertIn(el.get(paint), ("none", "currentColor"))
+            for svg in svgs(base):
+                with self.subTest(shape=base["shape"]):
+                    self.assertIsNone(re.search(r"#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(", svg))
+                    for word in ("<script", "<style", "style=", "href", "url(",
+                                 "<foreignObject", " id="):
+                        self.assertNotIn(word, svg)
+                    self.assertIsNone(re.search(r"\son[a-z]+=", svg))
+                    for el in root(svg).iter():
+                        for paint in ("fill", "stroke"):
+                            if el.get(paint) is not None:
+                                self.assertIn(el.get(paint), ("none", "currentColor"))
 
     def test_only_svg_elements(self):
-        allowed = {"svg", "title", "g", "text", "rect", "line", "path"}
+        allowed = {"svg", "title", "g", "text", "tspan", "rect", "line", "path"}
         for base in (LANES, GRID):
-            root = ET.fromstring(pd.draw(base, CALL))
-            for el in root.iter():
-                self.assertTrue(el.tag.startswith(SVG), el.tag)
-                self.assertIn(el.tag[len(SVG):], allowed)
-
-
-class CountsWideCharactersDouble(unittest.TestCase):
-
-    WIDE = "漢"          # a CJK ideograph: east_asian_width W
-    FULL = "ａ"          # a fullwidth a: F
-    EMOJI = "\U0001F642"     # W
-
-    def lane_width(self, label, steps=("one",)):
-        call = copy.deepcopy(CALL)
-        call["options"][1]["label"] = label
-        s = spec(LANES, lanes=[LANES["lanes"][0],
-                               {"option": label, "steps": list(steps)}])
-        root = ET.fromstring(pd.draw(s, call))
-        for g in root.iter(SVG + "g"):
-            if g.find(SVG + "text").text == label:
-                return float(g.find(SVG + "rect").get("width"))
-        self.fail("no lane drawn for %r" % label)
-
-    def test_a_mixed_label_sums_its_units(self):
-        self.assertEqual(2, pd.units("ab"))
-        self.assertEqual(2, pd.units(self.WIDE))
-        self.assertEqual(2, pd.units(self.FULL))
-        self.assertEqual(2, pd.units(self.EMOJI))
-        self.assertEqual(2 + 4 + 2 + 2, pd.units("ab" + self.WIDE * 2 + self.EMOJI + self.FULL))
-        label = "abc" + self.WIDE * 15
-        self.assertAlmostEqual((3 + 30) * pd.CHAR + 2 * pd.PAD, self.lane_width(label),
-                               places=1)
-
-    def test_a_wide_label_gets_two_units_a_character(self):
-        label = self.WIDE * 20
-        self.assertGreaterEqual(self.lane_width(label), 2 * len(label) * pd.CHAR)
-        grid = spec(GRID, axes=[label, "b"])
-        root = ET.fromstring(pd.draw(grid, CALL))
-        first = min(float(r.get("x")) for r in root.iter(SVG + "rect"))
-        self.assertGreaterEqual(first, 2 * len(label) * pd.CHAR)
-
-    def test_the_limit_still_counts_characters(self):
-        self.lane_width(self.WIDE * pd.MAX_CHARS)
-        with self.assertRaises(pd.SpecError):
-            self.lane_width(self.WIDE * (pd.MAX_CHARS + 1))
+            for svg in svgs(base):
+                for el in root(svg).iter():
+                    self.assertTrue(el.tag.startswith(SVG), el.tag)
+                    self.assertIn(el.tag[len(SVG):], allowed)
 
 
 class HasNoCommandLine(unittest.TestCase):
@@ -342,8 +445,8 @@ class HasNoCommandLine(unittest.TestCase):
         self.assertNotIn("__main__", source)
         self.assertNotIn("argparse", source)
         self.assertFalse(source.startswith("#!"))
-        self.assertTrue(callable(pd.draw))
-        self.assertTrue(callable(pd.check))
+        for name in ("cards", "check", "caption", "wrap", "units"):
+            self.assertTrue(callable(getattr(pd, name)), name)
 
 
 if __name__ == "__main__":

@@ -7,7 +7,10 @@ and a write that is not JSON - all a page on another origin can send unasked -
 refused. The interview: picks held by the server, so a reload or a second tab
 sees them; an answer leaving only in a submission, and nothing said in a thread
 moving a pick; a call reading recorded only once its ids are posted; a round
-that breaks a picker rule refused, naming the call, and never shown; `idle`
+that breaks a picker rule refused, naming the call, and never shown; a call's
+drawing carried in the round and checked with it, `draw` turning a shown call's
+cards drawn and answering no request, nothing the page sends asking for a
+drawing, and a call asked again keeping no drawing of its old options; `idle`
 once per absence; the server's end after thirty minutes with no word from the
 session, a pending `wait` counting as word. The commands: what `serve` prints,
 a taken --port failing, a hand-over file read as UTF-8, and nothing written.
@@ -71,6 +74,7 @@ LANES = {
     "lanes": [{"option": STAR, "steps": ["refund requested", "rounded to 0.01"]},
               {"option": OTHER, "steps": ["refund requested", "rounded to 1"]}],
 }
+LANES_NOTED = dict(LANES, notes=["The ledger stores cents either way."])
 
 
 class Clock(object):
@@ -170,6 +174,28 @@ class RoundCheckTest(unittest.TestCase):
         self.refused(a_round(named=[{"kind": "choice", "text": "x", "task": "4.1"}]),
                      "named 1", "neither consent nor user-gate")
 
+    def test_a_call_may_carry_its_drawing_checked_with_the_round(self):
+        checked = ui.check_round(a_round(calls=[a_call("c1", drawing=copy.deepcopy(LANES)),
+                                                a_call("c2")]))
+        first, second = checked["calls"]
+        self.assertEqual([card["option"] for card in first["drawing"]["cards"]], [STAR, OTHER])
+        self.assertIn("caption", first["drawing"])
+        self.assertIsNone(second["drawing"])
+
+    def test_a_refused_drawing_refuses_the_round_naming_the_call(self):
+        dropped = dict(copy.deepcopy(LANES), call="c2", lanes=LANES["lanes"][:1])
+        uncited = dict(copy.deepcopy(LANES), call="c2", sources=["07 §Threats"])
+        wide = dict(copy.deepcopy(LANES), call="c2", width=600)
+        cases = ((dropped, "missing"), (uncited, "not among the call's cites"),
+                 (dict(copy.deepcopy(LANES)), "for call 'c1'"), (wide, "no key width"),
+                 (None, "not an object"), ("lanes", "not an object"))
+        for drawing, says in cases:
+            with self.subTest(says):
+                message = self.refused(a_round(calls=[a_call("c1"),
+                                                      a_call("c2", drawing=drawing)]),
+                                       "call c2", says)
+                self.assertTrue(message.startswith("call c2:"), message)
+
 
 # -- the interview -------------------------------------------------------------
 
@@ -239,22 +265,94 @@ class InterviewTest(unittest.TestCase):
                                       "open": True})
 
     def test_a_request_reads_sent_then_with_the_session_then_answered(self):
-        self.iv.ask("c1", "Why cents?")
-        self.iv.ask_drawing("c1")
-        call = self.view()["calls"]["c1"]
-        self.assertEqual((call["thread"][0]["state"], call["draw"]), ("sent", "sent"))
+        self.iv.ask("c1", "Can I see it drawn?")
+        self.assertEqual(self.view()["calls"]["c1"]["thread"][0]["state"], "sent")
         self.iv.take_events(0)
-        call = self.view()["calls"]["c1"]
-        self.assertEqual((call["thread"][0]["state"], call["draw"]),
-                         ("with the session", "with the session"))
+        self.assertEqual(self.view()["calls"]["c1"]["thread"][0]["state"], "with the session")
         self.iv.draw("c1", copy.deepcopy(LANES))
-        self.iv.reply("c1", "Because the **ledger** does.")
         call = self.view()["calls"]["c1"]
-        self.assertEqual((call["thread"][0]["state"], call["draw"]), ("answered", "answered"))
+        self.assertEqual(call["thread"][0]["state"], "with the session",
+                         "draw answered the thread's request")
+        self.assertTrue(call["drawing"]["cards"][0]["svg"].startswith("<svg"))
+        self.iv.reply("c1", "Drawn: each **card** carries its lane.")
+        call = self.view()["calls"]["c1"]
+        self.assertEqual(call["thread"][0]["state"], "answered")
         self.assertEqual(call["thread"][1], {"from": "session",
-                                             "html": "<p>Because the <strong>ledger</strong> "
-                                                     "does.</p>"})
-        self.assertTrue(call["drawing"].startswith("<svg"))
+                                             "html": "<p>Drawn: each <strong>card</strong> "
+                                                     "carries its lane.</p>"})
+        self.assertNotIn("draw", call)
+
+    def test_nothing_the_page_sends_asks_for_a_drawing(self):
+        self.assertFalse(hasattr(self.iv, "ask_drawing"))
+        self.iv.ask("c1", "Draw it, and go with the second.")
+        self.iv.pick("c2", [OTHER], None, "")
+        self.iv.submit(1, False)
+        self.assertEqual([e["kind"] for e in self.iv.take_events(0)[0]], ["ask", "submit"])
+
+    def test_a_call_named_in_the_words_arrives_drawn(self):
+        iv, _ = interview()
+        iv.post_round(a_round(calls=[a_call("c1", drawing=copy.deepcopy(LANES_NOTED)),
+                                     a_call("c2", header="Retries")]))
+        calls = iv.state(-1, 0)["calls"]
+        drawing = calls["c1"]["drawing"]
+        self.assertEqual([card["option"] for card in drawing["cards"]], [STAR, OTHER])
+        for card in drawing["cards"]:
+            self.assertTrue(card["svg"].startswith("<svg"))
+            self.assertIn('aria-label="%s"' % card["option"], card["svg"])
+        self.assertEqual(drawing["notes"], LANES_NOTED["notes"])
+        self.assertEqual(drawing["caption"],
+                         "drawn from 05 §Billing — the options' text is authoritative")
+        self.assertIsNone(calls["c2"]["drawing"], "a call nobody named was drawn")
+
+    def test_draw_on_a_drawn_call_replaces_it_and_moves_nothing_the_controls_hold(self):
+        self.iv.pick("c3", ["SMS", "In-app"], "Push", "only if cheap")
+        lanes = {"call": "c3", "shape": "lanes", "sources": ["05 §Billing"], "lanes": [
+            {"option": label, "steps": ["sent"]} for label in ("Email (Recommended)",
+                                                               "In-app", "SMS")]}
+        self.iv.draw("c3", lanes)
+        self.assertEqual(self.view()["calls"]["c3"]["drawing"]["shape"], "lanes")
+        grid = {"call": "c3", "shape": "grid", "sources": ["05 §Billing"], "axes": ["cost"],
+                "columns": {"Email (Recommended)": [{"text": "free", "level": 3}],
+                            "In-app": [{"text": "free", "level": 3}],
+                            "SMS": [{"text": "per message", "level": 0}]}}
+        self.iv.draw("c3", grid)
+        view = self.view()
+        self.assertEqual(view["calls"]["c3"]["drawing"]["shape"], "grid")
+        self.assertEqual(self.round_call("c3", view)["pick"],
+                         {"picked": ["In-app", "SMS"], "other": "Push", "note": "only if cheap"})
+        self.assertEqual([o["label"] for o in view["calls"]["c3"]["options"]],
+                         ["Email (Recommended)", "In-app", "SMS"])
+
+    def test_only_a_call_on_the_page_is_drawn(self):
+        with self.assertRaises(ui.Refused) as caught:
+            self.iv.draw("c9", copy.deepcopy(LANES))
+        self.assertEqual(caught.exception.status, 404)
+        self.iv.submit(1, False)
+        with self.assertRaises(ui.Refused) as caught:
+            self.iv.draw("c1", copy.deepcopy(LANES))
+        self.assertEqual(caught.exception.status, 409)
+        self.assertIn("call c1", str(caught.exception))
+        self.assertIsNone(self.view()["calls"]["c1"]["drawing"])
+
+    def test_a_call_asked_again_keeps_no_drawing_of_options_it_no_longer_has(self):
+        self.iv.draw("c2", dict(copy.deepcopy(LANES), call="c2"))
+        self.iv.submit(1, False)
+        options = [{"label": "To the cent, capped (Recommended)", "description": "Capped.",
+                    "star": True, "why": "The cap holds."},
+                   {"label": OTHER, "description": "Whole units only."}]
+        self.iv.post_round(a_round(2, calls=[a_call("c2", options=options)]))
+        self.assertIsNone(self.view()["calls"]["c2"]["drawing"])
+        old = dict(copy.deepcopy(LANES), call="c2")
+        with self.assertRaises(ui.Refused):
+            self.iv.draw("c2", old)                     # the options it no longer has
+        self.iv.submit(2, False)
+        fresh = {"call": "c2", "shape": "lanes", "sources": ["05 §Billing"], "lanes": [
+            {"option": options[0]["label"], "steps": ["rounded to 0.01", "capped"]},
+            {"option": OTHER, "steps": ["rounded to 1"]}]}
+        self.iv.post_round(a_round(3, calls=[a_call("c2", options=options, drawing=fresh)]))
+        drawing = self.view()["calls"]["c2"]["drawing"]
+        self.assertEqual([card["option"] for card in drawing["cards"]],
+                         [options[0]["label"], OTHER])
 
     def test_take_every_star_fills_only_what_is_not_picked(self):
         self.iv.pick("c1", [OTHER], None, "")
@@ -334,18 +432,14 @@ class InterviewTest(unittest.TestCase):
                 act()
 
     def test_a_drawing_is_exactly_the_calls_options(self):
-        self.iv.ask_drawing("c1")
-        with self.assertRaises(ui.Refused):
-            self.iv.ask_drawing("c1")                 # asked for already
         dropped = copy.deepcopy(LANES)
         dropped["lanes"] = dropped["lanes"][:1]
         uncited = dict(copy.deepcopy(LANES), sources=["07 §Threats"])
-        for spec in (dropped, uncited, dict(copy.deepcopy(LANES), call="c2")):
+        for spec in (dropped, uncited, dict(copy.deepcopy(LANES), call="c2"), None):
             with self.assertRaises(ui.Refused) as caught:
                 self.iv.draw("c1", spec)
             self.assertIn("call c1", str(caught.exception))
-        call = self.view()["calls"]["c1"]
-        self.assertEqual((call["drawing"], call["draw"]), (None, "sent"))
+        self.assertIsNone(self.view()["calls"]["c1"]["drawing"])
 
     def test_idle_fires_once_per_absence(self):
         iv, clock = self.iv, self.clock
@@ -526,17 +620,30 @@ class ListenerTest(unittest.TestCase):
         self.assertEqual(self.served.interview.rounds, [])
 
     def test_the_page_token_reaches_no_session_command(self):
-        for route in ("round", "wait", "reply", "recorded", "stop"):
+        for route in ("round", "wait", "reply", "draw", "recorded", "stop"):
             status = self.served.page("POST", route, a_round())[0]
             self.assertEqual(status, 404, route)
         self.assertEqual(self.served.interview.rounds, [])
         self.assertIsNone(self.served.interview.ended)
         self.assertEqual(self.served.session("round", a_round())[0], 200)
-        # The page's `draw` asks for a drawing; it can never post one.
-        self.assertEqual(self.served.page("POST", "draw", {"call": "c1", "spec": LANES})[0], 200)
+        # The page posts picks, thread questions and the submission - and
+        # nothing that draws, or asks for a drawing.
+        self.assertEqual(self.served.page("POST", "draw", {"call": "c1", "spec": LANES})[0], 404)
+        self.assertEqual(self.served.page("POST", "draw", {"call": "c1"})[0], 404)
         self.assertIsNone(self.served.interview.calls["c1"]["drawing"])
-        events = self.served.interview.take_events(0)[0]
-        self.assertEqual(events, [{"seq": 1, "kind": "draw", "call": "c1"}])
+        self.assertEqual(self.served.interview.take_events(0)[0], [])
+        self.assertEqual(sorted(route for who, method, route in ui.ROUTES
+                                if who == "page" and method == "POST"),
+                         ["ask", "pick", "submit"])
+
+    def test_a_round_carrying_a_drawing_arrives_drawn(self):
+        status = self.served.session("round", a_round(calls=[a_call(
+            "c1", drawing=copy.deepcopy(LANES_NOTED))]))[0]
+        self.assertEqual(status, 200)
+        drawing = as_json(self.served.page("GET", "state?hold=0")[2])["calls"]["c1"]["drawing"]
+        self.assertEqual([card["option"] for card in drawing["cards"]], [STAR, OTHER])
+        self.assertEqual(drawing["notes"], LANES_NOTED["notes"])
+        self.assertTrue(drawing["caption"].startswith("drawn from 05 §Billing"))
 
     def test_the_session_token_reaches_no_page_route(self):
         self.served.session("round", a_round())
@@ -617,7 +724,13 @@ class ListenerTest(unittest.TestCase):
                                                          {"label": "B", "description": "b"}])]))
         self.assertEqual(status, 400)
         self.assertIn("call c2", as_json(payload)["error"])
-        self.assertEqual(as_json(self.served.page("GET", "state?hold=0")[2])["rounds"], [])
+        dropped = dict(copy.deepcopy(LANES), call="c3", lanes=LANES["lanes"][:1])
+        status, _, payload = self.served.session(
+            "round", a_round(calls=[a_call("c1"), a_call("c3", drawing=dropped)]))
+        self.assertEqual(status, 400)
+        self.assertIn("call c3", as_json(payload)["error"])
+        state = as_json(self.served.page("GET", "state?hold=0")[2])
+        self.assertEqual((state["rounds"], state["calls"]), ([], {}))
 
 
 class EndTest(unittest.TestCase):
@@ -704,29 +817,34 @@ class CommandLineTest(unittest.TestCase):
         quiet = run("--server", address, "wait", "--within", "1")
         self.assertEqual((quiet.returncode, quiet.stdout), (0, ""))
 
-        on_page("POST", "ask", {"call": "c1", "text": "Why ⭐ — and not the unit?"})
+        on_page("POST", "ask", {"call": "c1", "text": "Why ⭐ — and can I see it drawn?"})
         waited = run("--server", address, "wait")
         self.assertEqual(waited.returncode, 0, waited.stderr)
         self.assertEqual([json.loads(line) for line in waited.stdout.splitlines()],
                          [{"seq": 1, "kind": "ask", "call": "c1",
-                           "text": "Why ⭐ — and not the unit?"}])
-
-        replied = run("--server", address, "reply", "c1",
-                      self.write("reply.txt", "The ⭐ — `cents` — keeps **exact** sums."))
-        self.assertEqual(replied.returncode, 0, replied.stderr)
-        thread = on_page("GET", "state?hold=0")["calls"]["c1"]["thread"]
-        self.assertEqual(thread[0]["state"], "answered")
-        self.assertEqual(thread[1]["html"], "<p>The ⭐ — <code>cents</code> — keeps "
-                                            "<strong>exact</strong> sums.</p>")
+                           "text": "Why ⭐ — and can I see it drawn?"}])
 
         bad = dict(copy.deepcopy(LANES), lanes=LANES["lanes"][:1])
         refused = run("--server", address, "draw", "c1", self.write("bad.json", bad))
         self.assertEqual(refused.returncode, 1)
         self.assertIn("call c1", refused.stderr)
-        drawn = run("--server", address, "draw", "c1", self.write("spec.json", LANES))
-        self.assertEqual(drawn.returncode, 0, drawn.stderr)
-        self.assertTrue(on_page("GET", "state?hold=0")["calls"]["c1"]["drawing"]
-                        .startswith("<svg"))
+        drawn = run("--server", address, "draw", "c1", self.write("spec.json", LANES_NOTED))
+        self.assertEqual((drawn.returncode, drawn.stdout), (0, "call c1's cards drawn\n"),
+                         drawn.stderr)
+        call = on_page("GET", "state?hold=0")["calls"]["c1"]
+        self.assertEqual([card["option"] for card in call["drawing"]["cards"]], [STAR, OTHER])
+        self.assertTrue(call["drawing"]["cards"][0]["svg"].startswith("<svg"))
+        self.assertEqual(call["drawing"]["notes"], LANES_NOTED["notes"])
+        self.assertEqual(call["thread"][0]["state"], "with the session",
+                         "draw answered the thread's request")
+
+        replied = run("--server", address, "reply", "c1",
+                      self.write("reply.txt", "Drawn. The ⭐ — `cents` — keeps **exact** sums."))
+        self.assertEqual(replied.returncode, 0, replied.stderr)
+        thread = on_page("GET", "state?hold=0")["calls"]["c1"]["thread"]
+        self.assertEqual(thread[0]["state"], "answered")
+        self.assertEqual(thread[1]["html"], "<p>Drawn. The ⭐ — <code>cents</code> — keeps "
+                                            "<strong>exact</strong> sums.</p>")
 
         on_page("POST", "pick", {"call": "c1", "picked": [OTHER], "note": "for now"})
         on_page("POST", "submit", {"round": 1})
@@ -756,6 +874,12 @@ class CommandLineTest(unittest.TestCase):
         self.assertEqual(done.returncode, 1)
         self.assertIn("call c2", done.stderr)
         self.assertIn("no ⭐", done.stderr)
+        uncited = dict(copy.deepcopy(LANES), call="c3", sources=["07 §Threats"])
+        drawn = a_round(calls=[a_call("c1"), a_call("c3", drawing=uncited)])
+        done = run("--server", address, "round", self.write("drawn.json", drawn))
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("refused: call c3: source '07 §Threats' is not among the call's cites",
+                      done.stderr)
         self.assertEqual(run("--server", address, "stop").returncode, 0)
 
     def test_a_taken_port_fails_and_is_never_scanned(self):

@@ -178,7 +178,11 @@ class DemoTest(unittest.TestCase):
                             "calls": [calls[cid] for cid in ids]})
         self.assertEqual(sorted(ui.DEMO_SPECS), sorted(calls))
         for cid, spec in ui.DEMO_SPECS.items():
-            self.assertTrue(preflight_draw.draw(spec, calls[cid]).startswith("<svg"))
+            drawn = preflight_draw.cards(spec, calls[cid])
+            self.assertEqual([o["label"] for o in calls[cid]["options"]],
+                             [card["option"] for card in drawn["cards"]])
+            for card in drawn["cards"]:
+                self.assertTrue(card["svg"].startswith("<svg"))
 
     def test_a_scripted_reply_reads_an_option_back_and_never_takes_it(self):
         call = ui.demo_calls()["c1"]
@@ -226,10 +230,8 @@ class DemoTest(unittest.TestCase):
         self.assertEqual(http(port, "GET", "/%s/" % token)[0], 200)
 
         on_page("POST", "ask", {"call": "c1", "text": "Is To the unit cheaper?"})
-        on_page("POST", "draw", {"call": "c2"})
         on_page("POST", "pick", {"call": "c3", "picked": ["SMS"], "note": "only if cheap?"})
-        until(lambda s: len(s["calls"]["c1"]["thread"]) == 2 and s["calls"]["c2"]["drawing"],
-              "answered the thread and drew the options")
+        until(lambda s: len(s["calls"]["c1"]["thread"]) == 2, "answered the thread")
         state = on_page("GET", "state?hold=0")
         self.assertIn("<code>To the unit</code>", state["calls"]["c1"]["thread"][1]["html"])
         self.assertEqual(state["rounds"][0]["calls"][0]["state"], "open",
