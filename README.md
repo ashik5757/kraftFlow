@@ -4,7 +4,7 @@ Turn a spec, a prototype, a conversation, or a system already running into a num
 and a dependency-mapped tracker — then build against it chunk by chunk without losing a decision.
 
 kraftFlow is a Claude Code plugin: fourteen skills, the references they read, the templates they
-fill, and two optional Python scripts. **The plan set is the authority and the code is its
+fill, and three optional Python scripts. **The plan set is the authority and the code is its
 output**, so a fresh agent handed the plan and one task id can build that task without reading
 the rest of the codebase — in this session, or three months from now.
 
@@ -127,7 +127,7 @@ git clone https://github.com/ashik5757/kraftFlow
 claude --plugin-dir <path-to-clone>
 ```
 
-A clone is also where the two scripts run from, as in the walk-through above.
+A clone is also where the scripts run from, as in the walk-through above.
 
 **3. With the skills CLI** — installs the skills into the current project; `-g` puts them in
 every project, and `-a claude-code` picks the agent:
@@ -172,7 +172,7 @@ show.
 | `/kf:bootstrap` | Install the plan set into a project — from a spec, a prototype, a conversation, or a system already running |
 | `/kf:plan` | Design one large change: a design doc, the decisions and questions it creates, and a new tracker phase — or, with `--goal`, lay out the flows that reach a goal |
 | `/kf:amend` | Blend a change into a tracker with live work — previewed as a dry run, applied only after approval |
-| `/kf:preflight` | Settle every question a run would stop on before it starts, record each where its workers read, and hand the run to a fresh session — or, with `--validate`, check that record from a session that never saw it |
+| `/kf:preflight` | Settle every question a run would stop on before it starts, record each where its workers read, and hand the run to a fresh session — or, with `--validate`, check that record from a session that never saw it. With `--ui`, ask on a page in your browser instead: every question of a round at once, a thread beside each that never answers it, and its options drawn on request — served from your own machine, with Python |
 | `/kf:chunk` | Build one to three tasks end to end: read what they name, run the gates, flip the box with its as-built note |
 | `/kf:verify` | Run the declared gates against work that exists, and flip unverified tasks to done when every required gate passes |
 | `/kf:review` | Read the code finished tasks produced against the plan, from a session that wrote none of it — for what the tasks asked and for bugs — and give every finding its file, line and route, editing nothing |
@@ -184,7 +184,8 @@ show.
 | `/kf:rules` | Add, narrow or retire the project's numbered agent rules, and say which ones are actually enforced |
 | `/kf:method` | The standing discipline — four rules for all work in a planned repository, not only work done through a skill |
 
-**Requirements.** Claude Code. Python 3 only for the two optional scripts — standard library,
-nothing to install. Node.js only for the skills-CLI install.
+**Requirements.** Claude Code. Python 3 only for the three optional scripts, and so for the
+preflight page, `/kf:preflight --ui` — standard library, nothing to install. Node.js only for the
+skills-CLI install.
 
 **License.** MIT — see [`LICENSE`](LICENSE).

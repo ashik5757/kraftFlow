@@ -12,6 +12,22 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **`/kf:preflight --ui` — a run's questions asked on a page in the browser instead of through
+  the picker.** In either mode, `/kf:preflight --ui <run>` or `--validate --ui <run>`, every
+  question of a round is on one page, each with its recommended option first and its reason, an
+  *Other* field and a note. A thread beside each question takes yours and the session's answers
+  and never answers the question: only its own controls do. Its options are drawn on request,
+  from the sections it cites. A question reads *recorded*, with its id, only once the plan set
+  holds it, and what is recorded is exactly what the picker route records. The page server,
+  `scripts/preflight_ui.py`, listens on 127.0.0.1 at a port the system assigns, behind two
+  unguessable tokens and a `Host` check, sends no cross-origin header, writes no file, and stops
+  when the preflight does or after 30 minutes without the session. `preflight_ui.py demo` serves
+  a canned round to try the page without a preflight. `--ui` is refused in a sub-agent, a `-p`
+  run, anywhere the picker is unavailable, and without Python, each time naming the route that
+  remains. The procedure is `references/preflight.md` §8.
+
 ## [0.3.0] - 2026-11-30
 
 ### Added
