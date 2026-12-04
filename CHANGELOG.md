@@ -12,6 +12,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-04
+
 ### Added
 
 - **`/kf:preflight --ui` — a run's questions asked on a page in the browser instead of through
@@ -499,7 +501,8 @@ two side by side.**
      reference, `references/patterns.md`; that day it was rewritten in a reader's terms and
      completed to what ships. -->
 
-[Unreleased]: https://github.com/ashik5757/kraftFlow/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/ashik5757/kraftFlow/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/ashik5757/kraftFlow/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/ashik5757/kraftFlow/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/ashik5757/kraftFlow/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/ashik5757/kraftFlow/releases/tag/v0.1.0
