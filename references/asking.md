@@ -15,7 +15,7 @@
 
 | Instrument | What it puts to the person | Default | Asked through |
 |---|---|---|---|
-| **Choice** | a pick among options the skill can enumerate | one ⭐, first and labelled | the picker |
+| **Choice** | a pick among options the skill can enumerate | one ⭐, first and labelled | the picker — or the page, opt-in and a preflight's only (§3) |
 | **Free answer** | something only the person has — a sentence, a number, a reason, the roadmap | none | plain text |
 | **Consent** | the last thing between the agent and an act it cannot take back | **never** | plain text, typed, naming the thing |
 | **Correction pass** | the agent's reading of evidence, shown so a wrong line gets caught | the reading itself | plain text, never behind a picker |
@@ -83,6 +83,13 @@ Read from `https://code.claude.com/docs/en/` — the pages `agent-sdk/user-input
 
 **Through the picker, whenever the picker exists.** It costs the person one keystroke a question,
 and it hands back an answer the skill can read without interpreting.
+
+**The page is the second surface for a choice, and only a preflight's** — opt-in, through
+`/kf:preflight --ui` (`references/preflight.md` §8), never a default. **Every rule in this section
+holds there unchanged**; what moves is the mechanism. A question in return goes into the call's
+thread and the call never closes, so asking the same item again is structure rather than
+discipline; and **only the call's own controls answer it** — a pick, *Other*, the note — never a
+sentence in its thread.
 
 ### How it is written
 
@@ -267,6 +274,10 @@ item was asked, so there is nothing to ask again.
 | a sub-agent — a worker under a conductor | **it asks nobody.** The question goes back in its result, unanswered, and the conductor asks it |
 | `dontAsk` mode, a run with permission prompts off, a `-p` run with no permission host | plain text, under every rule above. The question ends the turn — in a `-p` run, the run — with the item open, and the result says so |
 
+**The page is refused wherever nobody can read it** — a sub-agent, `dontAsk` mode, a run with
+permission prompts off, and any `-p` run — and the refusal names the route in this table
+(`references/preflight.md` §8).
+
 **Plain text keeps every rule the picker carried.** The questions are numbered, each standing on
 its own; the ⭐ option comes first, marked ⭐ with its reason; one reply may answer all of them, by
 number or in words. **A missing picker never turns silence into the default** — a worker that
@@ -319,6 +330,12 @@ answers its own question with the ⭐ has written a decision with nobody's name 
 | | a consent the run will need; a `runs: user` gate | not asked — each named, with the task that meets it, since neither can be settled before the run | — |
 | | `--validate`: each finding | as a preflight's call — a choice, its ⭐, unanswered a `Q-#` carrying it. A sub-agent asks nobody and returns its findings; the session asks them | picker, four a round |
 | | `--validate` in the session that ran the preflight | not asked: refused, ending with the next-session prompt. A sub-agent runs it only on the person's word, never offered as the default | — |
+| | `--ui`: each call, and with `--validate` each finding | choices, as without it — two to four options, the ⭐ first with its reason; unanswered when the preflight ends, a `Q-#` carrying it | the page, every independent call a round, after the `Read:` pass's reply in the terminal |
+| | `--ui`: a question about a call | not an answer — answered in the call's thread; a reply that would settle the call is read back there, and the call stays open until its own controls move | the call's thread |
+| | `--ui`: a drawing of a call's options | not asked — drawn on the person's request, every option and no other, from the call's cited sections | the page, under the call |
+| | `--ui`: a consent the run will need; a `runs: user` gate | not asked — each named, beside the round | the page, read-only |
+| | `--ui`: the approvals its commands and hand-over files may need | not asked by the skill — named before the page opens; the person's permission mode asks | the terminal |
+| | `--ui` where nobody can read the page, or no Python runs | not asked: refused, naming the picker or plain text instead | — |
 | | the next-session prompt as a file | not asked — the prompt is given in the reply, and written to `temp/handoff/` only on request | — |
 | `review` | a design doc or words: the tasks they resolve to, and which are reviewed and which are not | correction pass | text, ending the turn; no code is read before the reply. Ids, a phase or a flow file need none |
 | | invoked in a session that wrote any of the target's code | not asked: refused, ending with the next-session prompt. A sub-agent runs it only on the person's word, never offered as the default | — |
