@@ -1202,7 +1202,7 @@ class TestThisRepository(unittest.TestCase):
         tasks, _ = tracker.parse_tasks(
             self.tracker_text, tracker.parse_declaration(self.readme))
         length, chains = tracker.longest_chains(tasks)
-        self.assertEqual(length, 14)
+        self.assertEqual(length, 17)
         self.assertGreater(len(chains), 1)
         release = [t.id for t in tasks if t.title.startswith("Release")]
         self.assertEqual(sorted(set(c[-1] for c in chains)), release)
