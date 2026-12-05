@@ -16,15 +16,15 @@ does not restate it.** `${CLAUDE_PLUGIN_ROOT}/references/deferrals.md` §8 is th
 
 §3 owns `resolve → evaluate → consent`. **This skill is the three steps around them:** it
 **names** before it asks, **acts** only on a `Runs: agent` target, and **records** what reached
-the target. **`--dry-run` stops after `evaluate`**, which is how you learn what is in the way.
+the target. **`--dry-run` stops after `evaluate`**, which is how you learn what is in the way. A
+gate row naming the `CLAUDE_PLUGIN_ROOT` variable runs with `${CLAUDE_PLUGIN_ROOT}` in its place.
 
 ## Configuration can never grant production consent
 
 **A config flag is a decision made once, in the abstract. A production deploy is a decision about
 *this* change, now** — and a flag that could stand in for the second is a flag whose entire value
 is removing the moment somebody would have noticed. A target may be enabled, declared, scheduled
-and expected, **and the agent still asks**, every single time. Two things that look like consent
-and are not:
+and expected, **and the agent still asks**, every time. Two things look like consent and are not:
 
 - **A `Consent: config` cell on a target whose `Is` names real users or real data.** The column
   is obeyed everywhere else; here it is **a defect in the table.** Ask anyway, and report the row.

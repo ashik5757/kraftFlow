@@ -55,10 +55,15 @@ instead of merely intended.
 /kf:verify --all            # every gate in every scope, plus a doctor run
 ```
 
-**`--all` is the pre-release bar, and it is also the CI entry point** — the pipeline calls this
-and nothing else, so *green* has one definition rather than a second one living in a YAML file.
-It includes `python "${CLAUDE_PLUGIN_ROOT}/scripts/doctor.py"`: a plan set that no longer agrees
-with itself is not a green project, however many tests pass.
+**`--all` is the pre-release bar.** It includes the gate table's `doctor` row — or
+`python "${CLAUDE_PLUGIN_ROOT}/scripts/doctor.py"` where the table has none: a plan set that no
+longer agrees with itself is not a green project, however many tests pass. **CI runs the same
+table without a session** — `python "${CLAUDE_PLUGIN_ROOT}/scripts/tracker.py" pipeline` prints a
+workflow carrying its agent-run, task-scope rows and its `doctor` row, and `doctor` reports the
+workflow stale where the two differ — so *green* still has one definition.
+
+**Where a row's command names the `CLAUDE_PLUGIN_ROOT` variable**, which a command's environment
+does not carry, write `${CLAUDE_PLUGIN_ROOT}` in its place before running it.
 
 **With no arguments, start from `python "${CLAUDE_PLUGIN_ROOT}/scripts/tracker.py" next`** — the
 *awaiting verification* list is the work queue, and the age column is why it is worth clearing.
@@ -99,7 +104,7 @@ numbers per gate · **what flipped**, by task id · **what is still red**, with 
 **The commit is the short sha — or `<short sha> + uncommitted changes` when the tree is dirty,
 said in those words.** A gate result is evidence about the tree it ran on and about nothing else,
 so **a result carrying no commit cannot be reused by anything downstream**: a deploy that wants
-to stand on a CI `verify --all` instead of re-running has nothing to compare it to. Reporting a
+to stand on an earlier run instead of re-running has nothing to compare it to. Reporting a
 dirty tree as its last commit is the one wrong answer here — **the run happened against a tree
 that exists nowhere else.**
 

@@ -136,7 +136,7 @@ environments, and nobody has ever been stopped by one.
 |---|---|---|
 | **Target** | `local` · `test` · `staging` · `production`, or the project's own names | — |
 | **Is** | what this environment actually is, in one clause | *"staging"* meaning a different thing to two people on one team |
-| **Trigger** | manual · on phase complete · on milestone · on a branch match | a deploy that happens because somebody felt it was time |
+| **Trigger** | manual · on phase complete · on milestone · on a branch match — **the branches named as backticked patterns, in the form GitHub's branch filter takes**: `` `release/*` ``, or `` `!main` `` for every branch but `main` | a deploy that happens because somebody felt it was time |
 | **Gates required** | the gate names, by scope | *"the tests passed"* meaning whichever tests were convenient |
 | **Creds** | where the credentials come from — **never the repository** | the target where hardcoding is most tempting being the one where it costs most |
 | **Runs** | `agent` or `user` | an agent silently doing the thing nobody delegated |
@@ -149,6 +149,15 @@ project lies to itself.
 **A target that does not apply is listed as `— n/a: <why>`, never omitted.** A reader must never
 wonder whether `staging` was considered and dismissed or simply forgotten; those look identical
 in an absence and cost very differently.
+
+**A branch named in a `Trigger` cell is read, never guessed from prose.** The generated CI
+workflow runs on a push to exactly the branches the cells name — a list opening with `!` read
+after `**`, since GitHub refuses a filter of `!` patterns alone — and **at most one cell may
+hold a `!`**, because one filter cannot hold two exactly: a later list's `!` would drop a branch
+an earlier one names. **A push opens the target's deploy gate and never passes it:** once the
+gates the workflow carries are green, the run's summary says the gate is open and names
+`/kf:deploy <target>`, which evaluates all three legs below and asks as `Consent` says. **The
+workflow holds no credential and deploys nothing.**
 
 ### `Runs` and `Consent` answer different questions
 

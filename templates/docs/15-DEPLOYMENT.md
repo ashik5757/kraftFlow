@@ -83,6 +83,13 @@ wonder whether it was considered and dismissed or simply forgotten.
 | `staging` | <production-shaped> | <on milestone> | <all required + `doctor` clean> | vault | agent | **per deploy** |
 | `production` | <real users> | **manual only** | all required, every scope + deferrals expiring at `<event>` + `doctor` clean | vault | <user or agent> | **per deploy, always** |
 
+<!-- A TRIGGER THAT IS A BRANCH names it as a backticked pattern, in the form GitHub's branch
+     filter takes - `release/*`, or `!main` for every branch but main - and the generated CI
+     workflow runs on a push to exactly those branches. Prose names nothing a generator can read:
+     "each push to a feature branch" is a sentence, and only the person reading it can match it.
+     A cell naming no pattern adds nothing to the workflow. At most one target's patterns may
+     hold a `!`, because one branch filter cannot hold two exactly. -->
+
 <!-- `Runs` and `Consent` answer DIFFERENT questions, and the two are conflated in one direction:
      "production should be Runs: user so a person is responsible". `Runs` says whose hands are on
      it; `Consent` says who agreed and when. A deploy an agent performs under per-deploy consent
@@ -260,23 +267,36 @@ catches**, because reviewers read diffs of source and compiled output is not sou
 ## 6. CI/CD
 
 **The pipeline is generated from the two tables above**, so there is no second place where
-*green* or *deployable* is defined.
+*green* or *deployable* is defined. It carries the gate table's agent-run, task-scope rows and its
+`doctor` row, copied in when it is printed — a checkout without the plan set has no table to read
+— and `doctor` reports the workflow stale the day its commands and the table's differ, or its
+push filter and the one the `Trigger` cells above give.
 
 ```
-on push   →  verify --all
-  ↳ green + the branch matches a target's trigger  →  open that target's deploy gate
-  ↳ production                                     →  never automatic; opens a request, waits
+every pull request                         →  the gates the workflow carries, read-only, no secret
+push to a branch a target's Trigger names  →  the same gates
+  ↳ green                                  →  the run's summary: that target's deploy gate is open
+production                                 →  never automatic; manual only, and it asks every time
 ```
 
-**`verify --all` is leg one of three.** A branch match *opens* the deploy gate; it never passes
-it. The register and `doctor` are evaluated at the deploy and not at the push, because **the
-register can change between the two** — and the whole value of the expiry check is that it runs
-in the hour before the door, not whenever the last commit happened to land.
+**The gates are leg one of three.** A branch match *opens* the deploy gate; it never passes it,
+and **the workflow holds no credential and deploys nothing** — the deploy is the skill the
+summary names, under the target's own `Consent` cell. The register and `doctor` are evaluated at
+the deploy and not at the push, because **the register can change between the two** — and the
+whole value of the expiry check is that it runs in the hour before the door, not whenever the
+last commit happened to land.
 
-> **A CI file that re-declares the test commands is a second source of truth, and it will drift
-> from the gate table within a month.** The generated pipeline calls `verify --all` and nothing
-> else — which is why the validation table insists `verify` is the CI entry point, before there
-> is a pipeline to need it.
+<!-- Every pull request runs it, a fork's included, with a read-only token and no secret - never
+     under the event that hands a fork's code the repository's token. Everything it fetches is
+     pinned to what cannot move: each action by its full commit, the runner by a versioned image,
+     Python by an exact minor version, and the plugin by the commit its release tag names. The
+     tools your gate commands need on the runner go between the workflow's two setup markers,
+     which regeneration prints back as they stand and the stale check never compares - the
+     only part of the workflow it does not hold to this plan. -->
+
+> **A CI file that re-declares the test commands by hand is a second source of truth, and it will
+> drift from the gate table within a month.** This one is printed from the table, and checked
+> against it at every `doctor` run.
 
 ---
 

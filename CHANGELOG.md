@@ -12,6 +12,41 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **`tracker.py pipeline` prints a GitHub Actions workflow from your plan set**, for you to save
+  under `.github/workflows/`. It carries your gate table's agent-run, task-scope gates and its
+  `doctor` row, copied in as the table writes them, so CI runs exactly what the table calls green
+  — even on a checkout that has no plan set to read. It runs on every pull request, a fork's
+  included, with a read-only token and no secret, and never under `pull_request_target`; on a
+  push, only to the branches your deploy targets name; and it deploys nothing — a push whose
+  gates pass says in the run's summary which target's deploy gate it opened, and names
+  `/kf:deploy`. Every action is pinned by its full commit, the runner by a versioned image and
+  Python by an exact version; where your gate commands use the installed plugin, kraftFlow is
+  fetched at the commit your release's tag names. Your own setup steps go between two markers
+  and are printed back as they stand. It prints and never writes, and where a gate's command
+  cannot be copied without guessing, it refuses and names the row.
+- **`tracker.py gate`, which each workflow step calls**, runs one gate and tells a pass from a
+  failure from *nothing to check* — `lint` or `doctor` on a checkout with no plan set — which it
+  names in the run's summary as neither a pass nor a failure of the change. `tracker.py
+  gate-open` says, after a push, which deploy targets' gates it opened.
+- **`doctor` reports a printed workflow stale**, as an error, where its gate commands differ from
+  the gate table's or its push filter from the branches your deploy targets name, so the copy
+  cannot drift from the plan. Only the setup block is never compared.
+
+### Changed
+
+- **The gate-table template and the worked example's table gain a `doctor` row**, which runs the
+  installed plugin's `doctor.py`; `/kf:verify` and `/kf:deploy` fill in the plugin's folder before
+  they run it, and the workflow fetches the release you installed. It carries no strict flag, so
+  warnings are counted and do not fail — in CI as locally, since both run the one cell.
+- **A deploy target's `Trigger` names its branches as backticked patterns**, in GitHub's
+  branch-filter form — `` `release/*` ``, or `` `!main` `` for every branch but `main` — so the
+  workflow runs on exactly those. The worked example's `preview` does, and a push now opens
+  `preview`'s deploy gate rather than publishing it.
+- `/kf:verify` no longer calls itself CI's entry point, nor `doctor --strict` the CI mode: CI
+  runs the gate table's own rows, as written.
+
 ### Removed
 
 - **The eval suite, `evals/`, and the tests that checked it.** Its 51 cases ran one turn of a

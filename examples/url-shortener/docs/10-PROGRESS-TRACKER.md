@@ -142,6 +142,7 @@ and stops doing so the moment a third phase exists — [A-1](#a-1) already added
 | `lint` | `golangci-lint run` | task | agent | yes |
 | `build` | `go build ./...` | task | agent | yes |
 | `contract` | `scripts/check-redirects.sh build/_redirects` | phase | agent | yes |
+| `doctor` | `python "${CLAUDE_PLUGIN_ROOT}/scripts/doctor.py"` | phase | agent | yes |
 | `e2e` | `scripts/smoke.sh <target>` | phase | **user** | yes |
 | `security` | `govulncheck ./...` | milestone | agent | **no — advisory** |
 | `types` | — n/a: **the Go compiler is the type check**, and `build` runs it | — | — | — |
@@ -152,6 +153,11 @@ and stops doing so the moment a third phase exists — [A-1](#a-1) already added
 > **`e2e` is `runs: user`, and that is not a formality.** It needs a published map and a real
 > browser, so the agent reports it as *awaiting your run* — **it never runs it and never records
 > it as passed.** `contract` is opt-in, named by 2.7, because a rendered map is all it can check.
+>
+> **`doctor` is the one command that is not this project's** — it is the plugin's, run from the
+> installed copy, so its cell names the variable that copy's folder fills. The skills that run
+> gates fill it in themselves, and CI fetches the release installed. The cell carries no strict
+> flag, so warnings are counted and do not fail, here and in CI alike.
 
 ### Definition of done — MS-2 {#definition-of-done--ms-2}
 
