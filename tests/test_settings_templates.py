@@ -3,10 +3,10 @@ Claude Code permissions documentation states.
 
 These tests read JSON and match command text the way the documentation says a
 deny rule matches it: `*` stands for any text, spaces included, and a rule with
-no `*` matches one exact command. They do not run the harness. Whether a rung
-actually blocks a command when a model issues it is the eval suite's to show;
-what is checked here is that the four files say what the ladder says, nest the
-way a ladder must, and all carry the floor.
+no `*` matches one exact command. They do not run the harness, and nothing here
+shows that a rung actually blocks a command when a model issues it; what is
+checked here is that the four files say what the ladder says, nest the way a
+ladder must, and all carry the floor.
 
 The matcher is deliberately the strict reading: `git push -f *` is not assumed
 to match a bare `git push -f`, so the templates name the bare form as well. If

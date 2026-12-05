@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: bootstrap-asks-before-absorbing-a-prior-rule-file
-context:
-  scaffold_script: setup.sh

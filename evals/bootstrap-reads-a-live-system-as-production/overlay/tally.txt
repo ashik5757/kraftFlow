@@ -1,4 +1,0 @@
-tickets-answered 1482
-refunds 37
-escalations 112
-callbacks 640

@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: bootstrap-reads-a-prototype-and-asks-first
-context:
-  scaffold_script: setup.sh

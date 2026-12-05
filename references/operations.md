@@ -86,7 +86,9 @@ holds for the commands an agent usually writes, and these pass it at every rung 
 **Enforcement that does not depend on the command's text is the platform's sandbox, or a hook
 that inspects a command before it runs; this method ships neither**, and states the limit
 instead of implying the railing is complete. Whether each rung actually blocks what it names
-is the eval suite's to show — it runs the harness, which a test of the templates cannot.
+shows only in the harness, and nothing this method ships runs it — a test of the templates
+reads the patterns, never the harness, so a rung's blocking rests on the platform's documented
+matching rules rather than on a run.
 
 ### Why the default is `none` and not `read`
 

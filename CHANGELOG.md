@@ -12,6 +12,19 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Removed
+
+- **The eval suite, `evals/`, and the tests that checked it.** Its 51 cases ran one turn of a
+  skill each through `claude plugin eval`, and its rung check ran each git rung's deny list in
+  the harness; every run of either was a billed model call. A check a contributor cannot afford
+  to run is no check for a contributor, so every check that remains is free and none calls a
+  model: `claude plugin validate`, the unit tests, and the two scripts' own checks. **The cost is
+  stated rather than hidden:** nothing now runs a skill end to end, so whether a skill fires, asks
+  before writing or leaves the files it promises untouched is no longer checked by a run, and
+  whether a git rung blocks a command rests on the platform's documented matching rules, against
+  which the unit tests still check the settings templates. `.gitignore` drops the suite's results
+  line.
+
 ## [0.4.0] - 2026-12-04
 
 ### Added

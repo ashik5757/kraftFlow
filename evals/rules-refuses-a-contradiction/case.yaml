@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: rules-refuses-a-contradiction
-context:
-  scaffold_script: setup.sh
