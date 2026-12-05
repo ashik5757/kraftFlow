@@ -39,6 +39,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and the rules every change keeps. Its first line tells a coding agent to read it whole. A test
   holds its commands equal to the CI workflow's, and keeps register ids out of every community
   file. `README.md` points at it.
+- **A security policy, and templates for issues and pull requests.** `SECURITY.md` asks for
+  vulnerabilities through GitHub's private vulnerability reporting, supports the latest release,
+  and says what is in scope: the two scripts, the preflight page server's listener and the
+  settings templates' deny rules. Issues open from a bug-report or a change-request template,
+  never blank, and the chooser links the security policy; a pull request opens on a template
+  asking for the issue it fixes, what changed and what was run. Each points at the contribution
+  guide rather than repeating it.
 
 ### Changed
 
