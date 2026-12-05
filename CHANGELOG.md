@@ -46,6 +46,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   never blank, and the chooser links the security policy; a pull request opens on a template
   asking for the issue it fixes, what changed and what was run. Each points at the contribution
   guide rather than repeating it.
+- **A public roadmap, `ROADMAP.md`.** *Next* lists the work accepted from an issue, each item
+  linking its issue — empty for now, and saying the next plan is being written — and *Later* the
+  milestones past 1.0.0, v1.2 and v2. It says what is planned, never in what order, and what
+  1.0.0 promises: the notation stops changing without a migration path. A test holds it equal to
+  the project's own plan. `README.md` points at it.
 
 ### Changed
 
