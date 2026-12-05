@@ -188,4 +188,7 @@ show.
 preflight page, `/kf:preflight --ui` — standard library, nothing to install. Node.js only for the
 skills-CLI install.
 
+**Contributing.** Open an issue first, then a pull request — [`CONTRIBUTING.md`](CONTRIBUTING.md)
+says how, what to run, and the rules every change keeps.
+
 **License.** MIT — see [`LICENSE`](LICENSE).

@@ -33,6 +33,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`doctor` reports a printed workflow stale**, as an error, where its gate commands differ from
   the gate table's or its push filter from the branches your deploy targets name, so the copy
   cannot drift from the plan. Only the setup block is never compared.
+- **A contribution guide, `CONTRIBUTING.md`.** It says how to propose a change — an issue first,
+  for anything past a typo, then a pull request into the newest `dev/v*` branch — that
+  contributions are taken under MIT, inbound as outbound, what to run and what a clone reports,
+  and the rules every change keeps. Its first line tells a coding agent to read it whole. A test
+  holds its commands equal to the CI workflow's, and keeps register ids out of every community
+  file. `README.md` points at it.
 
 ### Changed
 
