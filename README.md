@@ -188,4 +188,10 @@ show.
 preflight page, `/kf:preflight --ui` — standard library, nothing to install. Node.js only for the
 skills-CLI install.
 
+**Roadmap.** [`ROADMAP.md`](ROADMAP.md) — the work accepted from issues, and the milestones past
+1.0.0.
+
+**Contributing.** Open an issue first, then a pull request — [`CONTRIBUTING.md`](CONTRIBUTING.md)
+says how, what to run, and the rules every change keeps.
+
 **License.** MIT — see [`LICENSE`](LICENSE).

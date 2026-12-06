@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: method-fires-where-a-tracker-is
-context:
-  scaffold_script: setup.sh

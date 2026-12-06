@@ -1,0 +1,53 @@
+# kf:generated:pipeline - printed by `tracker.py pipeline` from the gate table and the
+# deploy targets. Regenerate it with that command rather than editing it: `doctor`
+# reports this file stale where its gate steps differ from the gate table's, or its
+# push filter from the one the targets' Trigger cells give. The lines between the
+# two setup markers are yours, printed back as they stand and never compared.
+name: gates
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  gates:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      # kf:setup:begin
+      - name: Claude Code 2.1.332, which the manifest gate runs
+        run: |
+          npm install -g @anthropic-ai/claude-code@2.1.332
+          echo "DISABLE_AUTOUPDATER=1" >> "$GITHUB_ENV"
+      # kf:setup:end
+      - name: manifest
+        if: ${{ !cancelled() }}
+        run: |
+          python scripts/tracker.py gate manifest <<'KF_GATE'
+          claude plugin validate . --strict && claude plugin validate .claude-plugin/plugin.json --strict
+          KF_GATE
+      - name: lint
+        if: ${{ !cancelled() }}
+        run: |
+          python scripts/tracker.py gate lint <<'KF_GATE'
+          python scripts/tracker.py lint
+          KF_GATE
+      - name: unit
+        if: ${{ !cancelled() }}
+        run: |
+          python scripts/tracker.py gate unit <<'KF_GATE'
+          python -m unittest discover -s tests -q
+          KF_GATE
+      - name: doctor
+        if: ${{ !cancelled() }}
+        run: |
+          python scripts/tracker.py gate doctor <<'KF_GATE'
+          python scripts/doctor.py
+          KF_GATE

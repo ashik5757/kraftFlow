@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: preflight-writes-the-prompt-to-a-file-git-does-not-track
-context:
-  scaffold_script: setup.sh

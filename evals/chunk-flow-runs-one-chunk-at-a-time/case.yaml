@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: chunk-flow-runs-one-chunk-at-a-time
-context:
-  scaffold_script: setup.sh

@@ -426,6 +426,15 @@ REGISTER = """# 13
 """
 
 
+def tag(n):
+    """A deferral tag, built when a test runs. `tests/` is source `doctor`
+    scans for tags, so a fixture spelling one out would be reported against
+    the real register every run - three warnings for as long as it stood.
+    Built from parts, as `doctor.py` builds its own patterns, no tag stands in
+    this file."""
+    return "DEF-%d:" % n
+
+
 class TestDeferralTags(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()
@@ -450,20 +459,20 @@ class TestDeferralTags(unittest.TestCase):
         self.assertEqual(hit[0].severity, "error")
 
     def test_a_tagged_entry_is_silent(self):
-        self.write("a.py", 'def t():\n    skip("DEF-1: not covered yet")\n')
+        self.write("a.py", 'def t():\n    skip("%s not covered yet")\n' % tag(1))
         self.assertEqual(
             [f for f in doctor.check_deferral_tags(self.fs, self.dir)
              if f.check == "deferral-untagged"], [])
 
     def test_a_tag_whose_entry_is_closed(self):
-        self.write("a.py", 'skip("DEF-1: x")\nskip("DEF-3: x")\n')
+        self.write("a.py", 'skip("%s x")\nskip("%s x")\n' % (tag(1), tag(3)))
         hit = [f for f in doctor.check_deferral_tags(self.fs, self.dir)
                if f.check == "deferral-stale-tag"]
         self.assertEqual(len(hit), 1)
         self.assertEqual(hit[0].severity, "warn")
 
     def test_a_tag_whose_entry_does_not_exist(self):
-        self.write("a.py", 'skip("DEF-1: x")\nskip("DEF-99: x")\n')
+        self.write("a.py", 'skip("%s x")\nskip("%s x")\n' % (tag(1), tag(99)))
         hit = [f for f in doctor.check_deferral_tags(self.fs, self.dir)
                if f.check == "deferral-orphan-tag"]
         self.assertEqual(len(hit), 1)
@@ -930,7 +939,7 @@ class TestSourceScope(unittest.TestCase):
     def test_an_examples_deferral_tag_cannot_satisfy_this_register(self):
         """The half that matters: a foreign tag silencing a real finding."""
         self._write("examples/toy/main.go",
-                    'func f() {} // skip("DEF-1: not built here")\n')
+                    'func f() {} // skip("%s not built here")\n' % tag(1))
         tagged = []
         for path in doctor.source_files(self.root):
             with io.open(path, encoding="utf-8") as fh:
@@ -2050,6 +2059,129 @@ class TestTheDriftSection(unittest.TestCase):
             self.assertRegex(date, r"^\d{4}-\d{2}-\d{2}$")
             if not failed:
                 self.assertRegex(commit, r"^[0-9a-f]{7,40}$")
+
+
+WORKFLOW_GATES = """# 10
+
+| Gate | Command | Scope | Runs | Required |
+|---|---|---|---|---|
+| `lint` | `python scripts/tracker.py lint` | task | agent | yes |
+| `unit` | `python -m unittest discover -s tests -q` | task | agent | yes |
+| `doctor` | `python scripts/doctor.py` | phase | agent | yes |
+| `page` | `python scripts/preflight_ui.py demo`, then the checklist | repo | user | yes |
+"""
+
+
+class TestWorkflowStale(unittest.TestCase):
+    """The workflow `tracker.py pipeline` printed is a copy of the gate table's
+    commands, and a copy that drifts is CI running a second definition of
+    green - an error, since a difference is decidable. Its gate steps and its
+    push filter are compared, present or absent, and never the setup block the
+    project keeps between its markers."""
+
+    def setUp(self):
+        import tracker
+        self.tracker = tracker
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.fs = {"10-PROGRESS-TRACKER.md": WORKFLOW_GATES}
+        self.printed = tracker.pipeline_text(WORKFLOW_GATES, "")
+
+    def write(self, name, body):
+        folder = os.path.join(self.root, ".github", "workflows")
+        os.makedirs(folder, exist_ok=True)
+        with io.open(os.path.join(folder, name), "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(body)
+
+    def found(self, fs=None):
+        return doctor.check_workflow(fs or self.fs, self.root)
+
+    def test_no_workflow_is_nothing_to_check(self):
+        self.assertEqual(self.found(), [])
+
+    def test_the_workflow_as_printed_is_clean(self):
+        self.write("gates.yml", self.printed)
+        self.assertEqual(self.found(), [])
+
+    def test_a_command_changed_in_the_table_is_an_error_naming_it(self):
+        self.write("gates.yml", self.printed)
+        fs = {"10-PROGRESS-TRACKER.md": WORKFLOW_GATES.replace("tests -q", "tests -v")}
+        hit = self.found(fs)
+        self.assertEqual([(f.severity, f.check, f.where) for f in hit],
+                         [("error", "workflow-stale", ".github/workflows/gates.yml")])
+        self.assertIn("`unit`", hit[0].message)
+        self.assertIn("tracker.py pipeline", hit[0].message)
+
+    def test_a_gate_step_edited_by_hand_is_an_error(self):
+        self.write("gates.yml", self.printed.replace("python scripts/doctor.py\n",
+                                                     "python scripts/doctor.py --strict\n"))
+        self.assertEqual(checks(self.found(), severity="error"), ["workflow-stale"])
+
+    def test_the_setup_block_is_never_compared(self):
+        self.write("gates.yml", self.printed.replace(
+            "      # Your own steps go here: the tools your gate commands need on this runner.\n",
+            "      - run: sudo apt-get install -y something\n"))
+        self.assertEqual(self.found(), [])
+
+    def test_a_workflow_nothing_printed_is_not_read(self):
+        self.write("release.yml", "name: release\non: push\n")
+        self.assertEqual(self.found(), [])
+
+    def test_a_table_it_cannot_copy_from_is_an_error(self):
+        self.write("gates.yml", self.printed)
+        fs = {"10-PROGRESS-TRACKER.md": WORKFLOW_GATES.replace(
+            "`python scripts/tracker.py lint`", "the lint command")}
+        hit = self.found(fs)
+        self.assertEqual(checks(hit, severity="error"), ["workflow-stale"])
+        self.assertIn("cannot be copied", hit[0].message)
+
+    TARGETS = """# 15
+
+| Target | Is | Trigger | Gates required | Creds | Runs | Consent |
+|---|---|---|---|---|---|---|
+| `preview` | a site per branch | each push but the default — `!main` | task | env | agent | config |
+| `production` | real users | manual only | all | vault | agent | per deploy |
+"""
+
+    def test_a_push_filter_as_printed_is_clean(self):
+        self.write("gates.yml", self.tracker.pipeline_text(WORKFLOW_GATES, self.TARGETS))
+        self.assertEqual(self.found(dict(self.fs, **{"15-DEPLOYMENT.md": self.TARGETS})), [])
+
+    def test_a_trigger_cell_changed_since_is_an_error_naming_the_filter(self):
+        self.write("gates.yml", self.tracker.pipeline_text(WORKFLOW_GATES, self.TARGETS))
+        moved = self.TARGETS.replace("`!main`", "`!trunk`")
+        hit = self.found(dict(self.fs, **{"15-DEPLOYMENT.md": moved}))
+        self.assertEqual(checks(hit, severity="error"), ["workflow-stale"])
+        self.assertIn("push filter", hit[0].message)
+        self.assertIn("`!trunk`", hit[0].message)
+
+    def test_a_branch_named_since_with_no_push_trigger_is_an_error(self):
+        self.write("gates.yml", self.printed)
+        hit = self.found(dict(self.fs, **{"15-DEPLOYMENT.md": self.TARGETS}))
+        self.assertEqual(checks(hit, severity="error"), ["workflow-stale"])
+        self.assertIn("no push trigger", hit[0].message)
+
+    def test_a_push_trigger_no_cell_names_any_more_is_an_error(self):
+        self.write("gates.yml", self.tracker.pipeline_text(WORKFLOW_GATES, self.TARGETS))
+        hit = self.found()
+        self.assertEqual(checks(hit, severity="error"), ["workflow-stale"])
+        self.assertIn("no deploy target's Trigger cell names a branch", hit[0].message)
+
+    def test_two_targets_with_a_bang_cannot_be_copied(self):
+        self.write("gates.yml", self.printed)
+        two = self.TARGETS.replace("manual only", "`!dev`")
+        hit = self.found(dict(self.fs, **{"15-DEPLOYMENT.md": two}))
+        self.assertEqual(checks(hit, severity="error"), ["workflow-stale"])
+        self.assertIn("cannot be copied", hit[0].message)
+
+    def test_run_reports_it(self):
+        docs = os.path.join(self.root, "docs")
+        os.makedirs(docs)
+        with io.open(os.path.join(docs, "10-PROGRESS-TRACKER.md"), "w", encoding="utf-8") as fh:
+            fh.write(WORKFLOW_GATES.replace("tests -q", "tests -v"))
+        self.write("gates.yml", self.printed)
+        _, findings = doctor.run(docs, self.root)
+        self.assertIn("workflow-stale", checks(findings, severity="error"))
 
 
 if __name__ == "__main__":

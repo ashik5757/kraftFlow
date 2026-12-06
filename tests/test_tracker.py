@@ -1272,7 +1272,7 @@ class TestThisRepository(unittest.TestCase):
 # Every subcommand that reads the plan set, with the arguments it needs.
 READERS = (["lint"], ["graph"], ["next"], ["impact", "1.1"], ["id", "1"],
            ["stats"], ["chunk", "1.1"], ["wave"], ["theme", "--set", "emoji"],
-           ["chart"], ["unplanned"])
+           ["chart"], ["unplanned"], ["pipeline"])
 
 
 class TestWhereThereIsNoPlanSet(unittest.TestCase):

@@ -167,7 +167,7 @@ remove one**, because a task that could exempt itself from the table is a task t
 | Not | Because |
 |---|---|
 | A test name | A gate is a *check with a command*; one gate usually runs many tests |
-| A CI job | CI calls the gate table; it does not define a second one. **Two definitions of green is the state this file exists to prevent** |
+| A CI job | CI runs the gate table's commands — copied into the workflow when it is generated, and held to the table by `doctor` — and defines no list of its own. **Two definitions of green is the state this file exists to prevent** |
 | A register entry | No identity, no history, nothing links to it. Names are enough |
 | Optional because the task is small | The scope column already decides that, and it decided it in advance rather than in the moment |
 

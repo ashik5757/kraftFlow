@@ -240,7 +240,7 @@ duplicates with the unique constraint"* — while the unique constraint is `DEF-
 check their boxes.** Run exactly that and you get a check nobody will keep:
 
 > **On a young project it flags everything.** Most detection is scheduled work — the lint that
-> does not exist yet, the eval suite that arrives in phase 7 — so the naive rule returns *every
+> does not exist yet, the end-to-end test a later phase builds — so the naive rule returns *every
 > open entry*, and **a check that flags everything is a check that gets switched off within the
 > week.**
 

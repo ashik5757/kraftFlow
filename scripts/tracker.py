@@ -5,7 +5,10 @@ Python 3 standard library only, no install step, no sidecar state. The markdown
 is the source of truth, and there is exactly one command that writes it:
 `theme --set <t> --write`, which re-renders the glyphs and invents nothing.
 Everything else reads - `unplanned` reads git as well, for the commits since
-its start point that cite no task.
+its start point that cite no task; `pipeline` prints a CI workflow and writes
+none, reading git only for the release it pins; and `gate` and `gate-open`,
+which that workflow's steps call, read no plan set - `gate` runs the one
+command its step hands it.
 
 The grammar it implements is specified in references/tracker.md. Where the two
 disagree, the reference wins and this file is the defect.
@@ -23,7 +26,11 @@ Exit codes:
         there without a file every plan set has - without its tracker, only
         where --docs names it, since the search finds no such directory; for
         `unplanned`, git could not be read, or gave no start point; for
-        `flow`, a membership error, or a goal named with no flow file
+        `flow`, a membership error, or a goal named with no flow file; for
+        `pipeline`, a row or target it cannot copy without guessing, two
+        targets' `!` patterns, a broken setup block, or a release it cannot
+        pin; for `gate`, a required gate that is red - an advisory one's red,
+        and nothing to check, exit 0
     2   a command line this script cannot use
     65  more than one plan set found, each one named; name one with --docs
     66  no plan set found, or none at the directory --docs names, so there was
@@ -36,6 +43,9 @@ import datetime
 import io
 import os
 import re
+import shlex
+import shutil
+import subprocess
 import sys
 
 # The anchor rules - what a link inside a plan set may name, and what a link
@@ -1362,9 +1372,20 @@ def _question(ctx, kind, number):
     return True, "", QUESTIONS_FILE if ctx.questions else TRACKER_FILE, ""
 
 
-def _gate_table(tracker_text):
-    """([(gate, scope, runs)], the heading the table sits under) - the table
-    whose header names Gate, Scope and Runs - or ([], None)."""
+class GateRow(object):
+    """One row of the gate table. `gate`, `scope` and `runs` are read as
+    names; `command` and `required` are the cells as written, or '' where the
+    table has no such column."""
+    __slots__ = ("gate", "command", "scope", "runs", "required")
+
+    def __init__(self, gate, command, scope, runs, required):
+        self.gate, self.command, self.scope = gate, command, scope
+        self.runs, self.required = runs, required
+
+
+def gate_rows(tracker_text):
+    """([GateRow], the heading the table sits under) - the table whose header
+    names Gate, Scope and Runs - or ([], None)."""
     heading, fence, lines = None, False, tracker_text.split("\n")
     for k, line in enumerate(lines):
         if line.lstrip().startswith("```"):
@@ -1380,7 +1401,8 @@ def _gate_table(tracker_text):
         head = [c.strip("*` ").lower() for c in _cells(line)]
         if not all(w in head for w in ("gate", "scope", "runs")):
             continue
-        col = dict((w, head.index(w)) for w in ("gate", "scope", "runs"))
+        col = dict((w, head.index(w)) for w in
+                   ("gate", "command", "scope", "runs", "required") if w in head)
         rows = []
         for row in lines[k + 1:]:
             if not row.lstrip().startswith("|"):
@@ -1388,11 +1410,19 @@ def _gate_table(tracker_text):
             cells = _cells(row)
             if all(TABLE_RULE.match(c) for c in cells if c):
                 continue
-            get = dict((w, cells[i].strip("*` ").lower() if i < len(cells) else "")
-                       for w, i in col.items())
-            rows.append((cells[col["gate"]].strip("*` "), get["scope"], get["runs"]))
+            get = dict((w, cells[i] if i < len(cells) else "") for w, i in col.items())
+            rows.append(GateRow(get["gate"].strip("*` "), get.get("command", ""),
+                                get["scope"].strip("*` ").lower(),
+                                get["runs"].strip("*` ").lower(), get.get("required", "")))
         return rows, heading
     return [], None
+
+
+def _gate_table(tracker_text):
+    """([(gate, scope, runs)], the heading the table sits under) - the table
+    whose header names Gate, Scope and Runs - or ([], None)."""
+    rows, heading = gate_rows(tracker_text)
+    return [(r.gate, r.scope, r.runs) for r in rows], heading
 
 
 RESOLVE_KINDS = ("question", "deferral", "gate", "read")
@@ -2691,6 +2721,517 @@ def unplanned_commits(docs, tracker_text):
 
 
 # --------------------------------------------------------------------------
+# CI - the pipeline generator, and the gate runner its workflow calls
+#
+# **The workflow carries the gate table's commands, written in by `pipeline`**,
+# because a checkout without the plan set - a public clone that withholds it -
+# has no table to read when the workflow runs. What it carries is every
+# agent-run, task-scope row and the `doctor` row, in table order. `doctor`
+# reports the workflow stale where those commands and the table's differ, or
+# its push filter and the one the deploy targets give, so the plan stays the
+# one definition of green and the workflow its copy.
+#
+# Each gate runs through `gate`, which reads its command from the step, as the
+# table wrote it, and tells three things apart: a pass, a failure - a command
+# that is not found among them - and *nothing to check*, the code `lint` and
+# `doctor` exit with where there is no plan set, which is neither. A push to a
+# branch a deploy target's Trigger names ends in `gate-open`, which says in the
+# run's summary that the target's deploy gate is open and names the skill that
+# deploys. **The workflow holds no credential and deploys nothing.**
+#
+# Everything it fetches is pinned to what cannot move: each action by its full
+# commit, its version beside it; the runner by a versioned image; Python by an
+# exact minor version; and kraftFlow, where a project's rows name the installed
+# plugin, by the commit its release tag names, looked up when it is printed.
+# Each bump is a reviewed change.
+
+DEPLOYMENT_FILE = "15-DEPLOYMENT.md"
+WORKFLOW_FILE = ".github/workflows/gates.yml"
+WORKFLOW_MARK = "# kf:generated:pipeline"
+SETUP_BEGIN = "# kf:setup:begin"
+SETUP_END = "# kf:setup:end"
+GATE_END = "KF_GATE"
+TARGETS_END = "KF_TARGETS"
+RUNNER_IMAGE = "ubuntu-24.04"
+PYTHON_VERSION = "3.11"
+# (repository, the commit its tag names, the tag) - read with
+# `git ls-remote https://github.com/<repository> refs/tags/<tag>`; both tags are
+# lightweight, so the line names the commit itself.
+CHECKOUT = ("actions/checkout", "3d3c42e5aac5ba805825da76410c181273ba90b1", "v7.0.1")
+SETUP_PYTHON = ("actions/setup-python", "6d4fd22b20465ccc0f7354476588e8df7c9ca0e0", "v7.1.0")
+FETCHED = ".kraftflow"
+PLUGIN_ROOT_VAR = "${CLAUDE_PLUGIN_ROOT}"
+
+CODE_SPANS = re.compile(r"`([^`]+)`")
+CI_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
+TEMPLATE_PLACEHOLDER = re.compile(r"^<[^<>]*>$")
+GATE_STEP = re.compile(r"^\s*python\s+(?:\"[^\"\n]*\"|\S+)\s+gate\s+(\S+)(\s+--advisory)?\s+"
+                       r"<<'" + GATE_END + r"'\s*$")
+# The scripts whose exit 66 means *no plan set here, nothing to check*. Any
+# other command exiting 66 has failed, like any other non-zero code.
+PLAN_CHECK = re.compile(r"(?:^|[\s\"'/\\])(?:tracker|doctor)\.py\b")
+NOT_FOUND = (127, 9009)       # a POSIX shell's *command not found*, and cmd.exe's
+
+
+def _one_command(cell):
+    """The command a Command cell holds - its one code span, where the cell is
+    that span and nothing else - or None."""
+    spans = CODE_SPANS.findall(cell)
+    if len(spans) != 1 or cell.strip() != "`%s`" % spans[0]:
+        return None
+    return spans[0].strip()
+
+
+def ci_gates(tracker_text):
+    """([(gate, command, advisory)], [why]) - what a generated workflow
+    carries: every agent-run, task-scope row and the `doctor` row, in table
+    order. A row it would carry and cannot copy without guessing - a Command
+    cell that is not one command in backticks, or still a template's
+    placeholder - is a reason, and nothing is generated past one."""
+    rows, _ = gate_rows(tracker_text)
+    if not rows:
+        return [], ["the plan set has no gate table - none whose header names Gate, "
+                    "Scope and Runs - so there is nothing to carry"]
+    out, why = [], []
+    for r in rows:
+        if r.command.strip().startswith(("—", "–")):
+            continue                              # `— n/a: ...` runs nothing
+        if not ((r.runs == "agent" and r.scope == "task") or r.gate == "doctor"):
+            continue
+        command = _one_command(r.command)
+        if command is None:
+            why.append("the `%s` row's Command cell is not one command in backticks, "
+                       "so it cannot be copied without guessing" % r.gate)
+        elif TEMPLATE_PLACEHOLDER.match(command):
+            why.append("the `%s` row's command is still the template's placeholder, %s"
+                       % (r.gate, command))
+        elif not CI_NAME.match(r.gate):
+            why.append("the gate name `%s` is not one a workflow step can carry - letters, "
+                       "digits, `.`, `_` and `-`" % r.gate)
+        else:
+            out.append((r.gate, command,
+                        r.required.strip("*` ").lower().startswith("no")))
+    return out, why
+
+
+def trigger_branches(deploy_text):
+    """[(target, [pattern, ...])] - each deploy target whose Trigger cell names
+    branches, as backticked patterns in the form GitHub's branch filter takes,
+    in table order. A cell naming none is left out."""
+    fence, lines = False, deploy_text.split("\n")
+    for k, line in enumerate(lines):
+        if line.lstrip().startswith("```"):
+            fence = not fence
+            continue
+        if fence or not line.lstrip().startswith("|"):
+            continue
+        head = [c.strip("*` ").lower() for c in _cells(line)]
+        if "target" not in head or "trigger" not in head:
+            continue
+        t, g = head.index("target"), head.index("trigger")
+        out = []
+        for row in lines[k + 1:]:
+            if not row.lstrip().startswith("|"):
+                break
+            cells = _cells(row)
+            if all(TABLE_RULE.match(c) for c in cells if c) or g >= len(cells):
+                continue
+            patterns = [p.strip() for p in CODE_SPANS.findall(cells[g])]
+            if patterns:
+                out.append((cells[t].strip("*` "), patterns))
+        return out
+    return []
+
+
+def _opens(patterns):
+    """A Trigger's patterns as a filter reads them: a list opening with `!`
+    gains `**` before it, since GitHub takes no filter of `!` patterns alone."""
+    return (["**"] if patterns and patterns[0].startswith("!") else []) + list(patterns)
+
+
+def push_filter(branches):
+    """(the one `push` branch filter, [why]) matching exactly the branches the
+    targets name: the one list holding a `!` pattern first - with `**` before
+    it where it opens with one - then the lists of plain patterns. GitHub
+    reads the patterns in order, a `!` after a match excluding the branch and
+    a later plain match taking it back, so a second list with a `!` would drop
+    a branch the first names: two refuse, naming both targets."""
+    why = []
+    for target, patterns in branches:
+        if not CI_NAME.match(target):
+            why.append("the deploy target `%s` is not a name a workflow step can carry" % target)
+        for p in patterns:
+            if TEMPLATE_PLACEHOLDER.match(p.lstrip("!")):
+                why.append("the `%s` target's Trigger still holds the template's "
+                           "placeholder, %s" % (target, p))
+    negated = [b for b in branches if any(p.startswith("!") for p in b[1])]
+    if len(negated) > 1:
+        why.append("the Trigger cells of `%s` and `%s` both hold a `!` pattern, and one "
+                   "branch filter cannot hold both exactly - a later list's `!` would "
+                   "drop a branch an earlier one names" % (negated[0][0], negated[1][0]))
+    if why:
+        return [], why
+    out = []
+    for target, patterns in negated:
+        out += _opens(patterns)
+    for target, patterns in branches:
+        if (target, patterns) not in negated:
+            out += patterns
+    return out, []
+
+
+def setup_block(existing):
+    """([the lines between the setup markers], why or None) in a workflow
+    printed before - the project's own steps, kept as they stand - or the
+    empty block's comment where there is none."""
+    lines = existing.split("\n") if existing else []
+    begin = [k for k, l in enumerate(lines) if l.strip().startswith(SETUP_BEGIN)]
+    end = [k for k, l in enumerate(lines) if l.strip().startswith(SETUP_END)]
+    if not begin and not end:
+        return (["      # Your own steps go here: the tools your gate commands need on "
+                 "this runner."], None)
+    if len(begin) != 1 or len(end) != 1 or end[0] < begin[0]:
+        return [], ("its setup block is broken - one `%s` line, then one `%s` line, is "
+                    "what is kept" % (SETUP_BEGIN, SETUP_END))
+    return lines[begin[0] + 1:end[0]], None
+
+
+def _yaml(value):
+    return "'" + value.replace("'", "''") + "'"
+
+
+def _uses(action):
+    return "uses: %s@%s # %s" % action
+
+
+def pipeline_refusals(tracker_text, deploy_text, existing=""):
+    """Every reason the workflow cannot be printed from these tables - each a
+    sentence - or []."""
+    _, why = ci_gates(tracker_text)
+    why += push_filter(trigger_branches(deploy_text))[1]
+    block_why = setup_block(existing)[1]
+    return why + ([block_why] if block_why else [])
+
+
+def pipeline_text(tracker_text, deploy_text, existing="", source=None):
+    """The workflow, as `pipeline` prints it. `source` is None where the
+    repository holds this script - its rows name `scripts/` in its own
+    checkout, so nothing is fetched - else (repository, tag, commit): kraftFlow
+    fetched at the release installed, and `CLAUDE_PLUGIN_ROOT` set to it.
+    Call `pipeline_refusals` first; this assumes it said nothing."""
+    gates, _ = ci_gates(tracker_text)
+    branches = trigger_branches(deploy_text)
+    push, _ = push_filter(branches)
+    block, _ = setup_block(existing)
+    runner = ("python scripts/tracker.py" if source is None
+              else 'python "%s/scripts/tracker.py"' % PLUGIN_ROOT_VAR)
+    out = [
+        WORKFLOW_MARK + " - printed by `tracker.py pipeline` from the gate table and the",
+        "# deploy targets. Regenerate it with that command rather than editing it: `doctor`",
+        "# reports this file stale where its gate steps differ from the gate table's, or its",
+        "# push filter from the one the targets' Trigger cells give. The lines between the",
+        "# two setup markers are yours, printed back as they stand and never compared.",
+        "name: gates",
+        "",
+        "on:",
+        "  pull_request:",
+    ]
+    if push:
+        out += ["  push:", "    branches:"] + ["      - " + _yaml(p) for p in push]
+    out += ["", "permissions:", "  contents: read", "", "jobs:", "  gates:",
+            "    runs-on: " + RUNNER_IMAGE]
+    if source is not None:
+        out += ["    env:",
+                "      CLAUDE_PLUGIN_ROOT: ${{ github.workspace }}/" + FETCHED]
+    out += ["    steps:",
+            "      - " + _uses(CHECKOUT),
+            "        with:",
+            "          persist-credentials: false",
+            "      - " + _uses(SETUP_PYTHON),
+            "        with:",
+            "          python-version: " + _yaml(PYTHON_VERSION)]
+    if source is not None:
+        repository, tag, commit = source
+        out += ["      - name: kraftFlow %s" % tag,
+                "        " + _uses(CHECKOUT),
+                "        with:",
+                "          repository: " + repository,
+                "          ref: %s # %s" % (commit, tag),
+                "          path: " + FETCHED,
+                "          persist-credentials: false"]
+    out += ["      " + SETUP_BEGIN] + block + ["      " + SETUP_END]
+    for name, command, advisory in gates:
+        out += ["      - name: " + name,
+                "        if: ${{ !cancelled() }}",
+                "        run: |",
+                "          %s gate %s%s <<'%s'" % (runner, name,
+                                                  " --advisory" if advisory else "", GATE_END),
+                "          " + command,
+                "          " + GATE_END]
+    if push:
+        out += ["      - name: deploy gates",
+                "        if: ${{ github.event_name == 'push' && success() }}",
+                "        run: |",
+                "          %s gate-open <<'%s'" % (runner, TARGETS_END)]
+        out += ["          " + " ".join([target] + [shlex.quote(p) for p in _opens(patterns)])
+                for target, patterns in branches]
+        out += ["          " + TARGETS_END]
+    return "\n".join(out) + "\n"
+
+
+def is_generated_workflow(text):
+    return any(line.startswith(WORKFLOW_MARK) for line in text.split("\n"))
+
+
+PUSH_PATTERN = re.compile(r"^      - '((?:[^']|'')*)'\s*$")
+
+
+def workflow_push(text):
+    """The `push` branch filter a printed workflow carries, as a list of
+    patterns, or None where it has no `push` trigger."""
+    lines = text.split("\n")
+    for k, line in enumerate(lines):
+        if line.rstrip() != "  push:":
+            continue
+        out = []
+        if k + 1 < len(lines) and lines[k + 1].rstrip() == "    branches:":
+            for row in lines[k + 2:]:
+                m = PUSH_PATTERN.match(row)
+                if not m:
+                    break
+                out.append(m.group(1).replace("''", "'"))
+        return out
+    return None
+
+
+def push_difference(held, wanted):
+    """The first way a workflow's `push` filter differs from the one the
+    targets' Trigger cells give, as a clause, or None. `held` is None where
+    the workflow has no push trigger; `wanted` is empty where no cell names
+    a branch."""
+    if held is None and not wanted:
+        return None
+    if held is None:
+        return ("it has no push trigger, and the deploy targets' Trigger cells name "
+                "branches: %s" % ", ".join("`%s`" % p for p in wanted))
+    if not wanted:
+        return ("its push trigger names %s, and no deploy target's Trigger cell names a "
+                "branch" % ", ".join("`%s`" % p for p in held))
+    if held != wanted:
+        return ("its push filter reads %s where the deploy targets' Trigger cells give %s"
+                % (", ".join("`%s`" % p for p in held), ", ".join("`%s`" % p for p in wanted)))
+    return None
+
+
+def workflow_gates(text):
+    """[(gate, command, advisory)] - the gate steps a printed workflow carries,
+    in order: the command is the line after the step's `gate` call."""
+    lines, out = text.split("\n"), []
+    for k, line in enumerate(lines):
+        m = GATE_STEP.match(line)
+        if m and k + 2 < len(lines) and lines[k + 2].strip() == GATE_END:
+            out.append((m.group(1), lines[k + 1].strip(), bool(m.group(2))))
+    return out
+
+
+def workflow_difference(held, wanted):
+    """The first way a workflow's gates differ from the table's, as a clause,
+    or None where they are the same."""
+    held_by, wanted_by = dict((g[0], g) for g in held), dict((g[0], g) for g in wanted)
+    for name, command, advisory in wanted:
+        if name not in held_by:
+            return "the gate table's `%s` is not in it" % name
+        if held_by[name][1] != command:
+            return "its `%s` runs `%s` where the gate table's row reads `%s`" % (
+                name, held_by[name][1], command)
+        if held_by[name][2] != advisory:
+            return "its `%s` is %s where the gate table's row is %s" % (
+                name, "advisory" if held_by[name][2] else "required",
+                "advisory" if advisory else "required")
+    for name, _command, _advisory in held:
+        if name not in wanted_by:
+            return ("its `%s` is not an agent-run, task-scope row or the `doctor` row "
+                    "of the gate table" % name)
+    if [g[0] for g in held] != [g[0] for g in wanted]:
+        return "its gates run in another order than the gate table's"
+    return None
+
+
+def kraftflow_release(plugin_root, ls_remote=None):
+    """((repository, tag, commit), None), or (None, why): the GitHub
+    repository this plugin's manifest names, the tag of the release it
+    carries - `v` and its version - and the commit that tag names, read with
+    `git ls-remote`, the peeled line first where the tag is annotated."""
+    import json
+    try:
+        with io.open(os.path.join(plugin_root, ".claude-plugin", "plugin.json"),
+                     encoding="utf-8") as fh:
+            manifest = json.load(fh)
+    except (OSError, ValueError):
+        return None, "the plugin's own manifest cannot be read, so there is no release to pin"
+    url = str(manifest.get("repository", ""))
+    m = re.match(r"^https://github\.com/([^/\s]+/[^/\s]+?)(?:\.git)?/?$", url)
+    version = str(manifest.get("version", ""))
+    if not m or not version:
+        return None, ("the plugin's manifest names no GitHub repository and version, so "
+                      "there is no release to pin kraftFlow to")
+    tag = "v" + version
+    lines = (ls_remote or _ls_remote)(url, tag)
+    if lines is None:
+        return None, "git could not read %s's tags, so kraftFlow cannot be pinned" % url
+    found = dict((ref, sha) for sha, ref in (l.split("\t", 1) for l in lines if "\t" in l))
+    commit = found.get("refs/tags/%s^{}" % tag) or found.get("refs/tags/" + tag)
+    if not commit:
+        return None, ("%s carries no tag %s, so kraftFlow cannot be pinned to the release "
+                      "installed - never to a branch, which moves" % (url, tag))
+    return (m.group(1), tag, commit), None
+
+
+def _ls_remote(url, tag):
+    try:
+        proc = subprocess.run(["git", "ls-remote", url, "refs/tags/" + tag,
+                               "refs/tags/%s^{}" % tag],
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              universal_newlines=True, timeout=doctor.GIT_TIMEOUT)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return proc.stdout.split("\n") if proc.returncode == 0 else None
+
+
+def gate_outcome(code, command):
+    """`passed`, `nothing to check`, `unrunnable` or `failed`, from a gate's
+    exit code - 66 is *nothing to check* only from a plan check."""
+    if code == 0:
+        return "passed"
+    if code == EX_NOINPUT and PLAN_CHECK.search(command):
+        return "nothing to check"
+    return "unrunnable" if code in NOT_FOUND else "failed"
+
+
+def fill_plugin_root(command, environ):
+    """(the command with `${CLAUDE_PLUGIN_ROOT}` filled in, None), or
+    (None, why) where it names the variable and the variable is not set."""
+    if PLUGIN_ROOT_VAR not in command:
+        return command, None
+    root = environ.get("CLAUDE_PLUGIN_ROOT", "")
+    if not root:
+        return None, "it names %s, and the variable is not set" % PLUGIN_ROOT_VAR
+    return command.replace(PLUGIN_ROOT_VAR, root), None
+
+
+def _say(environ, kind, title, text):
+    """A line in the run's summary, and an annotation, where GitHub runs this."""
+    summary = environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        try:
+            with io.open(summary, "a", encoding="utf-8") as fh:
+                fh.write("- %s\n" % text)
+        except OSError:
+            pass
+    if kind and environ.get("GITHUB_ACTIONS") == "true":
+        print("::%s title=%s::%s" % (kind, title, text.replace("\n", " ")))
+
+
+def run_gate(name, command, advisory=False, environ=None):
+    """Run one gate's command in a shell - bash where the system is POSIX and
+    has it, as a workflow's own steps run - and report it. Returns the step's
+    exit code: 0 for a pass, for *nothing to check* and for an advisory gate's
+    red; 1 for a required gate's red."""
+    environ = os.environ if environ is None else environ
+    filled, why = fill_plugin_root(command, environ)
+    code = None
+    if filled is not None:
+        shell = shutil.which("bash") if os.name == "posix" else None
+        sys.stdout.flush()
+        try:
+            code = subprocess.run(filled, shell=True, executable=shell,
+                                  env=dict(environ)).returncode
+        except OSError as err:
+            why = "it could not be started: %s" % err
+    outcome = gate_outcome(code, command) if code is not None else "unrunnable"
+    if outcome == "passed":
+        line, kind = "`%s` passed" % name, None
+    elif outcome == "nothing to check":
+        line, kind = ("`%s` has nothing to check - there is no plan set on this checkout, "
+                      "which is neither a pass nor a failure of the change" % name), "notice"
+    else:
+        reason = why or ("its command was not found (exit %d)" % code if outcome == "unrunnable"
+                         else "it exited %d" % code)
+        line = "`%s` is red%s: %s" % (name, " - advisory, so it does not block" if advisory
+                                      else "", reason)
+        kind = "warning" if advisory else "error"
+    print("\ngate %s" % line.replace("`", ""))
+    _say(environ, kind, name, line)
+    return 1 if outcome in ("failed", "unrunnable") and not advisory else 0
+
+
+def filter_regex(pattern):
+    """A branch-filter pattern as a regular expression: `*` any run of
+    characters but `/`, `**` any run at all, `?` and `+` the preceding
+    character zero-or-one and one-or-more times, `[...]` one listed character
+    or range, and `\\` escaping the next character."""
+    out, k = [], 0
+    while k < len(pattern):
+        c = pattern[k]
+        if c == "\\" and k + 1 < len(pattern):
+            out.append(re.escape(pattern[k + 1]))
+            k += 2
+        elif pattern.startswith("**", k):
+            out.append(".*")
+            k += 2
+        elif c == "*":
+            out.append("[^/]*")
+            k += 1
+        elif c in "?+":
+            out.append(c)
+            k += 1
+        elif c == "[" and "]" in pattern[k + 1:]:
+            close = pattern.index("]", k + 1)
+            out.append("[" + re.sub(r"[^A-Za-z0-9-]", "", pattern[k + 1:close]) + "]")
+            k = close + 1
+        else:
+            out.append(re.escape(c))
+            k += 1
+    return re.compile("".join(out) + r"\Z")
+
+
+def branch_taken(branch, patterns):
+    """True where a branch filter, read in order, takes the branch: the last
+    pattern that matches decides, a `!` one excluding it."""
+    taken = False
+    for p in patterns:
+        negated = p.startswith("!")
+        if filter_regex(p[1:] if negated else p).match(branch):
+            taken = not negated
+    return taken
+
+
+def open_gates(lines, branch, commit="", environ=None):
+    """For each `<target> <pattern> ...` line, say whether this push opens the
+    target's deploy gate - in the output and in the run's summary. Returns
+    the targets opened."""
+    environ = os.environ if environ is None else environ
+    opened = []
+    for line in lines:
+        words = shlex.split(line)
+        if not words:
+            continue
+        target, patterns = words[0], words[1:]
+        if branch_taken(branch, patterns):
+            opened.append(target)
+            text = ("the deploy gate of `%s` is open at %s on `%s`: every gate this run "
+                    "carries passed. Run `/kf:deploy %s`, which evaluates the register and "
+                    "`doctor` and asks as the target's Consent cell says - this run deploys "
+                    "nothing" % (target, ("`%s`" % commit[:7]) if commit else "this commit",
+                                 branch, target))
+            print(text.replace("`", ""))
+            _say(environ, "notice", "deploy gate", text)
+    if not opened:
+        print("no deploy target's Trigger names %s, so no deploy gate is open" % branch)
+    return opened
+
+
+# --------------------------------------------------------------------------
 # cli
 
 TRACKER_FILE = "10-PROGRESS-TRACKER.md"
@@ -3216,6 +3757,61 @@ def cmd_theme(args):
     return 0
 
 
+def _same_dir(a, b):
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return False
+
+
+def cmd_pipeline(args):
+    """Print the workflow from the gate table and the deploy targets; never
+    write it. Where the repository is not this plugin's own, kraftFlow is
+    fetched at the release installed, pinned to the commit its tag names."""
+    docs = plan_dir(args)
+    tracker_text, _ = read_plan_set(docs)
+    root = plan_root(docs)
+    deploy_path = os.path.join(docs, DEPLOYMENT_FILE)
+    deploy_text = read(deploy_path) if os.path.isfile(deploy_path) else ""
+    workflow = args.workflow or os.path.join(root, *WORKFLOW_FILE.split("/"))
+    existing = read(workflow) if os.path.isfile(workflow) else ""
+    why = pipeline_refusals(tracker_text, deploy_text, existing)
+    source = None
+    if not why and not _same_dir(os.path.dirname(_HERE), root):
+        source, reason = kraftflow_release(os.path.dirname(_HERE))
+        why = [reason] if reason else []
+    if why:
+        for reason in why:
+            sys.stderr.write("tracker.py: pipeline: %s.\n" % reason)
+        sys.stderr.write("tracker.py: pipeline: nothing printed.\n")
+        return 1
+    sys.stdout.write(pipeline_text(tracker_text, deploy_text, existing, source))
+    return 0
+
+
+def cmd_gate(args):
+    """Run one gate whose command arrives on stdin, as the workflow's step
+    holds it, and report a pass, a failure or nothing to check."""
+    lines = [l.strip() for l in sys.stdin.read().split("\n") if l.strip()]
+    if len(lines) != 1:
+        sys.stderr.write("tracker.py: gate: expected the gate's command as one line on "
+                         "stdin, and read %d.\n" % len(lines))
+        return 2
+    return run_gate(args.name, lines[0], args.advisory)
+
+
+def cmd_gate_open(args):
+    """Say, for each target line on stdin, whether this push opens its deploy
+    gate. Deploys nothing."""
+    branch = args.branch or os.environ.get("GITHUB_REF_NAME", "")
+    if not branch:
+        sys.stderr.write("tracker.py: gate-open: no branch - GITHUB_REF_NAME is not set and "
+                         "--branch names none.\n")
+        return 2
+    open_gates(sys.stdin.read().split("\n"), branch, os.environ.get("GITHUB_SHA", ""))
+    return 0
+
+
 def build_parser():
     p = argparse.ArgumentParser(prog="tracker.py", description=__doc__.split("\n")[0])
     p.add_argument("--docs", default=None,
@@ -3264,13 +3860,30 @@ def build_parser():
     ch.add_argument("--date", default="", help="absolute date to stamp the block with")
     sub.add_parser("unplanned", help="the commits since the start point that cite no task, "
                                      "with the files each touched - what a refresh reads")
+    pl = sub.add_parser("pipeline", help="the CI workflow, printed from the gate table and the "
+                                         "deploy targets - never written")
+    pl.add_argument("--workflow", default=None, metavar="FILE",
+                    help="the workflow printed before, whose setup block is printed back "
+                         "(default: %s beside the plan set)" % WORKFLOW_FILE)
+    ga = sub.add_parser("gate", help="run one gate, its command read from stdin, and report "
+                                     "a pass, a failure or nothing to check - what the "
+                                     "workflow's steps call")
+    ga.add_argument("name", help="the gate's name, as the gate table gives it")
+    ga.add_argument("--advisory", action="store_true",
+                    help="the row is Required: no - a red is reported and does not fail")
+    go = sub.add_parser("gate-open", help="say which deploy targets' gates this push opens, "
+                                          "from `<target> <pattern> ...` lines on stdin - "
+                                          "deploys nothing")
+    go.add_argument("--branch", default=None,
+                    help="the branch pushed (default: GITHUB_REF_NAME)")
     return p
 
 
 COMMANDS = {"lint": cmd_lint, "graph": cmd_graph, "next": cmd_next,
             "impact": cmd_impact, "id": cmd_id, "stats": cmd_stats,
             "chunk": cmd_chunk, "chart": cmd_chart, "theme": cmd_theme,
-            "wave": cmd_wave, "flow": cmd_flow, "unplanned": cmd_unplanned}
+            "wave": cmd_wave, "flow": cmd_flow, "unplanned": cmd_unplanned,
+            "pipeline": cmd_pipeline, "gate": cmd_gate, "gate-open": cmd_gate_open}
 
 
 def main(argv=None):

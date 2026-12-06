@@ -11,7 +11,8 @@ an area claiming `planned` with nothing that checked it, a reader-role that
 breaks its own six-field format, a machine path in anything the repository
 would publish, a goal's flow file whose generated block is stale or whose
 flows cannot reach the goal, a project's CLAUDE.md whose opening sentence names
-a plan directory other than the one read - and, where `--root` has a history of its own, done tasks
+a plan directory other than the one read, a CI workflow `tracker.py pipeline`
+printed whose gate commands or push filter no longer match the plan's - and, where `--root` has a history of its own, done tasks
 against the commits that cite them and each environment's commit against the
 default branch. What those two establish without being a defect is one `info`
 line above the summary, which stays the last line.
@@ -2027,10 +2028,67 @@ def check_plan_hint(docs, root):
     return out
 
 
+# --------------------------------------------------------------------------
+# The CI workflow `tracker.py pipeline` printed.
+#
+# The workflow carries the gate table's commands because a checkout without the
+# plan set has none to read, so it is a copy - and a copy that drifts is a
+# second definition of green, CI passing on commands the table no longer
+# names. **An error, because nothing about a difference is undecidable.** Both
+# generated halves are compared as written: the gate steps - their names, what
+# each runs and whether it is advisory - and the push filter, against the one
+# the deploy targets' Trigger cells give, present or absent. **Only the setup
+# block the project keeps between its markers is never compared.** A workflow
+# nothing printed is not read, and a repository with no workflow has nothing to
+# check.
+
+WORKFLOW_DIR = (".github", "workflows")
+DEPLOYMENT_FILE = "15-DEPLOYMENT.md"
+
+
+def check_workflow(files, root):
+    """Error, once per printed workflow: its gate steps differ from the gate
+    table's agent-run, task-scope rows and its `doctor` row, its push filter
+    from the one the targets' Trigger cells give, or the plan has a row or a
+    target it would carry and cannot copy."""
+    folder = os.path.join(root, *WORKFLOW_DIR)
+    if TRACKER_FILE not in files or not os.path.isdir(folder):
+        return []
+    import tracker                                           # at call time - see above
+    wanted, why, out = None, None, []
+    branches = tracker.trigger_branches(files.get(DEPLOYMENT_FILE, ""))
+    push, push_why = tracker.push_filter(branches)
+    for name in sorted(os.listdir(folder)):
+        if not name.endswith((".yml", ".yaml")):
+            continue
+        try:
+            text = read(os.path.join(folder, name))
+        except (OSError, UnicodeDecodeError):
+            continue
+        if not tracker.is_generated_workflow(text):
+            continue
+        if wanted is None:
+            wanted, why = tracker.ci_gates(files[TRACKER_FILE])
+            why = why + push_why
+        where = "/".join(WORKFLOW_DIR + (name,))
+        if why:
+            out.append(Finding("error", "workflow-stale", where,
+                               "the plan cannot be copied into it: %s — fix the row or the "
+                               "cell, then regenerate it with tracker.py pipeline" % why[0]))
+            continue
+        differs = (tracker.workflow_difference(tracker.workflow_gates(text), wanted)
+                   or tracker.push_difference(tracker.workflow_push(text), push))
+        if differs:
+            out.append(Finding("error", "workflow-stale", where,
+                               "%s — regenerate it with tracker.py pipeline; CI would "
+                               "otherwise run a second definition of green" % differs))
+    return out
+
+
 CHECKS = ("anchors", "forbidden-source", "forbidden-read", "registers",
           "stale-rationale", "authority-unverified", "deferral-tags", "orphans",
           "vocabulary", "roles", "absolute-path", "commits", "drift", "flows",
-          "plan-hint")
+          "plan-hint", "workflow")
 
 
 def run(docs, root, notes=None):
@@ -2054,6 +2112,7 @@ def run(docs, root, notes=None):
     findings += check_roles(files)
     findings += check_flows(files)
     findings += check_plan_hint(docs, root)
+    findings += check_workflow(files, root)
     order = {"error": 0, "warn": 1}
     findings.sort(key=lambda f: (order[f.severity], f.check, f.where or ""))
     return files, findings
@@ -2068,7 +2127,8 @@ def main(argv=None):
     p.add_argument("--root", default=".",
                    help="the repository (default: the current directory)")
     p.add_argument("--strict", action="store_true",
-                   help="fail on warnings too — the CI mode")
+                   help="fail on warnings too — CI runs it only where the gate table's "
+                        "doctor row carries it")
     args = p.parse_args(argv)
 
     notes = []

@@ -138,7 +138,14 @@ blockers named. If more than one chain shares the maximum depth, say how many.>
 
 <!-- The gate NAME is universal; only the Command column is stack-specific. A gate that does not
      apply is listed as "— n/a: <why>", never omitted. An unrunnable gate reports RED, never
-     green — a vacuous pass buys confidence it has not earned. -->
+     green — a vacuous pass buys confidence it has not earned.
+
+     The `doctor` row runs the installed plugin's script, so its command names the variable the
+     plugin's folder fills: the verification and deploy skills write their own folder in its
+     place before they run the row, and the generated CI workflow fetches the release you
+     installed and sets the variable to it. The row carries no strict flag: errors fail and
+     warnings are counted. Write the flag into the cell if you want warnings to fail too —
+     locally and in CI alike, since both run this one cell. -->
 
 | Gate | Command | Scope | Runs | Required |
 |---|---|---|---|---|
@@ -147,6 +154,7 @@ blockers named. If more than one chain shares the maximum depth, say how many.>
 | `lint` | `<command>` | task | agent | yes |
 | `build` | `<command or — n/a: why>` | phase | agent | yes |
 | `contract` | `<command or — n/a: why>` | phase | agent | yes |
+| `doctor` | `python "${CLAUDE_PLUGIN_ROOT}/scripts/doctor.py"` | phase | agent | yes |
 | `e2e` | `<command or — n/a: why>` | phase | <user> | yes |
 | `security` | `<command or — n/a: why>` | milestone | agent | <no — advisory> |
 

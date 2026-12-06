@@ -718,8 +718,8 @@ class TestUpdatingAGoalsFile(unittest.TestCase):
         self.assertIn("the table now reads out of letter order", got["notes"][-1])
 
     def test_a_joined_task_nothing_waits_on_goes_last(self):
-        """The case 10.9's eval holds: nothing waits on 2.2, so it is last,
-        and no note offers re-lettering."""
+        """Nothing waits on 2.2, so it is last, and no note offers
+        re-lettering."""
         got = self.update(tracker_text(BASE), KEPT, ["2.1", "2.2"])
         self.assertEqual(got["rows"][-1], ("C — t", ["2.2"], []))
         self.assertEqual(got["rows"][:2], [("A — first", [], ["1"]), ("B — second", ["2.1"], [])])

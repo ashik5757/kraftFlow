@@ -12,6 +12,72 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **`tracker.py pipeline` prints a GitHub Actions workflow from your plan set**, for you to save
+  under `.github/workflows/`. It carries your gate table's agent-run, task-scope gates and its
+  `doctor` row, copied in as the table writes them, so CI runs exactly what the table calls green
+  — even on a checkout that has no plan set to read. It runs on every pull request, a fork's
+  included, with a read-only token and no secret, and never under `pull_request_target`; on a
+  push, only to the branches your deploy targets name; and it deploys nothing — a push whose
+  gates pass says in the run's summary which target's deploy gate it opened, and names
+  `/kf:deploy`. Every action is pinned by its full commit, the runner by a versioned image and
+  Python by an exact version; where your gate commands use the installed plugin, kraftFlow is
+  fetched at the commit your release's tag names. Your own setup steps go between two markers
+  and are printed back as they stand. It prints and never writes, and where a gate's command
+  cannot be copied without guessing, it refuses and names the row.
+- **`tracker.py gate`, which each workflow step calls**, runs one gate and tells a pass from a
+  failure from *nothing to check* — `lint` or `doctor` on a checkout with no plan set — which it
+  names in the run's summary as neither a pass nor a failure of the change. `tracker.py
+  gate-open` says, after a push, which deploy targets' gates it opened.
+- **`doctor` reports a printed workflow stale**, as an error, where its gate commands differ from
+  the gate table's or its push filter from the branches your deploy targets name, so the copy
+  cannot drift from the plan. Only the setup block is never compared.
+- **A contribution guide, `CONTRIBUTING.md`.** It says how to propose a change — an issue first,
+  for anything past a typo, then a pull request into the newest `dev/v*` branch — that
+  contributions are taken under MIT, inbound as outbound, what to run and what a clone reports,
+  and the rules every change keeps. Its first line tells a coding agent to read it whole. A test
+  holds its commands equal to the CI workflow's, and keeps register ids out of every community
+  file. `README.md` points at it.
+- **A security policy, and templates for issues and pull requests.** `SECURITY.md` asks for
+  vulnerabilities through GitHub's private vulnerability reporting, supports the latest release,
+  and says what is in scope: the two scripts, the preflight page server's listener and the
+  settings templates' deny rules. Issues open from a bug-report or a change-request template,
+  never blank, and the chooser links the security policy; a pull request opens on a template
+  asking for the issue it fixes, what changed and what was run. Each points at the contribution
+  guide rather than repeating it.
+- **A public roadmap, `ROADMAP.md`.** *Next* lists the work accepted from an issue, each item
+  linking its issue — empty for now, and saying the next plan is being written — and *Later* the
+  milestones past 1.0.0, v1.2 and v2. It says what is planned, never in what order, and what
+  1.0.0 promises: the notation stops changing without a migration path. A test holds it equal to
+  the project's own plan. `README.md` points at it.
+
+### Changed
+
+- **The gate-table template and the worked example's table gain a `doctor` row**, which runs the
+  installed plugin's `doctor.py`; `/kf:verify` and `/kf:deploy` fill in the plugin's folder before
+  they run it, and the workflow fetches the release you installed. It carries no strict flag, so
+  warnings are counted and do not fail — in CI as locally, since both run the one cell.
+- **A deploy target's `Trigger` names its branches as backticked patterns**, in GitHub's
+  branch-filter form — `` `release/*` ``, or `` `!main` `` for every branch but `main` — so the
+  workflow runs on exactly those. The worked example's `preview` does, and a push now opens
+  `preview`'s deploy gate rather than publishing it.
+- `/kf:verify` no longer calls itself CI's entry point, nor `doctor --strict` the CI mode: CI
+  runs the gate table's own rows, as written.
+
+### Removed
+
+- **The eval suite, `evals/`, and the tests that checked it.** Its 51 cases ran one turn of a
+  skill each through `claude plugin eval`, and its rung check ran each git rung's deny list in
+  the harness; every run of either was a billed model call. A check a contributor cannot afford
+  to run is no check for a contributor, so every check that remains is free and none calls a
+  model: `claude plugin validate`, the unit tests, and the two scripts' own checks. **The cost is
+  stated rather than hidden:** nothing now runs a skill end to end, so whether a skill fires, asks
+  before writing or leaves the files it promises untouched is no longer checked by a run, and
+  whether a git rung blocks a command rests on the platform's documented matching rules, against
+  which the unit tests still check the settings templates. `.gitignore` drops the suite's results
+  line.
+
 ## [0.4.0] - 2026-12-04
 
 ### Added

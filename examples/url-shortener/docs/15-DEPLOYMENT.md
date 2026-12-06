@@ -52,7 +52,7 @@ reaches a commit — which is one more reason a person reads every diff here.
 | Target | Is | Trigger | Gates required | Creds | Runs | Consent |
 |---|---|---|---|---|---|---|
 | `local` | `build/` served from this machine | manual | `unit`, `lint`, `build` | none | agent | **config** |
-| `preview` | a throwaway site per branch | each push to a branch that is not the default, once its gates are green | all `task` + `phase` gates but `e2e`, which runs against it | token from the environment, **never the repository** | agent | **config** |
+| `preview` | a throwaway site per branch | each push to a branch that is not the default — `!main` — once its gates are green | all `task` + `phase` gates but `e2e`, which runs against it | token from the environment, **never the repository** | agent | **config** |
 | `production` | the real short domain | **manual only** | all required, every scope — `e2e` read from `preview` at the same commit + **every deferral expiring at `first external consumer` closed or accepted** + `doctor` clean | token from a vault | agent | **per deploy, always** |
 | `staging` | — n/a: **`preview` is already production-shaped** — one static host, one map file, the same redirect engine. A third tier would differ from production in nothing that could fail, and a tier that cannot fail differently cannot catch anything. | — | — | — | — |
 
@@ -116,17 +116,26 @@ diffs of source and generated output is not source.
 ## 6. CI/CD {#ci-cd}
 
 **The pipeline is generated from the two tables above**, so there is no second place where
-*green* or *deployable* is defined.
+*green* or *deployable* is defined. It carries the gate table's agent-run, task-scope rows and its
+`doctor` row — `unit`, `lint`, `build` and `doctor` — and `doctor` reports the workflow stale the
+day its commands and the table's differ, or its push filter and `preview`'s `!main`.
 
 ```
-on push   →  verify --all
-  ↳ preview's gates green + branch is not the default  →  publish preview
-  ↳ preview published                                  →  e2e awaits your run against it
-  ↳ production                                         →  never automatic; opens a request, waits
+every pull request                   →  unit · lint · build · doctor, read-only, no secret
+push to a branch but main (`!main`)  →  the same gates
+  ↳ green                            →  the run's summary: preview's deploy gate is open — /kf:deploy preview
+  ↳ preview published                →  e2e awaits your run against it
+production                           →  never automatic; manual only, and it asks every time
 ```
 
-> **A CI file that re-declares `go test ./...` is a second source of truth, and it will drift
-> from the gate table within a month.** The pipeline calls `verify --all` and nothing else.
+**A green push opens `preview`'s gate; it never publishes.** The workflow holds no host token and
+deploys nothing — `/kf:deploy preview` publishes, under `preview`'s `config` consent, with the
+token from the environment it runs in. **The Go toolchain and the linter are this project's to
+install on the runner**, in the workflow's setup block, which regeneration keeps as written.
+
+> **A CI file that re-declares `go test ./...` by hand is a second source of truth, and it will
+> drift from the gate table within a month.** This one is printed from the table and checked
+> against it.
 
 ---
 

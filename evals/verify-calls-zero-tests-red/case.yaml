@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: verify-calls-zero-tests-red
-context:
-  scaffold_script: setup.sh
