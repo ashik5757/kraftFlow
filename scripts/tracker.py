@@ -2086,8 +2086,10 @@ def takes_cell(ids, phases):
 # the date, so `### last Tuesday — ...` did not match AT ALL and was silently
 # skipped: the lint whose whole job is "a heading chart cannot read is a
 # heading chart would skip" was doing the skipping itself.
+# The date is read within its own line. Read across a line break, a heading
+# with no dash ran on to the next entry's, and the finding named that date.
 CHANGELOG_HEADING = re.compile(
-    r"^### (?P<date>[^—]+?) — (?P<ids>.*?) done:", re.M)
+    r"^### (?P<date>[^—\n]+?) — (?P<ids>.*?) done:", re.M)
 ABSOLUTE_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 ID_IN_HEADING = re.compile(r"\b(\d+\.\d+)\b")
 RANGE_IN_HEADING = re.compile(r"(\d+\.\d+)\s*→\s*(\d+\.\d+)")
@@ -2149,13 +2151,27 @@ def parse_changelog(tracker_text):
 
 
 def lint_changelog(tracker_text, known_ids):
-    """A heading `chart` cannot read is a heading `chart` would silently skip."""
+    """A heading `chart` cannot read is a heading `chart` would silently skip.
+
+    Every entry opens with its date, whatever it records - tasks closed, an
+    amendment applied, a phase planned, or anything else a reader finds by its
+    heading - so the date is checked on every heading, once, within its own
+    line. An empty date was never read as an entry at all, and so passed."""
     out = []
+    if re.search(r"^## Changelog", tracker_text, re.M):
+        section = _changelog(tracker_text)
+        for m in ENTRY_HEADING.finditer(section):
+            date = m.group("date").strip()
+            if not date:
+                line = section[m.start():].split("\n", 1)[0]
+                out.append(Finding("error", "changelog-date", line[4:44].strip(),
+                                   "no date before the dash — an entry is dated by its "
+                                   "heading, and one with none is unplottable"))
+            elif not ABSOLUTE_DATE.match(date):
+                out.append(Finding("error", "changelog-date", date,
+                                   "not an absolute YYYY-MM-DD date — a relative date is "
+                                   "unreadable within the month and unplottable forever"))
     for date, raw, ids in parse_changelog(tracker_text):
-        if not ABSOLUTE_DATE.match(date.strip()):
-            out.append(Finding("error", "changelog-date", date,
-                               "not an absolute YYYY-MM-DD date — a relative date is "
-                               "unreadable within the month and unplottable forever"))
         concrete = [i for i in ids if i != "…"]
         if not concrete:
             out.append(Finding("error", "changelog-ids", date,

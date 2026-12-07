@@ -449,7 +449,7 @@ Newest at top, one entry per chunk, at the bottom of the tracker.
 
 | Rule | Why it is enforced |
 |---|---|
-| **The date is absolute** (`YYYY-MM-DD`) | The burn-up chart reconstructs its series from these headings. A relative date cannot be parsed, and an unparseable heading silently drops a step from the chart. |
+| **The date is absolute** (`YYYY-MM-DD`), **on every entry's heading** | The burn-up chart reconstructs its series from these headings. A relative date cannot be parsed, and an unparseable heading silently drops a step from the chart. A missing or empty date is no better: every entry is found by its heading, whatever it records, so `lint` reads each heading's date within its own line. |
 | **The ids resolve** to real tasks | Same reason, and it catches a typo that would otherwise orphan the entry. |
 | **Every entry ends in a `Checks:` line with real numbers** | "All green" is unfalsifiable. `1281 passed (17 new)` is a claim that can be wrong. |
 | **Bullets are claims with reasons**, not a diff summary | The diff is already in the repository. The changelog's job is the *why*, and the ripple nobody would have predicted. |
@@ -573,7 +573,7 @@ Every mechanical rule above is checkable, and these are the failures:
 | A `Read:` link whose anchor does not exist — inside the plan set an explicit `{#id}` or a heading; in a file outside it, which ships, only the slug GitHub renders for a heading, where a reader's click lands | a task that cannot be picked up as written |
 | A glyph outside the declared set, or one glyph meaning two states | a tracker the parser silently misreads |
 | **Two themes present in one tracker** | a half-converted file — the most dangerous state, because most of it parses |
-| A changelog heading with a relative date or an unresolvable id | a chart that silently omits a step |
+| A changelog heading whose date is missing, empty or not an absolute `YYYY-MM-DD` — any entry's, read within its own line — or a closing heading naming an id that does not resolve | a chart that silently omits a step, and an entry nothing can date |
 | An `A-<n> applied` naming no amendment record, or a record without a blend table with at least one row | a scope step the chart cannot draw — the application is there and nothing says what it moved |
 | An amendment applied in two entries | a scope step drawn at the first and expected at the second |
 | A `done` box whose gate record shows a required gate unrun | a vacuous pass |

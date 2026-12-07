@@ -19,6 +19,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   way could follow its own procedure. Install from the marketplace, or load a clone with
   `claude --plugin-dir`.
 
+### Fixed
+
+- **`tracker.py lint` checks the date on every changelog heading, within its own line.** A
+  heading whose date was left out — `### — **1.1** done: …` — was never read as an entry, so it
+  passed `lint` and `chart` drew no point for it; an amendment's or a planned phase's heading had
+  no date check at all, though `chart` steps the scope at each; and a closing heading with no date
+  and no dash was read on into the next entry's, so the error named that entry's date. Every
+  heading in a changelog now opens with an absolute `YYYY-MM-DD` date, or `lint` fails it there,
+  once.
+
 ## [0.5.0] - 2026-12-06
 
 ### Added
