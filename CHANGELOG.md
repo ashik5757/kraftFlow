@@ -12,6 +12,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **The notation stops changing without a migration path.** From this release on, a change to
+  the task line, the glyph declaration, the register prefixes or the file numbering is
+  backward-compatible with the plans already written in it, or ships with a conversion. Until
+  now any of them could change shape between releases.
+
 ### Removed
 
 - **The skills-CLI install, `npx skills add`, from the README.** It copied each skill's
