@@ -1,10 +1,10 @@
-"""Tests for a goal's flows: `tracker.py flow` (10.4) and doctor's flow checks (10.5).
+"""Tests for a goal's flows: `tracker.py flow` and doctor's flow checks.
 
 The generator reads a flow file's authored half - the goal, its targets and
 the table of what each flow takes - and prints the generated half; it never
-writes. Every member is laid out as though nothing were done (D-148), so a box
+writes. Every member is laid out as though nothing were done, so a box
 flipping changes a done mark and never the structure, and doctor's stale check
-compares structure with the one generator, imported at call time (D-149).
+compares structure with the one generator, imported at call time.
 """
 
 import os
@@ -141,7 +141,7 @@ def snapshot(root):
 
 
 # --------------------------------------------------------------------------
-# 10.4 - tracker.py flow
+# tracker.py flow
 
 class TestTheAuthoredHalf(unittest.TestCase):
     """The header and the table of what each flow takes, read and never written."""
@@ -603,7 +603,7 @@ class TestTheFlowCommand(unittest.TestCase):
         self.assertEqual(snapshot(self.root), before)
 
     def test_neither_a_goal_nor_targets_is_a_usage_error(self):
-        """Both together brought a usage error until D-197; now they update
+        """Both together were once a usage error; now they update
         the goal's file - TestUpdatingAGoalsFile holds what that prints."""
         self.assertEqual(run(TRACKER_SCRIPT, self.root, "flow")[0], 2)
         self.assertEqual(run(TRACKER_SCRIPT, self.root, "flow", "ship", "--targets", "2.1")[0], 0)
@@ -688,9 +688,9 @@ KEPT = [("A — first", "phase 1"), ("B — second", "2.1")]
 
 
 class TestUpdatingAGoalsFile(unittest.TestCase):
-    """`flow <file> --targets <ids>` (D-197): the person's rows kept, what left
+    """`flow <file> --targets <ids>`: the person's rows kept, what left
     struck, and each task that joined placed before the first flow that waits
-    on it - never appended after a flow that needs it (Q14)."""
+    on it - never appended after a flow that needs it."""
 
     def update(self, text, rows, targets, file_targets="2.1"):
         tasks = tasks_of(text)
@@ -851,7 +851,7 @@ class TestThisRepositorysProposal(unittest.TestCase):
 
 
 # --------------------------------------------------------------------------
-# 10.5 - doctor's flow checks
+# doctor's flow checks
 
 def written(flow, text, **extra):
     """A plan set as doctor collects it, the flow file carrying a block

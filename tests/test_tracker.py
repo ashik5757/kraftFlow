@@ -1719,7 +1719,7 @@ class TestThisRepositorysChartIsUnchanged(unittest.TestCase):
         self.assertEqual(tracker.commit_dates(tracker.plan_root(EXAMPLE_PLAN_SET)), {})
 
 
-# -- unplanned: the work a refresh reads (2.30, D-145) ------------------------
+# -- unplanned: the work a refresh reads --------------------------------------
 #
 # Proved on throwaway repositories, as the chart's dating is. Every commit
 # changes real files, since what a commit touched is half of what is listed,
