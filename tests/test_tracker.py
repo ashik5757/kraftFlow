@@ -484,6 +484,41 @@ class TestChangelogAndChart(unittest.TestCase):
         found = tracker.lint_changelog(bad, {"1.1", "1.2", "1.3"})
         self.assertEqual([f.rule for f in found], ["changelog-ids"])
 
+    def test_an_empty_date_fails(self):
+        """`### — …` has a dash and nothing before it. It was never read as an
+        entry at all, so `lint` passed it and `chart` dropped its point."""
+        bad = CHANGELOG.replace("### 2026-02-02 — ", "### — ")
+        found = tracker.lint_changelog(bad, {"1.1", "1.2", "1.3"})
+        self.assertEqual([f.rule for f in found], ["changelog-date"])
+
+    def test_a_missing_date_is_read_within_its_own_line(self):
+        """No date and no dash: the heading is reported where it stands, once,
+        and never by the date of the entry below it."""
+        bad = CHANGELOG.replace("### 2026-02-02 — **1.3** done", "### **1.3** done")
+        found = tracker.lint_changelog(bad, {"1.1", "1.2", "1.3"})
+        self.assertEqual([(f.rule, f.where) for f in found],
+                         [("changelog-date", "**1.3** done: the third")])
+
+    def test_every_entry_opens_with_its_date_not_only_a_closing_one(self):
+        """An amendment's application, a phase planned and every other entry
+        are read by their heading too, so each date is checked as a closing
+        heading's is - once per heading, whatever the entry records."""
+        for heading in ("### — **A-1 applied**: the blend",
+                        "### last week — **A-1 applied**: the blend",
+                        "### — **Phase 2 planned**: a phase",
+                        "### yesterday — **Phase 2 planned**: a phase",
+                        "### — **Refreshed** through `abc1234`: caught up"):
+            with self.subTest(heading=heading):
+                text = CHANGELOG.replace("## Changelog\n", "## Changelog\n\n%s\n" % heading)
+                found = tracker.lint_changelog(text, {"1.1", "1.2", "1.3"})
+                self.assertEqual([f.rule for f in found], ["changelog-date"])
+
+    def test_without_a_changelog_no_heading_is_read_as_an_entry(self):
+        """A tracker with no `## Changelog` has no entry to date - its other
+        level-three headings are sections, never undated entries."""
+        text = tracker_text("- [ ] **1.1** a.", "  - **Deps:** —", "", "### Gate table", "")
+        self.assertEqual(tracker.lint_changelog(text, {"1.1"}), [])
+
     def test_the_three_series_are_cumulative(self):
         rows = tracker.series(self.tasks, CHANGELOG)
         self.assertEqual([r["done"] for r in rows], [2, 3])
@@ -1684,7 +1719,7 @@ class TestThisRepositorysChartIsUnchanged(unittest.TestCase):
         self.assertEqual(tracker.commit_dates(tracker.plan_root(EXAMPLE_PLAN_SET)), {})
 
 
-# -- unplanned: the work a refresh reads (2.30, D-145) ------------------------
+# -- unplanned: the work a refresh reads --------------------------------------
 #
 # Proved on throwaway repositories, as the chart's dating is. Every commit
 # changes real files, since what a commit touched is half of what is listed,

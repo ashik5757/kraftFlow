@@ -108,7 +108,7 @@ not its program. On Windows, type `python` where these say `python3`.
 
 ## Install
 
-One repository, three ways in.
+One repository, two ways in.
 
 **1. From the marketplace** — installed, and there in every session:
 
@@ -128,13 +128,6 @@ claude --plugin-dir <path-to-clone>
 ```
 
 A clone is also where the scripts run from, as in the walk-through above.
-
-**3. With the skills CLI** — installs the skills into the current project; `-g` puts them in
-every project, and `-a claude-code` picks the agent:
-
-```
-npx skills add ashik5757/kraftFlow
-```
 
 ---
 
@@ -185,8 +178,7 @@ show.
 | `/kf:method` | The standing discipline — four rules for all work in a planned repository, not only work done through a skill |
 
 **Requirements.** Claude Code. Python 3 only for the three optional scripts, and so for the
-preflight page, `/kf:preflight --ui` — standard library, nothing to install. Node.js only for the
-skills-CLI install.
+preflight page, `/kf:preflight --ui` — standard library, nothing to install.
 
 **Roadmap.** [`ROADMAP.md`](ROADMAP.md) — the work accepted from issues, and the milestones past
 1.0.0.
