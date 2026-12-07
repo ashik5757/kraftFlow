@@ -12,6 +12,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-07
+
 ### Changed
 
 - **The notation stops changing without a migration path.** From this release on, a change to
@@ -593,7 +595,8 @@ two side by side.**
      reference, `references/patterns.md`; that day it was rewritten in a reader's terms and
      completed to what ships. -->
 
-[Unreleased]: https://github.com/ashik5757/kraftFlow/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/ashik5757/kraftFlow/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/ashik5757/kraftFlow/compare/v0.5.0...v1.0.0
 [0.5.0]: https://github.com/ashik5757/kraftFlow/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/ashik5757/kraftFlow/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/ashik5757/kraftFlow/compare/v0.2.0...v0.3.0
