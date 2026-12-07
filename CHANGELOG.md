@@ -12,6 +12,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Removed
+
+- **The skills-CLI install, `npx skills add`, from the README.** It copied each skill's
+  instructions without the references and scripts every skill reads, so no skill installed that
+  way could follow its own procedure. Install from the marketplace, or load a clone with
+  `claude --plugin-dir`.
+
 ## [0.5.0] - 2026-12-06
 
 ### Added
