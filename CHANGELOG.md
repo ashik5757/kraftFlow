@@ -19,6 +19,15 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   up to 560 px. At a laptop's width it is as wide as before, so two drawn cards still sit side by
   side.
 
+### Fixed
+
+- **A changelog entry that quotes the changelog's own heading no longer hides the entries above
+  it.** The tracker's changelog was read from the last `## Changelog` anywhere in the file, so an
+  entry mentioning that heading cut off every newer entry: `chart` dropped their points and drew
+  their amendments as applied from the start, `lint` stopped checking their dates and ids, and
+  `unplanned` could miss the newest refresh. The changelog is now read from its heading's own
+  line.
+
 ## [1.0.0] - 2026-12-07
 
 ### Changed
