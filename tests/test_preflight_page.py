@@ -90,6 +90,38 @@ def narrow(style):
     return match.group(1) if match else ""
 
 
+def css_length(expr, window):
+    """A CSS length in px, in a window `window` px wide: px, vw and rem, a sum
+    or a difference of those, and min(), max() and clamp() of any of them."""
+    expr = expr.strip()
+    call = re.fullmatch(r"(min|max|clamp)\((.*)\)", expr, re.S)
+    if call:
+        args, depth, start, inner = [], 0, 0, call.group(2)
+        for at, char in enumerate(inner):
+            depth += {"(": 1, ")": -1}.get(char, 0)
+            if char == "," and depth == 0:
+                args.append(inner[start:at])
+                start = at + 1
+        values = [css_length(arg, window) for arg in args + [inner[start:]]]
+        if call.group(1) == "clamp":
+            low, middle, high = values
+            return max(low, min(middle, high))
+        return min(values) if call.group(1) == "min" else max(values)
+    parts = re.split(r"\s+([-+])\s+", expr)
+    total = 0.0
+    for sign, term in zip(["+"] + parts[1::2], parts[0::2]):
+        number, unit = re.fullmatch(r"(-?[\d.]+)(px|vw|rem)", term).groups()
+        value = float(number) * {"px": 1, "vw": window / 100.0, "rem": ROOT_FONT}[unit]
+        total += value if sign == "+" else -value
+    return total
+
+
+# The root font size the page leaves at the browser's default, and the width
+# a classic scrollbar takes from a panel that scrolls, as Windows draws one.
+ROOT_FONT = 16
+SCROLLBAR = 17
+
+
 def colour_sets():
     """The look's two sets of colour variables: the light one on :root, and
     the dark one on :root under prefers-color-scheme: dark."""
@@ -271,6 +303,29 @@ class PageFileTest(unittest.TestCase):
         self.assertIn("overflow-wrap: anywhere", rule(style, "body"))
         self.assertIn("min-width: 0", rule(style, "fieldset"))
         self.assertIn("max-width: 100%", rule(style, ".card-drawing svg"))
+
+    def test_the_thread_widens_on_a_wide_window_and_two_drawn_cards_still_fit(self):
+        style = block("style")[0]
+        wide = style.replace(narrow(style), "")
+
+        def width(selector):
+            return re.search(r"(?:^|;)\s*width:\s*([^;]+);", rule(wide, selector)).group(1)
+        menu, thread = width(".menu"), width(".thread")
+        side = re.search(r"padding:\s*\S+\s+(clamp\([^)]*\))", rule(wide, ".middle")).group(1)
+        most = float(re.search(r"max-width:\s*([\d.]+)px", rule(wide, ".middle > *")).group(1))
+        card = css_length(re.search(r"minmax\(min\(100%, ([\d.]+rem)\)",
+                                    rule(wide, ".cards.drawn-cards")).group(1), 0)
+        gap = float(re.search(r"gap:\s*([\d.]+)px", rule(wide, ".cards")).group(1))
+        # Two drawn cards side by side in the middle, from a laptop's width up.
+        for window in range(1280, 2561, 2):
+            room = (window - css_length(menu, window) - css_length(thread, window)
+                    - 2 * css_length(side, window) - SCROLLBAR)
+            self.assertGreaterEqual(min(room, most), 2 * card + gap,
+                                    "two drawn cards do not fit at %d px" % window)
+        # The thread takes the room a wide window has, up to 560 px.
+        self.assertEqual(css_length(thread, 1280), css_length("clamp(288px, 26vw, 380px)", 1280))
+        self.assertGreater(css_length(thread, 1440), 380)
+        self.assertEqual(css_length(thread, 1920), 560)
 
     def test_every_option_is_a_card_picked_through_a_radio_button_or_a_checkbox(self):
         script = block("script")[0]

@@ -12,6 +12,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **The preflight page's thread widens on a wide window.** It stopped at 380 px however wide the
+  window, and the room past that went to empty margins beside the call; it now takes that room,
+  up to 560 px. At a laptop's width it is as wide as before, so two drawn cards still sit side by
+  side.
+
 ## [1.0.0] - 2026-12-07
 
 ### Changed
