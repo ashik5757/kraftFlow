@@ -116,10 +116,8 @@ def css_length(expr, window):
     return total
 
 
-# The root font size the page leaves at the browser's default, and the width
-# a classic scrollbar takes from a panel that scrolls, as Windows draws one.
+# The root font size the page leaves at the browser's default.
 ROOT_FONT = 16
-SCROLLBAR = 17
 
 
 def colour_sets():
@@ -304,28 +302,29 @@ class PageFileTest(unittest.TestCase):
         self.assertIn("min-width: 0", rule(style, "fieldset"))
         self.assertIn("max-width: 100%", rule(style, ".card-drawing svg"))
 
-    def test_the_thread_widens_on_a_wide_window_and_two_drawn_cards_still_fit(self):
+    def test_the_thread_widens_on_a_wide_window(self):
+        """As wide as before at a laptop's width, then taking the room a wide
+        window has, up to 560 px and never past it."""
         style = block("style")[0]
         wide = style.replace(narrow(style), "")
-
-        def width(selector):
-            return re.search(r"(?:^|;)\s*width:\s*([^;]+);", rule(wide, selector)).group(1)
-        menu, thread = width(".menu"), width(".thread")
-        side = re.search(r"padding:\s*\S+\s+(clamp\([^)]*\))", rule(wide, ".middle")).group(1)
-        most = float(re.search(r"max-width:\s*([\d.]+)px", rule(wide, ".middle > *")).group(1))
-        card = css_length(re.search(r"minmax\(min\(100%, ([\d.]+rem)\)",
-                                    rule(wide, ".cards.drawn-cards")).group(1), 0)
-        gap = float(re.search(r"gap:\s*([\d.]+)px", rule(wide, ".cards")).group(1))
-        # Two drawn cards side by side in the middle, from a laptop's width up.
-        for window in range(1280, 2561, 2):
-            room = (window - css_length(menu, window) - css_length(thread, window)
-                    - 2 * css_length(side, window) - SCROLLBAR)
-            self.assertGreaterEqual(min(room, most), 2 * card + gap,
-                                    "two drawn cards do not fit at %d px" % window)
-        # The thread takes the room a wide window has, up to 560 px.
+        thread = re.search(r"(?:^|;)\s*width:\s*([^;]+);", rule(wide, ".thread")).group(1)
         self.assertEqual(css_length(thread, 1280), css_length("clamp(288px, 26vw, 380px)", 1280))
         self.assertGreater(css_length(thread, 1440), 380)
         self.assertEqual(css_length(thread, 1920), 560)
+        self.assertEqual(max(css_length(thread, w) for w in range(1280, 3841, 2)), 560)
+
+    def test_a_calls_cards_run_top_to_bottom_at_every_width(self):
+        """One card to a row, drawn or not: every rule for the cards, wide or
+        narrow, lays them in a single column, and none fills a row with more."""
+        style = re.sub(r"/\*.*?\*/", "", block("style")[0], flags=re.S)
+        found = re.findall(r"([^{}]*\.cards\b[^{}]*)\{([^{}]*)\}", style)
+        self.assertTrue(found, "no rule for the cards")
+        for selectors, body in found:
+            columns = re.search(r"grid-template-columns:\s*([^;]+);", body)
+            if columns:
+                self.assertEqual(columns.group(1).strip(), "minmax(0, 1fr)", selectors.strip())
+            self.assertNotRegex(body, r"auto-(fill|fit)|columns:\s*\d", selectors.strip())
+        self.assertIn("grid-template-columns: minmax(0, 1fr)", rule(style, ".cards"))
 
     def test_every_option_is_a_card_picked_through_a_radio_button_or_a_checkbox(self):
         script = block("script")[0]

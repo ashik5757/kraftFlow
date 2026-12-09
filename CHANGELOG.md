@@ -16,8 +16,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **The preflight page's thread widens on a wide window.** It stopped at 380 px however wide the
   window, and the room past that went to empty margins beside the call; it now takes that room,
-  up to 560 px. At a laptop's width it is as wide as before, so two drawn cards still sit side by
-  side.
+  up to 560 px. At a laptop's width it is as wide as before.
+- **A call's options run top to bottom on the preflight page.** Its cards sat in a grid, two or
+  three to a row, read left to right and then down; they now stack one to a row at every width,
+  drawn or not, a drawn card's picture still under its text.
 
 ### Fixed
 
