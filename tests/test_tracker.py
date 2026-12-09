@@ -377,8 +377,15 @@ CHANGELOG = tracker_text(
     "",
 )
 
+# The older entry quotes the changelog's own heading, as an entry describing the
+# reader would, so the newer entry sits above the quotation.
+QUOTED = CHANGELOG.replace(
+    "### 2026-01-01 — **1.1 + 1.2** done: the first two\n",
+    "### 2026-01-01 — **1.1 + 1.2** done: the first two\n\n"
+    "- The log is read from the `## Changelog` heading down.\n")
 
-A1_TABLE = ("| Added | Amended | Cancelled | Superseded |\n|---|---|---|---|\n"
+
+A1_TABLE =("| Added | Amended | Cancelled | Superseded |\n|---|---|---|---|\n"
             "| 1.4 | — | — | — |\n")
 
 AMENDED = tracker_text(
@@ -518,6 +525,38 @@ class TestChangelogAndChart(unittest.TestCase):
         level-three headings are sections, never undated entries."""
         text = tracker_text("- [ ] **1.1** a.", "  - **Deps:** —", "", "### Gate table", "")
         self.assertEqual(tracker.lint_changelog(text, {"1.1"}), [])
+
+    def test_an_entry_quoting_the_heading_hides_no_entry_above_it(self):
+        """The log was read from the *last* `## Changelog` anywhere, so an entry
+        quoting the heading hid every entry above it - from `chart` too. It is
+        read from the heading's own line, with its anchor or without."""
+        for heading in ("## Changelog\n", "## Changelog {#changelog}\n"):
+            with self.subTest(heading=heading):
+                text = QUOTED.replace("## Changelog\n", heading, 1)
+                self.assertEqual([e[0] for e in tracker.parse_changelog(text)],
+                                 ["2026-01-01", "2026-02-02"])
+                self.assertEqual([p["date"] for p in tracker.changelog_points(text)],
+                                 ["2026-01-01", "2026-02-02"])
+
+    def test_lint_reads_the_entries_above_a_quotation_of_the_heading(self):
+        bad = QUOTED.replace("### 2026-02-02", "### last Tuesday")
+        found = tracker.lint_changelog(bad, {"1.1", "1.2", "1.3"})
+        self.assertEqual([f.rule for f in found], ["changelog-date"])
+
+    def test_a_refresh_above_a_quotation_of_the_heading_is_the_newest(self):
+        text = QUOTED.replace("## Changelog\n", "## Changelog\n\n"
+                              "### 2026-03-03 — **Refreshed** through `abc1234`: caught up\n")
+        self.assertEqual(tracker.last_refreshed(text), "abc1234")
+
+    def test_a_quotation_at_the_start_of_a_line_moves_nothing(self):
+        """In a code block an entry may quote the heading at a line's start; the
+        log still begins at the first such line, the heading itself."""
+        fenced = CHANGELOG.replace(
+            "### 2026-01-01 — **1.1 + 1.2** done: the first two\n",
+            "### 2026-01-01 — **1.1 + 1.2** done: the first two\n\n"
+            "```markdown\n## Changelog\n```\n")
+        self.assertEqual([e[0] for e in tracker.parse_changelog(fenced)],
+                         ["2026-01-01", "2026-02-02"])
 
     def test_the_three_series_are_cumulative(self):
         rows = tracker.series(self.tasks, CHANGELOG)

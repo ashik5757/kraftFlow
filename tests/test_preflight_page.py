@@ -90,6 +90,36 @@ def narrow(style):
     return match.group(1) if match else ""
 
 
+def css_length(expr, window):
+    """A CSS length in px, in a window `window` px wide: px, vw and rem, a sum
+    or a difference of those, and min(), max() and clamp() of any of them."""
+    expr = expr.strip()
+    call = re.fullmatch(r"(min|max|clamp)\((.*)\)", expr, re.S)
+    if call:
+        args, depth, start, inner = [], 0, 0, call.group(2)
+        for at, char in enumerate(inner):
+            depth += {"(": 1, ")": -1}.get(char, 0)
+            if char == "," and depth == 0:
+                args.append(inner[start:at])
+                start = at + 1
+        values = [css_length(arg, window) for arg in args + [inner[start:]]]
+        if call.group(1) == "clamp":
+            low, middle, high = values
+            return max(low, min(middle, high))
+        return min(values) if call.group(1) == "min" else max(values)
+    parts = re.split(r"\s+([-+])\s+", expr)
+    total = 0.0
+    for sign, term in zip(["+"] + parts[1::2], parts[0::2]):
+        number, unit = re.fullmatch(r"(-?[\d.]+)(px|vw|rem)", term).groups()
+        value = float(number) * {"px": 1, "vw": window / 100.0, "rem": ROOT_FONT}[unit]
+        total += value if sign == "+" else -value
+    return total
+
+
+# The root font size the page leaves at the browser's default.
+ROOT_FONT = 16
+
+
 def colour_sets():
     """The look's two sets of colour variables: the light one on :root, and
     the dark one on :root under prefers-color-scheme: dark."""
@@ -271,6 +301,30 @@ class PageFileTest(unittest.TestCase):
         self.assertIn("overflow-wrap: anywhere", rule(style, "body"))
         self.assertIn("min-width: 0", rule(style, "fieldset"))
         self.assertIn("max-width: 100%", rule(style, ".card-drawing svg"))
+
+    def test_the_thread_widens_on_a_wide_window(self):
+        """As wide as before at a laptop's width, then taking the room a wide
+        window has, up to 560 px and never past it."""
+        style = block("style")[0]
+        wide = style.replace(narrow(style), "")
+        thread = re.search(r"(?:^|;)\s*width:\s*([^;]+);", rule(wide, ".thread")).group(1)
+        self.assertEqual(css_length(thread, 1280), css_length("clamp(288px, 26vw, 380px)", 1280))
+        self.assertGreater(css_length(thread, 1440), 380)
+        self.assertEqual(css_length(thread, 1920), 560)
+        self.assertEqual(max(css_length(thread, w) for w in range(1280, 3841, 2)), 560)
+
+    def test_a_calls_cards_run_top_to_bottom_at_every_width(self):
+        """One card to a row, drawn or not: every rule for the cards, wide or
+        narrow, lays them in a single column, and none fills a row with more."""
+        style = re.sub(r"/\*.*?\*/", "", block("style")[0], flags=re.S)
+        found = re.findall(r"([^{}]*\.cards\b[^{}]*)\{([^{}]*)\}", style)
+        self.assertTrue(found, "no rule for the cards")
+        for selectors, body in found:
+            columns = re.search(r"grid-template-columns:\s*([^;]+);", body)
+            if columns:
+                self.assertEqual(columns.group(1).strip(), "minmax(0, 1fr)", selectors.strip())
+            self.assertNotRegex(body, r"auto-(fill|fit)|columns:\s*\d", selectors.strip())
+        self.assertIn("grid-template-columns: minmax(0, 1fr)", rule(style, ".cards"))
 
     def test_every_option_is_a_card_picked_through_a_radio_button_or_a_checkbox(self):
         script = block("script")[0]
