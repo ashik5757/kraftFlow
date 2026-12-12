@@ -251,11 +251,14 @@ through the picker as it would have; nothing is refused.
 |---|---|---|
 | **the page** | the browser view of one preflight: three panels at the window's height, each scrolling on its own, under a fixed bar — the menu, the call chosen from it with its options as cards, and that call's thread. The menu and the thread each fold to a slim rail at their edge with one button, and open again from it, the call taking the room; a reply that lands while the thread is folded marks its button and opens nothing. The bar holds the run's name and state, the round's summary — *N of M picked; sending leaves K open* — *Send the round* and *Take every ⭐*. Below about 860 px the menu becomes a drop-down at the top, and the call and its thread stack in one panel, the thread folding to a row under the call; nothing scrolls sideways | a record — it holds nothing once the preflight ends; the registers are the record |
 | **the menu** | the page's left panel: the round's calls by header, each marked *open*, *picked*, *sent* or *recorded*, and marked while its thread holds a reply not yet seen; *Named, never asked* and *Sent* last, each opening in the middle as a call does | a control that answers anything — choosing from it changes only the call shown |
-| **a card** | one option of a call as the control that picks it: its label, its description and, on the ⭐, its reason, as text — with its drawing once the call is drawn. Clicking it picks the option; the keyboard and a screen reader meet a radio button or a checkbox | a picture alone — the text on the card is the option, and the drawing illustrates it |
+| **a card** | one option of a call as the control that picks it: its label, its description and, on the ⭐, its reason, as text — with its drawing once the call is drawn, or the fixed words saying the cited sections gave it nothing to draw. Clicking it picks the option; the keyboard and a screen reader meet a radio button or a checkbox | a picture alone — the text on the card is the option, and the drawing illustrates it |
 | **the page server** | `python "<the plugin's folder>/scripts/preflight_ui.py" serve` — one process for one preflight, on 127.0.0.1 at a port the OS assigns, holding the interview in memory | a writer of anything; it is given no path into the project |
 | **a round** | every open call whose options depend on no other open call | four calls — four is the picker's limit, not the page's |
 | **a thread** | one call's conversation: the person's questions about it, and the session's answers | an answer to the call |
-| **a drawing** | one option's SVG, on its card, drawn by the page server from a spec of the whole call that the session writes — **only when the person asks in words** | an option, a recommendation, or authoritative — the options' text is; and never drawn unasked |
+| **a drawing** | one option's SVG, on its card, drawn by the page server from a spec of the whole call that the session writes, in the one shape the session chose for the call — **only when the person asks in words** | an option, a recommendation, or authoritative — the options' text is; and never drawn unasked |
+| **a kind** | what a thing in a drawing is — a step, a decision, data, an outcome, a risk or a person, and a state diagram's start and end — given by the spec and drawn in its own colour, shape and icon, the same on every option | an option — nothing in a drawing is coloured by the option it belongs to, the ⭐'s included |
+| **the overview** · **the key** | one drawing of the whole call, above its cards — a quadrant placing the drawn options on two axes, or a free drawing; and, once a call under the cards, what each kind, line and mark its drawings use means | a control — the cards alone pick, and neither is ever clicked |
+| **a free drawing** | an SVG the session writes itself, for an option or the overview — **only when the person asks for one in clear words** — checked against an allow-list, refused whole at anything outside it, and captioned as the session's | a drawing the page server vouches for: it checks the markup, never what the drawing says |
 
 ### The procedure
 
@@ -386,27 +389,143 @@ every drawing costs a turn. There are two places to ask:
   instead* is carried out. A call drawn on its thread's request and asked again in a later round
   arrives drawn again — its spec written fresh from its new options and carried in the round.
 
+**A free drawing is drawn only when the person asks for one, in any clear words** — *draw the
+rounding however you like*, *sketch it freely* — in either place. The session judges the words;
+the page server cannot, since it never sees the terminal, and the caption marks every free drawing
+as one. Asked only to draw, the session draws in one of the shapes (*Which shape*, below).
+
 **Every option is a card, drawn or not** — its label, its description and the ⭐'s reason as
 text, picked by clicking it — so the control never changes under the person. A drawn call's
-cards each carry their option's drawing: its lane's steps top to bottom, or its cells on the axes
-every card names. The spec's notes and the caption — *drawn from <sources> — the options' text is
-authoritative* — sit once, under the cards. **A drawing moves nothing the controls hold**: no
-pick, no *Other*, no note and no ⭐. So *"draw it, and go with the second"* draws the call, and
-its second half is read back as any other. A call asked again keeps no drawing of options it no
-longer has.
+cards each carry their option's drawing, all in the call's one shape. The overview, where the spec
+gives one, sits above the cards; the key, the spec's notes and the caption — *drawn from <sources>
+— the options' text is authoritative*, or, where any of the call's drawings is free, *drawn freely
+by the session from <sources> — the options' text is authoritative* — sit once, under them. **A
+drawing moves nothing the controls hold**: no pick, no *Other*, no note and no ⭐. So *"draw it,
+and go with the second"* draws the call, and its second half is read back as any other. A call
+asked again keeps no drawing of options it no longer has.
 
 **The session writes the spec from the call's own options and the sections the call cites, and
-draws only what those sections say: every option drawn, none added, dropped, renamed or
-reordered, and the ⭐ never moved.** The page server refuses a spec whose lanes or columns are not
-exactly the call's options, or whose sources are not among its `cites`; the session says so in
-the thread rather than drawing something else.
+draws only what those sections say: no option added, renamed or reordered, the ⭐ never moved,
+and no number a cited section does not state.** An option those sections give nothing to draw is
+**left out**, and its card says, in words the session cannot vary, *Nothing in the cited sections
+to draw for this option*. **At least two options are drawn**, or the call is not drawn at all and
+its thread says why. The page server refuses a spec that draws an option the call does not have,
+draws fewer than two, or names a source not among its `cites`; the session says so in the thread
+rather than drawing something else.
 
 > **A drawing persuades in a way a line of text does not, and on a card it sits on the thing
-> clicked.** One that draws a consequence no cited section states, or quietly leaves an option
-> out, steers the pick and leaves no trace in the record. So the card keeps its option's own text,
-> set by the page and never left to the SVG, and the drawing only illustrates it. Two of the
-> guards are the page server's; the third — draw only what the sources say — is this
-> paragraph's.
+> clicked.** One that draws a consequence no cited section states, colours the option it favours,
+> or quietly leaves an option out, steers the pick and leaves no trace in the record. So the card
+> keeps its option's own text, set by the page and never left to the SVG, and the drawing only
+> illustrates it; colour follows a thing's kind, never its option; and a card left out says so in
+> words nobody can soften. The page server holds the options, the sources and the limits; drawing
+> only what the sources say is this paragraph's.
+
+### Which shape — one a call, for what its options differ on
+
+**A drawn call is drawn in one shape, so its cards compare** — every option's drawing in the same
+shape, on the same measures, marks or zones. The session chooses it for what the options differ
+on, and nothing else:
+
+| The options differ in | Shape | Each option draws |
+|---|---|---|
+| what happens, in what order — branching, merging, looping | `flow` | its nodes and the edges between them |
+| the states one thing passes through | `state` | its states, a start and an end, and the transitions between them — a loop back to the same state included |
+| where each part happens, or who owns it | `zones` | its nodes, each in one of the zones every option shares, and the edges, crossing between them |
+| who tells whom what, in what order | `sequence` | its messages between the actors every option shares, numbered as sent |
+| how much, on measures every option shares | `bars` | a value on each measure (*Bars*, below) |
+| when, on marks every option shares | `timeline` | its items on the tracks, each at a mark or running from one mark to a later one |
+| what each gains and costs, with no mechanism to draw | `facts` | its facts alone |
+| none of these — and only where the person asked for a free drawing | `svg` | an SVG the session writes (*A free drawing*, below) |
+
+**Facts may sit under any option's drawing** — up to five, each a gain (`+`), a cost (`-`) or a
+fact (`=`). **An overview is worth adding where two measures place every drawn option** — a
+quadrant, so the options are seen side by side before their cards are read.
+
+**`lanes` and `grid`, the shapes before these, are still read**, so a spec written for them still
+draws: a lane as a flow of steps joined in order, and a grid as bars, each axis a measure and each
+cell a level with its words. They may leave an option out as the others may. **The session writes
+the shapes above**, never these two.
+
+### What a drawing shows
+
+**Colour follows a thing's kind, given by the spec, the same on every option and in both themes —
+never an option, and the ⭐'s drawing is drawn as every other is.** Each kind has a shape and an
+icon too, so colour never carries the meaning alone. A drawing carries the kind as a class; the
+page holds the colours.
+
+| Kind | Shape | Icon | Colour |
+|---|---|---|---|
+| `step` — the default | a rounded box | a play triangle | blue |
+| `decision` | a box with pointed ends | a question mark | amber |
+| `data` | a cylinder | a small cylinder | teal |
+| `outcome` | a pill | a tick | green |
+| `risk` | a box with its corners cut | a warning triangle | red |
+| `person` | a rounded box, as a step's | a head and shoulders | violet |
+| `start` · `end` — a state diagram's alone | a filled dot · a dot in a ring | — | the page's text colour |
+
+**A line says how often** — `solid`, the default, *always*; `dashed`, *only sometimes*; `dotted`,
+*later* — on the edges of a flow, zones or a state diagram, and on a sequence's messages. An edge
+may carry a short label.
+
+- **Every node carries its kind's icon and a soft shadow.** **`numbered`**, on a flow, zones or a
+  state diagram, puts a badge on each node in reading order — top to bottom, left to right. A
+  sequence's messages are always numbered.
+- **A node's `note`**, in a flow or a state diagram alone, is a callout pinned beside it where a
+  side has room. A layout with no room beside the node leaves the callout out, so a note never
+  holds what the option's text must say.
+- ***Bars.*** **A bar is a level from 0 to 3 — none, a third, two thirds, the whole track — with
+  its `text`, the words that say what the level means; or, where a cited section states the
+  number, that number with its `unit`.** One or the other for every option on a measure, and a
+  measure of numbers runs from 0 to the largest any option gives it. **Never a number the session
+  worked out**: a bar looks measured, and the caption's sources are what it claims to be measured
+  from.
+- **An option left out** shows the fixed words on its card in place of a drawing.
+- **The overview**, one a call, sits above the cards, and nothing on it is clicked: a quadrant —
+  two named axes, each with a low and a high end, placing **exactly the options the cards draw**,
+  each at a level from 0 to 3 on both — or a free drawing. An option left out of the cards is left
+  out of the quadrant; a session that cannot place every drawn option chooses other axes, or adds
+  no overview.
+- **Two layouts.** Every card, the overview and the key are laid out at 600 px for a wide window
+  and at 296 px for a narrow one, and the page shows the one its width takes, switching at 860 px
+  — nothing scaled past reading, nothing scrolling sideways. At 296 px, zones are drawn as a flow
+  whose every node names its zone, and a sequence as its numbered messages. A free drawing is laid
+  out once (*A free drawing*, below).
+- **The key** sits once under the cards: every kind, every fact mark and — once any line is not
+  solid — every line style the call's drawings use, each drawn beside its word. A call with nothing
+  to explain has none.
+
+### A free drawing — only when asked for, checked and never trusted
+
+**A free drawing is an SVG the session writes itself — an option's drawing in the `svg` shape, or
+an overview of kind `svg` — drawn only where the person asked for one** (*A drawing*, above).
+Everything else *A drawing* says holds: the call's options and no other, at least two drawn, only
+what the cited sections say, and its sources among the call's `cites`. **The page server checks
+its markup and nothing else**, which is why its caption names it as the session's.
+
+| A free drawing may hold | Exactly |
+|---|---|
+| its root | one `<svg>` holding the rest: its `viewBox` `0 0 <width> <height>`, at most 2,000 by 3,000; `xmlns`, `width` and `height` beside it, and nothing else |
+| elements | `g`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `path`, `text`, `tspan`, `title`, `desc`, `defs`, `linearGradient`, `radialGradient`, `stop`, `marker` — a `tspan` inside a `text`, a `stop` inside a gradient |
+| attributes | geometry and presentation alone: numbers for `x`, `y`, `x1`, `y1`, `x2`, `y2`, `cx`, `cy`, `r`, `rx`, `ry`, `width`, `height`, `dx`, `dy`, `offset`, `fx`, `fy`, `markerWidth`, `markerHeight`, `refX`, `refY`, `stroke-width`, `stroke-opacity`, `fill-opacity`, `opacity`, `stop-opacity`, `font-size`, `letter-spacing`, `points`, `stroke-dasharray` and a marker's `viewBox`; a path's `d`; `transform` and `gradientTransform`, of `translate`, `rotate`, `scale`, `matrix`, `skewX` and `skewY`; a plain word for `stroke-linecap`, `stroke-linejoin`, `text-anchor`, `dominant-baseline`, `font-weight`, `font-style`, `orient`, `gradientUnits`, `markerUnits` and `preserveAspectRatio`; `marker-start`, `marker-mid` and `marker-end`, each a `url(#<id>)` |
+| colour | **only through the page's classes**: `kf-fill-<kind>`, `kf-solid-<kind>`, `kf-stroke-<kind>`, `kf-text-<kind>`, `kf-stop-<kind>` and `kf-stop-soft-<kind>`, for the six kinds; `kf-panel`, `kf-line`, `kf-text`, `kf-muted`, `kf-shadow` and `kf-bold`. `fill` and `stroke` may be `none`, `currentColor` or a `url(#<id>)`, and `stop-color` only `currentColor` |
+| ids | on a gradient or a marker alone, each referred to from the same drawing |
+| text | inside `text`, `tspan`, `title` and `desc` alone, at most 200 characters a run |
+| size | at most 100,000 characters and 800 elements |
+
+**It is refused whole at the first thing outside that list, naming it** — a script, an event
+attribute, a link, `use`, `style` as an attribute or an element, a colour of its own, a `url()`
+leaving the drawing, `javascript:`, `foreignObject`, `image`, a nested `<svg>`, a comment, a
+declaration, stray text, an unclosed element, an id it refers to and does not define. **Nothing is
+stripped and kept**: a sanitiser that strips is one attribute it misses away from running script,
+so a miss refuses. What passes is written out again from what was parsed — never from what was
+given — its ids renamed for its card; the page's content-security policy is the second wall.
+
+**It is laid out once, and scaled to its card** — the page server cannot lay out again markup it
+did not write — at most 600 px wide, and to the card's width on a narrow window, about half on a
+phone. So the session draws it on a `viewBox` 600 wide, its text 24 or larger, so that half of it
+still reads, and keeps its detail to what a phone holds. Facts under it are laid out twice, as
+every card's are.
 
 ### *Recorded* only after the registers hold it
 
@@ -453,11 +572,43 @@ A shape past a limit is refused, never cut.
 { "seq": 9, "kind": "idle" }                    // no tab has polled for 5 minutes
 // No event asks for a drawing: the person asks in words, and a thread's request is an "ask"
 
-// A drawing spec — carried in the round as a call's "drawing", or posted with `draw c1 <file>`;
-// it is drawn a card at a time, one option's lane or column on each
-{ "call": "c1", "shape": "lanes",               // or "grid"
-  "sources": ["05 §Billing"],                   // must be among the call's cites
-  "lanes": [                                    // exactly the call's options, by label
+// A drawing spec — carried in the round as a call's "drawing", or posted with `draw c2 <file>`;
+// it is drawn a card at a time, each option's drawing on its card
+{ "call": "c2", "shape": "state",               // flow, state, zones, sequence, bars, timeline, facts or svg
+  "sources": ["06 §Payouts"],                   // must be among the call's cites
+  "numbered": false,                            // flow, zones and state: a badge on every node
+  "options": {                                  // keyed by the call's labels; one left out is not drawn
+    "Three times, backing off (Recommended)": {
+      "nodes": [ { "id": "fail", "text": "Payout fails", "kind": "start" },   // start and end: a state's only
+                 { "id": "wait", "text": "Waiting", "note": "1 min, then 10 min, then 1 h" },
+                 { "id": "try",  "text": "Retrying" },                          // kind defaults to step
+                 { "id": "paid", "text": "Paid", "kind": "outcome" } ],
+      "edges": [ { "from": "fail", "to": "wait" },
+                 { "from": "wait", "to": "try" },
+                 { "from": "try",  "to": "wait", "text": "fails", "line": "dashed" },
+                 { "from": "try",  "to": "paid" } ],
+      "facts": [ { "mark": "+", "text": "A person hears the same day" } ] },   // + gain, - cost, = fact
+    "Once, then a person": { "nodes": […], "edges": […] } },
+  "notes": ["Every payout is logged either way."] }
+// flow:     as state, without start and end, and no edge from a node to itself
+// zones:    "zones": [names] beside "options", and each node's "zone"; no "note"
+// sequence: "actors": [{ "name", "kind" }] beside "options"; an option's
+//           "messages": [{ "from", "to", "text", "line" }], from and to actors' names
+// bars:     "measures": [names] beside "options"; an option's "values", one a measure:
+//           { "level": 0-3, "text" }, or, where a cited section states it, { "value": n, "unit", "text" }
+// timeline: "marks": [names], "tracks": [names] beside "options"; an option's
+//           "items": [{ "track", "at", "to", "text", "kind" }], at and to a mark's place from 0
+// facts:    an option's "facts" alone
+// svg:      an option's "svg": "<svg viewBox=\"0 0 600 400\">…</svg>", a free drawing
+// Any of them may add, beside "options", one overview — a quadrant placing exactly the options drawn:
+//   "overview": { "kind": "quadrant", "x": { "name", "low", "high" }, "y": { "name", "low", "high" },
+//                 "points": { "<label>": { "x": 0-3, "y": 0-3 } } }
+// or a free drawing:
+//   "overview": { "kind": "svg", "svg": "…" }
+
+// The shapes before these, still read, and drawn as a flow and as bars
+{ "call": "c1", "shape": "lanes", "sources": ["05 §Billing"],
+  "lanes": [                                    // an option's lane, by label; one left out is not drawn
     { "option": "To the cent (Recommended)", "steps": ["refund requested", "rounded to 0.01", "paid"] },
     { "option": "To the unit",               "steps": ["refund requested", "rounded to 1", "paid", "remainder kept"] } ],
   "notes": ["The ledger stores cents either way."] }
@@ -471,11 +622,22 @@ A shape past a limit is refused, never cut.
 |---|---|---|
 | Options per call | 2–4, exactly one ⭐, first, with its `why` | the picker's, so a call is the same on either surface |
 | Header | 12 characters | the picker's chip |
+| Shapes | `flow`, `state`, `zones`, `sequence`, `bars`, `timeline`, `facts`, `svg`; and `lanes` and `grid`, still read | one a call, so its cards compare |
+| Kinds | `step`, `decision`, `data`, `outcome`, `risk`, `person`; a state diagram's `start` and `end` | enough to tell a mechanism's parts apart; a seventh colour starts to need its key to read |
+| Lines · fact marks | `solid`, `dashed`, `dotted` · `+`, `-`, `=` | always, only sometimes, later · a gain, a cost, a fact |
+| Options drawn | at least two; the rest left out, each card saying so in fixed words | a drawn card beside a bare one reads as the fuller choice |
+| Nodes · edges, per option | 10 · 14 | past these a flow reads worse than the text it replaces |
+| Zones · actors · messages | 2–4 · 2–5 · 10 an option | what fits side by side at 600 px |
+| Measures · marks · tracks · items | 6 · 2–7 · 4 · 10 an option | as a grid's six axes |
+| Facts, per option | 5 | a card's worth |
 | Steps per lane · axes per grid | 8 · 6 | past these a drawing reads worse than the text it replaces |
-| Characters per label, step, cell or note | 60 | one line at the page's width |
+| Characters per string in a spec — a label, id, step, cell, node, edge, message, measure, mark, track, zone, actor, fact, unit or note; a free drawing aside | 60 | one line at the page's width |
 | Notes per drawing | 3 | past three, the notes are the text the drawing was meant to replace |
 | A grid cell's `level` | an integer, 0–3 — none, low, some, full | drawn as the cell's fill strength, **its text always shown**, so colour never carries the meaning alone |
-| A card's drawing | at most 300 px wide; a label, step or cell wrapped at a word, **never cut** — a word longer than a line broken across it, every character shown, so a spec within the 60-character limits is never refused for it | two cards side by side in the middle panel at a laptop's width and one at a phone's, with nothing scrolling sideways |
+| A bar's value | a `level`, 0–3, with its `text`; or a number from 0, with its `unit`, only where a cited section states it — one or the other for every option on a measure | a bar looks measured, so it is measured only where a section measured it |
+| A quadrant's points | exactly the options drawn, each at a level from 0 to 3 on both axes | an option missing from the one picture that compares them reads as no contender |
+| A card's drawing | laid out at 600 px and at 296 px, the page showing the one its width takes and switching at 860 px; a string wrapped at a word, **never cut** — a word longer than a line broken across it, every character shown, so a spec within the 60-character limits is never refused for it | a card large enough to read on a wide window, and one a phone holds with nothing scaled past reading and nothing scrolling sideways |
+| A free drawing | one `<svg>`, its `viewBox` at most 2,000 by 3,000; at most 100,000 characters, 800 elements and 200 characters a run of text; nothing outside *A free drawing*'s list; laid out once, and scaled | a drawing nobody but the session laid out, checked for what it may hold |
 | Thread message from the page · reply from the session | 2,000 · 8,000 characters | a question, not a document; an answer that fits a screen |
 | Request body | 64 KiB | the largest round of twelve calls is under 20 KiB |
 | Page long-poll | 25 s | under the 30 s many proxies cut idle connections at |
