@@ -140,11 +140,6 @@ def rgb(value):
     return tuple(int(match.group(1)[i:i + 2], 16) for i in (0, 2, 4)) if match else None
 
 
-def blend(top, opacity, under):
-    """`top` laid at `opacity` over `under`, as the browser composites it."""
-    return tuple(round(a * opacity + b * (1 - opacity)) for a, b in zip(top, under))
-
-
 def contrast(one, other):
     """The contrast ratio WCAG 2 defines, between two colours."""
     def luminance(colour):
@@ -446,10 +441,6 @@ class PageFileTest(unittest.TestCase):
                 return value
             pairs = [(colour(text), colour(ground), "--%s on --%s, %s" % (text, ground, where))
                      for text, ground, where in PAIRS]
-            # A drawn cell's text on its fill: the accent at the cell's level, on the inset.
-            for level, opacity in sorted(preflight_draw.LEVEL_OPACITY.items()):
-                fill = blend(colour("accent"), float(opacity), colour("panel-2"))
-                pairs.append((colour("fg"), fill, "--fg on a drawn cell of level %d" % level))
             for text, ground, what in pairs:
                 ratio = contrast(text, ground)
                 self.assertGreaterEqual(ratio, 4.5, "%s: %.2f:1 in %s" % (what, ratio, theme))
@@ -509,7 +500,6 @@ class PageFileTest(unittest.TestCase):
         reach = [s.strip() for selectors, _ in re.findall(r"([^{}]+)\{([^{}]*)\}", style)
                  for s in selectors.split(",")
                  if "kf-" in s or re.search(r"\.card-drawing\s+\S", s)]
-        self.assertTrue(any(".kf-step" in s for s in reach), "the look styles no step")
         for selector in reach:
             self.assertNotIn("kf-star", selector, "the recommended option's drawing set apart")
             self.assertNotRegex(selector, r":(nth|first|last|only)-|\[", "one step set apart: " + selector)

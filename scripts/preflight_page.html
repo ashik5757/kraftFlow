@@ -257,20 +257,12 @@ input[type=radio], input[type=checkbox] {
 }
 .why strong { color: var(--star); }
 
-/* a card's drawing, on an inset: styled through the classes its SVG carries -
-   every step alike, every arrow alike, a cell by its level alone */
+/* a card's drawing, on an inset: styled through the classes its SVG carries */
 .card-drawing {
   display: block; color: var(--fg); padding: 14px 8px; border-radius: 10px;
   background: var(--panel-2); border: 1px solid var(--line);
 }
 .card-drawing svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
-.kf-step rect { fill: var(--panel); stroke: var(--line-strong); }
-.kf-lanes > line { stroke: var(--muted); }
-.kf-lanes > path { fill: var(--muted); }
-.kf-axis { fill: var(--muted); }
-.kf-cell rect { fill: var(--accent); stroke: var(--line-strong); stroke-opacity: 1; }
-.kf-level-0 rect { stroke-dasharray: 4 3; }
-.kf-level-2 rect, .kf-level-3 rect { stroke: var(--accent); }
 .drawn {
   display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; border-radius: 10px;
   background: var(--panel-2); font-size: 13px; color: var(--muted);

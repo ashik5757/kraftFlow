@@ -25,8 +25,8 @@ What it holds to:
   An answer leaves only in a submission, and nothing said in a thread moves a
   pick;
 - a round that breaks a picker rule is refused, naming the call, and never
-  shown - and so is one whose call carries a drawing spec that is not exactly
-  the call's options, so a call the person asked to see drawn arrives drawn;
+  shown - and so is one whose call carries a drawing spec the drawing module
+  refuses, so a call the person asked to see drawn arrives drawn;
 - nothing the page sends asks for a drawing: the person asks in words, and a
   thread's request arrives as a question. `draw` turns a shown call's cards
   drawn, or drawn anew, and answers no request - the session's `reply` does. A
