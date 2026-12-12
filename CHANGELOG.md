@@ -20,6 +20,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A call's options run top to bottom on the preflight page.** Its cards sat in a grid, two or
   three to a row, read left to right and then down; they now stack one to a row at every width,
   drawn or not, a drawn card's picture still under its text.
+- **The preflight page's question menu and thread fold away.** Each has one button that folds it
+  to a slim rail at its edge, so the call takes the room, and opens it again; a reply that lands
+  while the thread is folded marks its button rather than opening it. Below 860 px the thread
+  folds to a row under the call.
 
 ### Fixed
 

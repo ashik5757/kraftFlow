@@ -326,6 +326,83 @@ class PageFileTest(unittest.TestCase):
             self.assertNotRegex(body, r"auto-(fill|fit)|columns:\s*\d", selectors.strip())
         self.assertIn("grid-template-columns: minmax(0, 1fr)", rule(style, ".cards"))
 
+    def test_the_menu_and_the_thread_each_have_one_button_that_folds_it(self):
+        """One button per side panel, named for it, controlling it and saying
+        whether it is expanded - the same button open or folded - and a name
+        the rail shows once the panel is folded."""
+        found = tags()
+        ids = set(attrs.get("id") for tag, attrs in found if attrs.get("id"))
+        buttons = dict((attrs.get("id"), attrs) for tag, attrs in found if tag == "button")
+        for button, panel, name in (("menu-toggle", "menu", "Questions"),
+                                    ("thread-toggle", "thread-body", "Thread")):
+            attrs = buttons[button]
+            self.assertIn("panel-toggle", attrs.get("class", "").split(), button)
+            self.assertEqual(attrs.get("aria-controls"), panel, button)
+            self.assertIn(panel, ids, "%s controls nothing on the page" % button)
+            self.assertEqual(attrs.get("aria-expanded"), "true", button)
+            self.assertEqual(attrs.get("aria-label"), name, button)
+        self.assertEqual(re.findall(r'<span class="rail-name" aria-hidden="true">([^<]*)</span>',
+                                    page_text()), ["Questions", "Thread"])
+        script = block("script")[0]
+        self.assertIn('parts.button.setAttribute("aria-expanded", closed ? "false" : "true")',
+                      script)
+        self.assertIn('place($("thread-body"), panes.side)', script)
+
+    def test_one_button_style_a_36_px_square_and_only_its_icon_changes(self):
+        """The page's 44 px minimum for a button would make it 36 by 44, so the
+        square sets its own; the menu's icon is the thread's, mirrored, and the
+        thread's turns to the bottom below 860 px."""
+        style = block("style")[0]
+        wide = style.replace(narrow(style), "")
+        toggle = rule(wide, ".panel-toggle")
+        for prop in ("width", "height", "min-height"):
+            self.assertRegex(toggle, r"(?:^|[;{\s])%s: 36px" % prop, prop)
+        text, script = page_text(), block("script")[0]
+        for name in ("panel-hide", "panel-show"):
+            self.assertIn('data-icon="%s"' % name, text)
+        self.assertIn('open: icon("panel-hide"), closed: icon("panel-show")', script)
+        self.assertIn("transform: scaleX(-1)", rule(wide, ".menu-toggle .icon"))
+        self.assertIn("transform: rotate(90deg)", rule(narrow(style), ".thread-toggle .icon"))
+
+    def test_a_folded_panel_is_a_52_px_rail_naming_it_and_the_call_takes_the_room(self):
+        style = block("style")[0]
+        wide = style.replace(narrow(style), "")
+        for panel in (".menu.menu-closed", ".work.thread-closed .thread"):
+            self.assertIn("width: 52px", rule(wide, panel), panel)
+        for body in (".menu.menu-closed .menu-list", ".work.thread-closed .thread-body"):
+            self.assertIn("display: none", rule(wide, body), body)
+        self.assertIn("display: none", rule(wide, ".rail-name"))
+        for name in (".menu.menu-closed .rail-name", ".work.thread-closed .rail-name"):
+            self.assertIn("display: block", rule(wide, name), name)
+            self.assertIn("writing-mode: vertical-rl", rule(wide, name), name)
+        self.assertIn("flex: 1 1 auto", rule(wide, ".middle"))
+
+    def test_below_860_px_the_thread_folds_to_a_row_and_the_menu_has_no_button(self):
+        """The menu is a drop-down there, already its folded form."""
+        small = narrow(block("style")[0])
+        self.assertIn("display: none", rule(small, ".menu-toggle"))
+        self.assertIn("width: auto", rule(small, ".menu.menu-closed"))
+        self.assertIn("display: none", rule(small, ".menu.menu-closed .rail-name"))
+        row = rule(small, ".work.thread-closed .thread")
+        self.assertIn("width: auto", row)
+        self.assertIn("flex-direction: row", row)
+        self.assertIn("writing-mode: horizontal-tb", rule(small, ".work.thread-closed .rail-name"))
+
+    def test_a_folded_panel_is_held_in_page_memory_and_never_opens_by_itself(self):
+        """Folded until its button is pressed again or the page reloads, in the
+        page's own memory - nothing stored, as the test of unseen replies holds.
+        A folded thread leaves the shown call's replies unseen, so a reply marks
+        its button and opens nothing; the menu's marks any call's."""
+        script = block("script")[0]
+        for panel in ("threadClosed", "menuClosed"):
+            self.assertIn("var %s = false;" % panel, script)
+            self.assertEqual(re.findall(r"\b%s = [^=]" % panel, script),
+                             ["%s = f" % panel, "%s = !" % panel],
+                             "%s set anywhere but its button" % panel)
+        self.assertIn('(chosen === "call:" + id && !threadClosed)', script)
+        self.assertIn("parts.fresh.hidden = !(closed && fresh);", script)
+        self.assertIn("Object.keys(unseen).length > 0", script)
+
     def test_every_option_is_a_card_picked_through_a_radio_button_or_a_checkbox(self):
         script = block("script")[0]
         self.assertIn('kind = call.multi ? "checkbox" : "radio"', script)

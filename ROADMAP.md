@@ -24,6 +24,7 @@ leaves once that work is merged. An open issue not listed here has not been plan
 
 - **The preflight page's thread widens on a wide window**, up to 560 px.
 - **A call's options run top to bottom** on the preflight page, one card to a row.
+- **The question menu and the thread fold away** on the preflight page, each to a slim rail.
 
 ### v1.2
 
