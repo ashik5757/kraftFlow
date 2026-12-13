@@ -12,7 +12,8 @@
   no framework, no font, nothing fetched from the network, and a policy that
   lets the browser run only the script and style below. Every piece of text
   from the round, the thread or the server is set as text. The one exception
-  is markup the page server built from escaped text - a card's drawing and a
+  is markup the page server built from escaped text, or wrote out again from a
+  free drawing it checked - a card's drawing, a call's overview and key, and a
   thread reply's paragraphs, code and bold - and it goes through serverMarkup
   alone. Three panels under a fixed bar: the menu, the call chosen from it with
   every option a card, and that call's thread. Nothing here draws, or asks for
@@ -25,7 +26,10 @@
   Where the page itself says the star, it draws the star icon, and the star
   character stays beside it as hidden text, for a screen reader and a copy.
   A card's drawing is styled through the classes its SVG carries, and no
-  other way.
+  other way: a colour pair for each kind of thing it draws, never a colour for
+  an option, and never a size for its text, which the drawing sets itself. A
+  card shows its wide layout where it has the room and its narrow one where it
+  has not.
 -->
 <style>
 :root {
@@ -34,6 +38,10 @@
   --accent-soft: #eceffd; --star: #8a5300; --star-soft: #fff5df; --ok: #1b7347;
   --ok-soft: #e6f4ec; --warn: #8a3a00; --warn-soft: #fff0e3; --person: #eceffd;
   --session: #f1f2f5; --shadow: rgba(16, 24, 40, 0.06);
+  --k-step: #2f63d1; --k-step-soft: #e9f0fe; --k-decision: #a15600; --k-decision-soft: #fff3df;
+  --k-data: #0d766d; --k-data-soft: #e1f5f2; --k-outcome: #1b7347; --k-outcome-soft: #e5f4ea;
+  --k-risk: #c02a48; --k-risk-soft: #fde8ed; --k-person: #6a3ec2; --k-person-soft: #f1eafd;
+  --k-shadow: rgba(16, 24, 40, 0.12);
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -42,6 +50,10 @@
     --accent-soft: #1d2240; --star: #f2c45a; --star-soft: #2a2111; --ok: #5cc58e;
     --ok-soft: #12261b; --warn: #ffc7a0; --warn-soft: #2d190c; --person: #1d2240;
     --session: #1c1f27; --shadow: rgba(0, 0, 0, 0.3);
+    --k-step: #86a9ff; --k-step-soft: #18233d; --k-decision: #f3b45c; --k-decision-soft: #2c2010;
+    --k-data: #55d0c2; --k-data-soft: #0f2926; --k-outcome: #5cc58e; --k-outcome-soft: #12261b;
+    --k-risk: #ff8ea5; --k-risk-soft: #33141c; --k-person: #c4a8ff; --k-person-soft: #251a3e;
+    --k-shadow: rgba(0, 0, 0, 0.5);
   }
 }
 * { box-sizing: border-box; }
@@ -269,6 +281,153 @@ input[type=radio], input[type=checkbox] {
 }
 .drawn ul { margin: 0; padding-left: 18px; }
 .drawn .caption { font-style: italic; }
+.key { color: var(--fg); margin-bottom: 4px; }
+.key svg, .overview-art svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+/* the overview: the options drawn, at a glance, above the cards - never clicked */
+.overview {
+  display: flex; flex-direction: column; gap: 8px; padding: 12px 14px 14px; border-radius: 14px;
+  color: var(--fg); background: var(--panel-2); border: 1px solid var(--line);
+}
+.overview-title { font-size: 13px; font-weight: 600; color: var(--muted); }
+
+/* two layouts, 600 px and 296 px: the wide one wherever the drawing has 570 px
+   to sit in - shrunk by a twentieth at most - the narrow one elsewhere, never the
+   wide one shrunk past reading. A free drawing is laid out once, and scaled. */
+.card-drawing, .key, .overview-art { container-type: inline-size; }
+.kf-drawing.kf-wide { display: none; }
+@container (min-width: 570px) {
+  .kf-drawing.kf-wide { display: block; }
+  .kf-drawing.kf-narrow { display: none; }
+}
+
+/* a colour pair for each kind of thing - a step, a decision, a store of data,
+   an outcome, a risk, a person - the same on every option, in both themes; a
+   shape and an icon for each too, so colour never carries the meaning alone.
+   The drawing sizes its own text: nothing here does. */
+.kf-shape { stroke-width: 1.6; }
+.kf-shadow { fill: var(--k-shadow); stroke: none; }
+.kf-k-step .kf-shape { fill: var(--k-step-soft); stroke: var(--k-step); }
+.kf-k-decision .kf-shape { fill: var(--k-decision-soft); stroke: var(--k-decision); }
+.kf-k-data .kf-shape { fill: var(--k-data-soft); stroke: var(--k-data); }
+.kf-k-outcome .kf-shape { fill: var(--k-outcome-soft); stroke: var(--k-outcome); }
+.kf-k-risk .kf-shape { fill: var(--k-risk-soft); stroke: var(--k-risk); }
+.kf-k-person .kf-shape { fill: var(--k-person-soft); stroke: var(--k-person); }
+.kf-rim { fill: none; stroke: var(--k-data); stroke-width: 1.6; }
+.kf-node-text { fill: var(--fg); font-weight: 600; }
+.kf-chip { fill: var(--muted); font-weight: 600; }
+.kf-icon { fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.kf-icon .kf-fill { stroke: none; }
+.kf-k-step .kf-icon { stroke: var(--k-step); }
+.kf-k-step .kf-icon .kf-fill { fill: var(--k-step); }
+.kf-k-decision .kf-icon { stroke: var(--k-decision); }
+.kf-k-decision .kf-icon .kf-fill { fill: var(--k-decision); }
+.kf-k-data .kf-icon { stroke: var(--k-data); }
+.kf-k-data .kf-icon .kf-fill { fill: var(--k-data); }
+.kf-k-outcome .kf-icon { stroke: var(--k-outcome); }
+.kf-k-outcome .kf-icon .kf-fill { fill: var(--k-outcome); }
+.kf-k-risk .kf-icon { stroke: var(--k-risk); }
+.kf-k-risk .kf-icon .kf-fill { fill: var(--k-risk); }
+.kf-k-person .kf-icon { stroke: var(--k-person); }
+.kf-k-person .kf-icon .kf-fill { fill: var(--k-person); }
+.kf-end-dot { fill: var(--fg); }
+.kf-end-ring { fill: none; stroke: var(--fg); stroke-width: 1.6; }
+.kf-badge circle { fill: var(--fg); }
+.kf-badge-text { fill: var(--panel); font-weight: 700; }
+.kf-callout rect { fill: var(--panel); stroke: var(--line-strong); }
+.kf-leader { fill: none; stroke: var(--muted); stroke-dasharray: 2 3; }
+.kf-callout-mark { fill: var(--k-step); font-weight: 700; font-style: italic; }
+.kf-callout-text { fill: var(--muted); font-style: italic; }
+/* lines: their style says how often, drawn by the SVG; the page colours them */
+.kf-edge path { fill: none; stroke: var(--muted); stroke-width: 1.6; }
+.kf-head, .kf-edge .kf-head { fill: var(--muted); stroke: none; }
+.kf-edge-label rect { fill: var(--panel); stroke: var(--line-strong); }
+.kf-edge-text { fill: var(--muted); font-weight: 600; }
+/* zones and a sequence */
+.kf-zone { fill: var(--panel); stroke: var(--line-strong); stroke-width: 1.2; }
+.kf-zone-name { fill: var(--muted); font-weight: 700; }
+.kf-lifeline { stroke: var(--line-strong); stroke-dasharray: 4 4; }
+.kf-msg-text { fill: var(--fg); }
+.kf-seq-head { fill: var(--fg); font-weight: 700; }
+/* bars by their measure, in four hues in turn - the drawing numbers a fifth
+   measure's bar 0 again - never green or red, which would read as good and bad */
+.kf-bar-name { fill: var(--fg); font-weight: 600; }
+.kf-bar-value { fill: var(--muted); }
+.kf-bar-track { fill: var(--line); }
+.kf-m-0 { fill: var(--k-step); }
+.kf-m-1 { fill: var(--k-data); }
+.kf-m-2 { fill: var(--k-person); }
+.kf-m-3 { fill: var(--k-decision); }
+/* a timeline */
+.kf-item .kf-shape { stroke: none; }
+.kf-item.kf-k-step .kf-shape { fill: var(--k-step); }
+.kf-item.kf-k-decision .kf-shape { fill: var(--k-decision); }
+.kf-item.kf-k-data .kf-shape { fill: var(--k-data); }
+.kf-item.kf-k-outcome .kf-shape { fill: var(--k-outcome); }
+.kf-item.kf-k-risk .kf-shape { fill: var(--k-risk); }
+.kf-item.kf-k-person .kf-shape { fill: var(--k-person); }
+.kf-tl-mark { fill: var(--muted); font-weight: 600; }
+.kf-tl-axis { stroke: var(--line-strong); stroke-width: 1.5; }
+.kf-tl-grid { stroke: var(--line-strong); stroke-dasharray: 2 4; }
+.kf-tl-rule { stroke: var(--line); }
+.kf-tl-track { fill: var(--fg); font-weight: 600; }
+.kf-tl-text { fill: var(--fg); }
+.kf-tl-none, .kf-none-text { fill: var(--muted); font-style: italic; }
+/* facts: a gain, a cost, a fact */
+.kf-facts-box { fill: var(--panel); stroke: var(--line); }
+.kf-fact circle { stroke-width: 1.4; }
+.kf-mark-gain circle { fill: var(--k-outcome-soft); stroke: var(--k-outcome); }
+.kf-mark-cost circle { fill: var(--k-risk-soft); stroke: var(--k-risk); }
+.kf-mark-fact circle { fill: var(--k-step-soft); stroke: var(--k-step); }
+.kf-mark-gain .kf-sym { fill: var(--k-outcome); font-weight: 700; }
+.kf-mark-cost .kf-sym { fill: var(--k-risk); font-weight: 700; }
+.kf-mark-fact .kf-sym { fill: var(--k-step); font-weight: 700; }
+.kf-fact-text { fill: var(--fg); }
+/* the key and the overview's quadrant */
+.kf-key-text { fill: var(--muted); }
+.kf-q-a { fill: var(--panel); }
+.kf-q-b { fill: var(--panel-2); }
+.kf-q-axes path { fill: none; stroke: var(--muted); stroke-width: 1.5; }
+.kf-q-end { fill: var(--muted); }
+.kf-q-axis-name { fill: var(--fg); font-weight: 700; }
+.kf-q-dot { fill: var(--k-step); stroke: var(--panel); stroke-width: 2; }
+.kf-q-label { fill: var(--fg); font-weight: 600; }
+/* the colours a free drawing may use: only the page's own, by kind; its text
+   reads on the card's ground, a kf-panel or a kf-fill, never on a kf-solid */
+.kf-fill-step { fill: var(--k-step-soft); }
+.kf-solid-step, .kf-text-step { fill: var(--k-step); }
+.kf-stroke-step { stroke: var(--k-step); }
+.kf-stop-step { stop-color: var(--k-step); }
+.kf-stop-soft-step { stop-color: var(--k-step-soft); }
+.kf-fill-decision { fill: var(--k-decision-soft); }
+.kf-solid-decision, .kf-text-decision { fill: var(--k-decision); }
+.kf-stroke-decision { stroke: var(--k-decision); }
+.kf-stop-decision { stop-color: var(--k-decision); }
+.kf-stop-soft-decision { stop-color: var(--k-decision-soft); }
+.kf-fill-data { fill: var(--k-data-soft); }
+.kf-solid-data, .kf-text-data { fill: var(--k-data); }
+.kf-stroke-data { stroke: var(--k-data); }
+.kf-stop-data { stop-color: var(--k-data); }
+.kf-stop-soft-data { stop-color: var(--k-data-soft); }
+.kf-fill-outcome { fill: var(--k-outcome-soft); }
+.kf-solid-outcome, .kf-text-outcome { fill: var(--k-outcome); }
+.kf-stroke-outcome { stroke: var(--k-outcome); }
+.kf-stop-outcome { stop-color: var(--k-outcome); }
+.kf-stop-soft-outcome { stop-color: var(--k-outcome-soft); }
+.kf-fill-risk { fill: var(--k-risk-soft); }
+.kf-solid-risk, .kf-text-risk { fill: var(--k-risk); }
+.kf-stroke-risk { stroke: var(--k-risk); }
+.kf-stop-risk { stop-color: var(--k-risk); }
+.kf-stop-soft-risk { stop-color: var(--k-risk-soft); }
+.kf-fill-person { fill: var(--k-person-soft); }
+.kf-solid-person, .kf-text-person { fill: var(--k-person); }
+.kf-stroke-person { stroke: var(--k-person); }
+.kf-stop-person { stop-color: var(--k-person); }
+.kf-stop-soft-person { stop-color: var(--k-person-soft); }
+.kf-panel { fill: var(--panel); }
+.kf-line { stroke: var(--line-strong); }
+.kf-text { fill: var(--fg); }
+.kf-muted { fill: var(--muted); }
+.kf-bold { font-weight: 700; }
 .other {
   display: flex; flex-direction: column; gap: 10px; padding: 14px 16px;
   border: 1px dashed var(--line-strong); border-radius: 14px;
@@ -711,7 +870,14 @@ details .messages { flex: none; overflow: visible; padding: 10px 0 0; }
 
     view.notes = el("ul", {});
     view.caption = el("p", { className: "caption" });
-    view.drawn = el("div", { className: "drawn", hidden: true }, view.notes, view.caption);
+    view.key = el("div", { className: "key", hidden: true });
+    view.drawn = el("div", { className: "drawn", hidden: true }, view.key, view.notes, view.caption);
+    // The overview places the options drawn, above their cards; nothing on it
+    // is clicked, and the cards still answer.
+    view.overviewArt = el("div", { className: "overview-art" });
+    view.overview = el("div", { className: "overview", hidden: true },
+      el("p", { className: "overview-title", text: "The options drawn, at a glance - pick on a card below" }),
+      view.overviewArt);
 
     view.other = el("input", { type: "text", id: "other-" + id, className: "other-text",
                                maxlength: "2000", autocomplete: "off" });
@@ -758,7 +924,7 @@ details .messages { flex: none; overflow: visible; padding: 10px 0 0; }
       el("fieldset", {},
         el("legend", {}, call.multi ? "Pick any that apply" : "Pick one",
           el("span", { className: "muted" }, " - click a card")),
-        view.cardsBox, view.drawn, view.otherBox),
+        view.overview, view.cardsBox, view.drawn, view.otherBox),
       el("div", { className: "note" },
         el("label", { className: "field", "for": "note-" + id }, "Note",
           el("span", { className: "muted" }, " - sent with your pick")),
@@ -783,8 +949,9 @@ details .messages { flex: none; overflow: visible; padding: 10px 0 0; }
     return view;
   }
 
-  // A drawn call's cards each carry their option's drawing; its notes and its
-  // caption are set once, as text, under the cards.
+  // A drawn call's cards each carry their option's drawing; its overview sits
+  // once above them, and its key, its notes and its caption once under them -
+  // the notes and the caption set as text.
   function paintDrawing(view, drawing) {
     var signature = JSON.stringify(drawing);
     if (view.drawingShown === signature) { return; }
@@ -797,6 +964,12 @@ details .messages { flex: none; overflow: visible; padding: 10px 0 0; }
       if (card) { serverMarkup(holder, card.svg); }
       holder.hidden = !card;
     });
+    view.overviewArt.textContent = "";
+    if (drawing && drawing.overview) { serverMarkup(view.overviewArt, drawing.overview); }
+    view.overview.hidden = !(drawing && drawing.overview);
+    view.key.textContent = "";
+    if (drawing && drawing.legend) { serverMarkup(view.key, drawing.legend); }
+    view.key.hidden = !(drawing && drawing.legend);
     view.notes.textContent = "";
     (drawing ? drawing.notes : []).forEach(function (note) {
       view.notes.appendChild(el("li", { text: note }));

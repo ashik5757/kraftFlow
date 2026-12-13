@@ -12,6 +12,18 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **The preflight page draws a call's options richer.** A drawn call was a lane of steps or a
+  grid; asked to draw one, the session now picks a shape for what its options differ on — a
+  flow, a state diagram, zones, a sequence, bars, a timeline or a card of facts — or, when you
+  ask for one, draws it freely in an SVG of its own, which the page checks against an allow-list,
+  refuses whole at anything outside it, and captions as the session's. Everything drawn is
+  coloured by what kind of thing it is, never by option, with a key under the cards and, where
+  two measures place the options, an overview above them. An option the cited sections give
+  nothing to draw says so on its card, and each card has a wide layout and a narrow one, shown by
+  the room it has. Lanes and grids still draw, as a flow and as bars.
+
 ### Changed
 
 - **The preflight page's thread widens on a wide window.** It stopped at 380 px however wide the
