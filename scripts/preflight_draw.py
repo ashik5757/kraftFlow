@@ -17,18 +17,29 @@ options do:
 - a spec whose sources are not among the call's cites is refused;
 - a spec past a limit is refused rather than cut, and so is an empty string, one
   carrying a control character, and a key its shape does not have;
-- every string is escaped, and the SVG carries no markup from the spec, no
-  script, no style sheet, no link, no id and no colour of its own. Each part
-  carries a class saying what it is - a node its kind, `kf-k-step` or
-  `kf-k-risk` - and the page colours a kind the same on every option, light or
-  dark. The recommended option's drawing is drawn as every other is; only its
-  root carries `kf-star`, as the call marks it.
+- every string is escaped, and the SVG this module draws carries no markup
+  from the spec, no script, no style sheet, no link, no id and no colour of its
+  own. Each part carries a class saying what it is - a node its kind,
+  `kf-k-step` or `kf-k-risk` - and the page colours a kind the same on every
+  option, light or dark. The recommended option's drawing is drawn as every
+  other is; only its root carries `kf-star`, as the call marks it.
 
 A call is drawn in one shape, so its cards compare: a flow, a state diagram,
 zones, a sequence, bars, a timeline or facts, and facts may sit under any of
 them. `lanes` and `grid`, the shapes before these, are still read - a lane as a
-flow of steps joined in order, a grid as bars of levels. A free drawing, the
-`svg` shape or an overview of kind `svg`, is refused here.
+flow of steps joined in order, a grid as bars of levels.
+
+A free drawing - the `svg` shape, or an overview of kind `svg` - is an SVG the
+session wrote itself, drawn only where the person asked for one. It is markup
+from outside, so it is never trusted: it is parsed with the standard library's
+HTML parser, every element and attribute checked against an allow-list, and
+the whole drawing refused at the first thing outside it, naming it - nothing is
+stripped and kept. Its colour comes only through the page's classes, its ids
+sit only on a gradient or a marker and are renamed for its card, with every
+reference to them, and it is written out again from what was parsed, never
+from what was given. It is laid out once, and the page scales it to its card;
+its caption names it as the session's. The page's content-security policy is
+the second wall.
 
 Each card's drawing is laid out twice, at WIDE px for a wide window and at
 NARROW px for a narrow one, classed `kf-wide` and `kf-narrow` for the page to
@@ -41,8 +52,10 @@ whatever order the spec gives them. The key - every kind, fact mark and, once a
 line is not solid, line style the drawings use - and the overview, a quadrant
 placing exactly the options drawn on two axes, come once a call, at both widths.
 The spec's notes and its caption - drawn from its sources, the options' text
-authoritative - are given once, as text, for the page to set under the cards.
-The shapes and their limits are references/preflight.md section 8's.
+authoritative, or drawn freely by the session from them where any of the
+call's drawings is free - are given once, as text, for the page to set under
+the cards. The shapes, the free drawing's allow-list and their limits are
+references/preflight.md section 8's.
 
 Python 3 standard library only. Writes nothing.
 
@@ -57,16 +70,19 @@ Use, from the page server:
     # drawn["notes"], drawn["caption"]: text, set once under the cards
 """
 
+import hashlib
 import html
 import math
 import re
 import unicodedata
+from html.parser import HTMLParser
 
 # -- the shapes and their limits -----------------------------------------------
 
 RICH = ("flow", "state", "zones", "sequence", "bars", "timeline", "facts")
+FREE = "svg"                     # a free drawing, the session's own SVG
 OLD = ("lanes", "grid")          # still read, and drawn as a flow and as bars
-SHAPES = RICH + OLD
+SHAPES = RICH + (FREE,) + OLD
 KINDS = ("step", "decision", "data", "outcome", "risk", "person")
 ENDS = ("start", "end")          # a state diagram's alone
 LINES = ("solid", "dashed", "dotted")
@@ -103,19 +119,67 @@ KEYS = {
     "bars": COMMON | {"measures"},
     "timeline": COMMON | {"marks", "tracks"},
     "facts": COMMON,
+    "svg": COMMON,
     "lanes": {"call", "shape", "sources", "lanes", "notes"},
     "grid": {"call", "shape", "sources", "axes", "columns", "notes"},
 }
 OPTION_KEYS = {"flow": {"nodes", "edges", "facts"}, "state": {"nodes", "edges", "facts"},
                "zones": {"nodes", "edges", "facts"}, "sequence": {"messages", "facts"},
-               "bars": {"values", "facts"}, "timeline": {"items", "facts"}, "facts": {"facts"}}
+               "bars": {"values", "facts"}, "timeline": {"items", "facts"}, "facts": {"facts"},
+               "svg": {"svg", "facts"}}
 OPTION_NEEDS = {"flow": {"nodes", "edges"}, "state": {"nodes", "edges"},
                 "zones": {"nodes", "edges"}, "sequence": {"messages"}, "bars": {"values"},
-                "timeline": {"items"}, "facts": {"facts"}}
+                "timeline": {"items"}, "facts": {"facts"}, "svg": {"svg"}}
 LANE_KEYS = {"option", "steps"}
 CELL_KEYS = {"text", "level"}
 
 CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+
+# -- a free drawing's allow-list: references/preflight.md section 8 ---------------
+
+FREE_CHARS = 100000      # a free drawing's markup, as given
+FREE_ELEMENTS = 800      # below its root
+FREE_RUN = 200           # characters in one run of its text
+FREE_BOX = (2000, 3000)  # its viewBox at its widest and its tallest
+FREE_ATTR_CHARS = 4000   # one attribute's value
+FREE_FONT = 24           # its text's size where it names none
+FREE_TAGS = dict((name.lower(), name) for name in (
+    "svg", "g", "rect", "circle", "ellipse", "line", "polyline", "polygon", "path", "text",
+    "tspan", "title", "desc", "defs", "linearGradient", "radialGradient", "stop", "marker"))
+FREE_TEXT_TAGS = ("text", "tspan", "title", "desc")
+FREE_GRADIENTS = ("linearGradient", "radialGradient")
+FREE_ID_TAGS = FREE_GRADIENTS + ("marker",)
+FREE_NUMBERS = (
+    "x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r", "rx", "ry", "width", "height", "dx",
+    "dy", "offset", "fx", "fy", "markerWidth", "markerHeight", "refX", "refY", "stroke-width",
+    "stroke-opacity", "fill-opacity", "opacity", "stop-opacity", "font-size", "letter-spacing",
+    "points", "stroke-dasharray")
+FREE_WORDS = (
+    "stroke-linecap", "stroke-linejoin", "text-anchor", "dominant-baseline", "font-weight",
+    "font-style", "orient", "gradientUnits", "markerUnits", "preserveAspectRatio")
+FREE_ATTRS = dict(
+    [(name.lower(), (name, "number")) for name in FREE_NUMBERS]
+    + [(name.lower(), (name, "word")) for name in FREE_WORDS]
+    + [("viewbox", ("viewBox", "box")), ("d", ("d", "path")),
+       ("transform", ("transform", "transform")),
+       ("gradienttransform", ("gradientTransform", "transform")),
+       ("fill", ("fill", "paint")), ("stroke", ("stroke", "paint")),
+       ("stop-color", ("stop-color", "current")), ("marker-start", ("marker-start", "marker")),
+       ("marker-mid", ("marker-mid", "marker")), ("marker-end", ("marker-end", "marker")),
+       ("class", ("class", "class")), ("id", ("id", "id"))])
+FREE_ONLY_ON = {"viewBox": ("marker",), "d": ("path",)}   # a marker's viewBox, a path's d
+FREE_CLASSES = frozenset(
+    ["kf-%s-%s" % (use, kind) for use in ("fill", "solid", "stroke", "text", "stop", "stop-soft")
+     for kind in ("step", "decision", "data", "outcome", "risk", "person")]
+    + ["kf-panel", "kf-line", "kf-text", "kf-muted", "kf-shadow", "kf-bold"])
+FREE_NUMBER = re.compile(r"[-+0-9.eE,\s%]+(px)?\Z")
+FREE_PATH = re.compile(r"[MmLlHhVvCcSsQqTtAaZz0-9.eE,\s+-]+\Z")
+FREE_TRANSFORM = re.compile(
+    r"\s*(?:(?:translate|rotate|scale|matrix|skewX|skewY)\([-+0-9.eE,\s]*\)[\s,]*)+\Z")
+FREE_WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9 -]{0,39}\Z")
+FREE_ID = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,30}\Z")
+FREE_URL = re.compile(r"url\(#([A-Za-z][A-Za-z0-9_-]{0,30})\)\Z")
+SVG_NS = "http://www.w3.org/2000/svg"
 
 # -- the layouts ------------------------------------------------------------------
 
@@ -372,10 +436,15 @@ def _messages(call_id, messages, actors, what):
 
 
 def _overview(call_id, value, drawn):
-    """An overview: a quadrant placing exactly the options drawn, on two axes."""
+    """An overview: a quadrant placing exactly the options drawn, on two axes, or
+    a free drawing."""
     if not isinstance(value, dict):
         _refuse(call_id, "the overview is not an object")
-    _choice(call_id, value.get("kind"), ("quadrant",), "the overview's kind")
+    kind = _choice(call_id, value.get("kind"), ("quadrant", FREE), "the overview's kind")
+    if kind == FREE:
+        overview = _obj(call_id, value, "the overview", {"kind", "svg"}, {"kind", "svg"})
+        return {"kind": FREE, "free": _free(call_id, overview["svg"], "the free overview",
+                                            "overview")}
     overview = _obj(call_id, value, "the overview", {"kind", "x", "y", "points"},
                     {"kind", "x", "y", "points"})
     axes = {}
@@ -401,7 +470,7 @@ def _overview(call_id, value, drawn):
         point = _obj(call_id, points[label], one, {"x", "y"}, {"x", "y"})
         placed[label] = (_level(call_id, point["x"], one + "'s x"),
                          _level(call_id, point["y"], one + "'s y"))
-    return {"x": axes["x"], "y": axes["y"], "points": placed}
+    return {"kind": "quadrant", "x": axes["x"], "y": axes["y"], "points": placed}
 
 
 def _lanes(call_id, spec, labels, drawing):
@@ -501,6 +570,9 @@ def _rich(call_id, spec, labels, drawing):
         elif shape == "timeline":
             content["items"] = _items(call_id, option["items"], drawing["marks"],
                                       drawing["tracks"], what)
+        elif shape == FREE:
+            content["free"] = _free(call_id, option["svg"], "the free drawing of %r" % label,
+                                    "option " + label)
         drawing["drawn"][label] = content
     if shape == "bars":
         for i, name in enumerate(drawing["measures"]):
@@ -513,16 +585,238 @@ def _rich(call_id, spec, labels, drawing):
                                         [label for label in labels if label in drawn])
 
 
+# -- a free drawing, checked against its allow-list and written out again ------------
+
+class _Free(HTMLParser):
+    """One free drawing, read: every element and attribute checked against the
+    allow-list, the first thing outside it refusing the whole drawing, and each
+    part written out again from what was parsed - never from what was given."""
+
+    def __init__(self, call_id, what, prefix):
+        HTMLParser.__init__(self, convert_charrefs=True)
+        self.call_id, self.what, self.prefix = call_id, what, prefix
+        self.out, self.open, self.count = [], [], 0
+        self.box, self.closed = None, False
+        self.ids, self.refs = {}, []    # an id and its element; (element, attribute, id)
+
+    def no(self, message):
+        _refuse(self.call_id, "%s is refused: %s" % (self.what, message))
+
+    def _box(self, value):
+        numbers = []
+        if FREE_NUMBER.match(value):
+            try:
+                numbers = [float(part) for part in value.replace(",", " ").split()]
+            except ValueError:
+                numbers = []
+        if (len(numbers) != 4 or numbers[:2] != [0, 0] or not 0 < numbers[2] <= FREE_BOX[0]
+                or not 0 < numbers[3] <= FREE_BOX[1]):
+            self.no("its viewBox is %r, not 0 0 <width> <height> at most %d by %d"
+                    % (value, FREE_BOX[0], FREE_BOX[1]))
+        return numbers[2], numbers[3]
+
+    def _root(self, attrs, closed):
+        seen = set()
+        for key, value in attrs:
+            if key in seen:
+                self.no("its <svg> carries %s twice" % key)
+            seen.add(key)
+            if value is None:
+                self.no("its <svg>'s %s has no value" % key)
+            if key == "viewbox":
+                self.box = self._box(value)
+            elif key == "xmlns" and value == SVG_NS:
+                continue
+            elif key in ("width", "height") and FREE_NUMBER.match(value):
+                continue
+            else:
+                self.no("its <svg> carries %s, which a free drawing's root may not" % key)
+        if self.box is None:
+            self.no("its <svg> has no viewBox")
+        if closed:
+            self.no("its <svg> holds nothing")
+        self.open.append("svg")
+
+    def _attributes(self, name, attrs):
+        written, seen = [], set()
+        for key, value in attrs:
+            known = FREE_ATTRS.get(key)
+            if known is None:
+                self.no("<%s> carries %s, which a free drawing may not" % (name, key))
+            attr, kind = known
+            if key in seen:
+                self.no("<%s> carries %s twice" % (name, attr))
+            seen.add(key)
+            if value is None:
+                self.no("<%s>'s %s has no value" % (name, attr))
+            if attr in FREE_ONLY_ON and name not in FREE_ONLY_ON[attr]:
+                self.no("<%s> carries %s, which only a <%s> may"
+                        % (name, attr, FREE_ONLY_ON[attr][0]))
+            if CONTROL.search(re.sub(r"[\t\n\r]", " ", value)):
+                self.no("<%s>'s %s carries a control character" % (name, attr))
+            if len(value) > FREE_ATTR_CHARS:
+                self.no("<%s>'s %s is %d characters, past the limit of %d"
+                        % (name, attr, len(value), FREE_ATTR_CHARS))
+            value = " ".join(value.split())
+            if kind in ("number", "box") and not FREE_NUMBER.match(value):
+                self.no("<%s>'s %s is %r, not a number" % (name, attr, value))
+            elif kind == "path" and not FREE_PATH.match(value):
+                self.no("<%s>'s d is %r, not a path" % (name, value))
+            elif kind == "transform" and not FREE_TRANSFORM.match(value):
+                self.no("<%s>'s %s is %r, not translate, rotate, scale, matrix, skewX or skewY"
+                        % (name, attr, value))
+            elif kind == "word" and not FREE_WORD.match(value):
+                self.no("<%s>'s %s is %r, not a plain word" % (name, attr, value))
+            elif kind == "current" and value != "currentColor":
+                self.no("<%s>'s %s is %r, a colour of its own - colour comes only through the "
+                        "page's classes" % (name, attr, value))
+            elif kind in ("paint", "marker"):
+                url = FREE_URL.match(value)
+                if url:
+                    self.refs.append((name, attr, url.group(1)))
+                    value = "url(#%s-%s)" % (self.prefix, url.group(1))
+                elif kind == "marker" or value not in ("none", "currentColor"):
+                    self.no("<%s>'s %s is %r, a colour or a link of its own - colour comes only "
+                            "through the page's classes, and a url() names an id of the drawing's "
+                            "own" % (name, attr, value))
+            elif kind == "class":
+                for token in value.split():
+                    if token not in FREE_CLASSES:
+                        self.no("<%s>'s class %r is not one the page colours" % (name, token))
+                if not value:
+                    continue
+            elif kind == "id":
+                if name not in FREE_ID_TAGS:
+                    self.no("<%s> carries id %r - an id sits on a gradient or a marker alone"
+                            % (name, value))
+                if not FREE_ID.match(value):
+                    self.no("<%s>'s id %r is not a plain name" % (name, value))
+                if value in self.ids:
+                    self.no("id %r is given twice" % value)
+                self.ids[value] = name
+                value = "%s-%s" % (self.prefix, value)
+            written.append(' %s="%s"' % (attr, _e(value)))
+        return "".join(written)
+
+    def _element(self, tag, attrs, closed):
+        name = FREE_TAGS.get(tag)
+        if name is None:
+            self.no("<%s> is not an element a free drawing may hold" % tag)
+        if not self.open:
+            if self.closed and name == "svg":
+                self.no("a second <svg> - a free drawing is one <svg> holding the rest")
+            if name != "svg":
+                self.no("<%s> outside its <svg> - a free drawing is one <svg> holding the rest"
+                        % name)
+            self._root(attrs, closed)
+            return
+        parent = self.open[-1]
+        if name == "svg":
+            self.no("an <svg> inside the drawing")
+        if name == "tspan":
+            if parent not in ("text", "tspan"):
+                self.no("<tspan> outside <text>")
+        elif parent in FREE_TEXT_TAGS:
+            self.no("<%s> inside <%s>" % (name, parent))
+        if name == "stop" and parent not in FREE_GRADIENTS:
+            self.no("<stop> outside a gradient")
+        self.count += 1
+        if self.count > FREE_ELEMENTS:
+            self.no("it holds more than %d elements" % FREE_ELEMENTS)
+        written = "<" + name + self._attributes(name, attrs)
+        if closed:
+            self.out.append(written + "/>")
+        else:
+            self.out.append(written + ">")
+            self.open.append(name)
+
+    def handle_starttag(self, tag, attrs):
+        self._element(tag, attrs, False)
+
+    def handle_startendtag(self, tag, attrs):
+        self._element(tag, attrs, True)
+
+    def handle_endtag(self, tag):
+        name = FREE_TAGS.get(tag, tag)
+        if name not in self.open:
+            self.no("</%s> closes nothing open" % tag)
+        if name != self.open[-1]:
+            self.no("<%s> is never closed" % self.open[-1])
+        self.open.pop()
+        if self.open:
+            self.out.append("</%s>" % name)
+        else:
+            self.closed = True
+
+    def handle_data(self, data):
+        if CONTROL.search(re.sub(r"[\t\n\r]", " ", data)):
+            self.no("its text carries a control character")
+        inside = bool(self.open) and self.open[-1] in FREE_TEXT_TAGS
+        if not data.strip():
+            if inside:
+                self.out.append(_e(data))
+            return
+        if not inside:
+            self.no("text outside <text>: %r" % data.strip()[:40])
+        if len(data) > FREE_RUN:
+            self.no("a run of its text is %d characters, past the limit of %d"
+                    % (len(data), FREE_RUN))
+        self.out.append(_e(data))
+
+    def handle_comment(self, data):
+        self.no("a comment")
+
+    def handle_decl(self, decl):
+        self.no("a declaration, <!%s>" % decl[:40])
+
+    def unknown_decl(self, data):
+        self.no("a declaration, <![%s" % data[:40])
+
+    def handle_pi(self, data):
+        self.no("a processing instruction, <?%s" % data[:40])
+
+
+def _free(call_id, markup, what, where):
+    """A free drawing, checked and written out again: {"box": (width, height),
+    "inner": its parts}, every id renamed for its card - `where`, within the
+    call - with every reference to it. Raises SpecError at the first thing
+    outside the allow-list."""
+    if not isinstance(markup, str) or not markup.strip():
+        _refuse(call_id, "%s is not a drawing" % what)
+    if len(markup) > FREE_CHARS:
+        _refuse(call_id, "%s is %d characters, past the limit of %d"
+                % (what, len(markup), FREE_CHARS))
+    prefix = "kf" + hashlib.sha256(("%s\0%s" % (call_id, where)).encode("utf-8")).hexdigest()[:10]
+    reader = _Free(call_id, what, prefix)
+    reader.feed(markup)
+    reader.close()
+    if reader.open:
+        reader.no("<%s> is never closed" % reader.open[-1])
+    if not reader.closed:
+        reader.no("it holds no <svg>")
+    for element, attr, ref in reader.refs:
+        target = reader.ids.get(ref)
+        if target is None:
+            reader.no("<%s>'s %s names #%s, which it does not define" % (element, attr, ref))
+        wanted = ("marker",) if attr.startswith("marker") else FREE_GRADIENTS
+        if target not in wanted:
+            reader.no("<%s>'s %s names #%s, a <%s> and not a %s"
+                      % (element, attr, ref, target,
+                         "marker" if attr.startswith("marker") else "gradient"))
+    return {"box": reader.box, "inner": "".join(reader.out)}
+
+
 def check(spec, call):
     """The spec, checked against its call, with its options in the call's order.
 
     Returns a dict: `given`, the spec's shape, and `shape`, the shape drawn -
     `flow` for `lanes` and `bars` for `grid`; `sources`, `notes`, `options` (the
     call's labels, in its order), `starred` (the recommended label, or None),
-    `numbered`, `overview` (or None), the shape's shared parts - `zones`,
-    `actors`, `measures`, `marks` and `tracks` - and `drawn`, each drawn
-    option's label mapped to its parts. Raises SpecError on anything it would
-    not draw.
+    `numbered`, `overview` (a quadrant, a free drawing, or None), the shape's
+    shared parts - `zones`, `actors`, `measures`, `marks` and `tracks` - and
+    `drawn`, each drawn option's label mapped to its parts, a free drawing's
+    as `free`, its markup written out again. Raises SpecError on anything it
+    would not draw.
     """
     call_id, labels, starred, cites = _options(call)
     if not isinstance(spec, dict):
@@ -1258,6 +1552,19 @@ def _svg(width, height, label, classes, body):
         "<title>%s</title>" % _e(label)] + body + ["</svg>"])
 
 
+def _free_svg(free, label, classes):
+    """A free drawing, once: on its own viewBox, at most WIDE px wide, for the page
+    to scale to its card. Its text is FREE_FONT where it names no size."""
+    box_w, box_h = free["box"]
+    shown = min(box_w, WIDE)
+    return "".join([
+        '<svg xmlns="%s" viewBox="0 0 %s %s" width="%s" height="%s" role="img" aria-label="%s"'
+        ' class="kf-drawing %s" font-size="%d" fill="currentColor">'
+        % (SVG_NS, _n(box_w), _n(box_h), _n(shown), _n(box_h * shown / box_w), _e(label),
+           classes, FREE_FONT),
+        "<title>%s</title>" % _e(label), free["inner"], "</svg>"])
+
+
 def _nothing(label, star):
     """The card of an option left out: the fixed words, and no drawing."""
     lines = _fit(NOTHING, NARROW - 2 * PAD)
@@ -1326,7 +1633,10 @@ def _overview_svg(drawing):
     overview = drawing["overview"]
     if not overview:
         return ""
-    drawn = [label for label in drawing["options"] if label in drawing["drawn"]]
+    if overview["kind"] == FREE:
+        return _free_svg(overview["free"], "Overview, drawn freely by the session",
+                         "kf-overview kf-free")
+    drawn =[label for label in drawing["options"] if label in drawing["drawn"]]
     out = []
     for width, layout in LAYOUTS:
         body, height = _quadrant(overview, drawn, width)
@@ -1409,9 +1719,11 @@ def _key(drawing):
 
 # -- the call, drawn ------------------------------------------------------------------
 
-def caption(sources):
-    """The line set once under a drawn call's cards."""
-    return "drawn from %s — the options' text is authoritative" % ", ".join(sources)
+def caption(sources, free=False):
+    """The line set once under a drawn call's cards - naming the drawing as the
+    session's own where any of the call's drawings is free."""
+    return "drawn %sfrom %s — the options' text is authoritative" % (
+        "freely by the session " if free else "", ", ".join(sources))
 
 
 def cards(spec, call):
@@ -1420,10 +1732,11 @@ def cards(spec, call):
     Returns a dict: `shape`, the spec's; `cards`, one {"option": label, "svg":
     text} per option in the call's order - a drawn option's drawing laid out at
     WIDE and at NARROW px, two SVGs classed `kf-wide` and `kf-narrow`, each
-    labelled with its option; an option left out, one SVG holding the fixed
-    words; `legend` and `overview`, SVG markup at both widths, or ""; and
-    `notes` and `caption`, text given once, for the page to set - as text -
-    under the cards.
+    labelled with its option; a free drawing once, classed `kf-free`, and its
+    facts at both widths; an option left out, one SVG holding the fixed words;
+    `legend`, SVG markup at both widths, or ""; `overview`, a quadrant at both
+    widths, a free drawing once, or ""; and `notes` and `caption`, text given
+    once, for the page to set - as text - under the cards.
     """
     drawing = check(spec, call)
     if drawing["shape"] == "bars":
@@ -1436,12 +1749,23 @@ def cards(spec, call):
         if label not in drawing["drawn"]:
             out.append({"option": label, "svg": _nothing(label, star)})
             continue
+        if drawing["shape"] == FREE:
+            content = drawing["drawn"][label]
+            svgs = [_free_svg(content["free"], label, "kf-card kf-free" + star)]
+            for width, layout in LAYOUTS if content["facts"] else ():
+                parts, end = _facts_card(content["facts"], width, PAD)
+                svgs.append(_svg(width, end + PAD, label,
+                                 "kf-card kf-facts %s%s" % (layout, star), parts))
+            out.append({"option": label, "svg": "".join(svgs)})
+            continue
         svgs = []
         for width, layout in LAYOUTS:
             body, height = _body(drawing, label, width)
             svgs.append(_svg(width, height, label,
                              "kf-card kf-%s %s%s" % (drawing["shape"], layout, star), body))
         out.append({"option": label, "svg": "".join(svgs)})
+    overview = drawing["overview"]
+    free = drawing["shape"] == FREE or bool(overview and overview["kind"] == FREE)
     return {"shape": drawing["given"], "cards": out, "legend": _key(drawing),
             "overview": _overview_svg(drawing), "notes": list(drawing["notes"]),
-            "caption": caption(drawing["sources"])}
+            "caption": caption(drawing["sources"], free)}

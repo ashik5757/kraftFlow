@@ -12,6 +12,11 @@ card at both widths, a string wrapped at a word and never cut; the notes and
 the caption given once, as text. And what a drawing always was: only the call's
 options, from sources among its cites; a spec past a limit refused rather than
 cut; every string escaped; and no colour, script, style, link or id of its own.
+And a free drawing - the session's own SVG - read and never trusted: every
+element and attribute checked against its allow-list, the whole drawing refused
+at the first thing outside it, naming it, each known attack among them; what
+passes written out again from what was parsed, its ids renamed for its card,
+laid out once, its facts twice, and captioned as the session's.
 It has no command line: the page server imports it.
 """
 
@@ -176,6 +181,46 @@ QUADRANT = {"kind": "quadrant", "x": {"name": "cost", "low": "cheap", "high": "d
 SAMPLES = {"lanes": LANES, "grid": GRID, "flow": FLOW, "state": STATE, "zones": ZONES,
            "sequence": SEQUENCE, "bars": BARS, "timeline": TIMELINE, "facts": FACTS}
 
+# A free drawing - the session's own SVG - using every part its allow-list
+# holds: a gradient and a marker, each with an id another part refers to,
+# text in a tspan, a transform, and colour through the page's classes alone.
+FREE_SVG = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 300" width="600" height="300">'
+    '<title>A ledger</title><desc>one row per refund</desc>'
+    '<defs><linearGradient id="band" x1="0" y1="0" x2="1" y2="0" gradientUnits="objectBoundingBox">'
+    '<stop offset="0" class="kf-stop-step"/><stop offset="100%" class="kf-stop-soft-data"'
+    ' stop-color="currentColor" stop-opacity="0.8"/></linearGradient>'
+    '<radialGradient id="glow" cx="0.5" cy="0.5" r="0.5" fx="0.4" fy="0.4"'
+    ' gradientTransform="scale(1 0.8)"><stop offset="0" class="kf-stop-outcome"/></radialGradient>'
+    '<marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7"'
+    ' markerUnits="strokeWidth" orient="auto-start-reverse">'
+    '<path d="M0 0 L10 5 L0 10 Z" class="kf-solid-data"/></marker></defs>'
+    '<g transform="translate(0 4) rotate(2 300 150)" opacity="0.95">'
+    '<rect x="22" y="22" width="300" height="160" rx="12" class="kf-shadow"/>'
+    '<rect x="20" y="18" width="300" height="160" rx="12" ry="12" class="kf-panel kf-line"'
+    ' stroke-width="1.5" fill-opacity="1" stroke-opacity="1"/>'
+    '<rect x="20" y="18" width="300" height="40" fill="url(#band)"/>'
+    '<text x="38" y="48" class="kf-text kf-bold" font-size="24" font-weight="700"'
+    ' text-anchor="start" dominant-baseline="auto" letter-spacing="0.5">Ledger'
+    ' <tspan dx="6" dy="0" class="kf-muted" font-style="italic">rows</tspan></text>'
+    '</g>'
+    '<line x1="330" y1="100" x2="380" y2="100" class="kf-line" stroke-dasharray="5 4"'
+    ' stroke-linecap="round"/>'
+    '<polyline points="380,100 400,90 414,104" fill="none" class="kf-stroke-data"'
+    ' stroke-linejoin="round" marker-end="url(#tip)"/>'
+    '<polygon points="500,40 540,80 500,120" class="kf-fill-risk kf-stroke-risk"'
+    ' marker-start="url(#tip)" marker-mid="url(#tip)"/>'
+    '<ellipse cx="470" cy="200" rx="46" ry="30" fill="url(#glow)" stroke="currentColor"/>'
+    '<circle cx="470" cy="100" r="46" class="kf-fill-outcome kf-stroke-outcome" stroke-width="2"/>'
+    '<text x="470" y="270" class="kf-text-outcome" text-anchor="middle">reconciled</text>'
+    '</svg>')
+
+FREE = {
+    "call": "c1", "shape": "svg", "sources": ["05 §Billing"],
+    "options": {STAR: {"svg": FREE_SVG, "facts": [{"mark": "+", "text": "finance reads it"}]},
+                OTHER: {"svg": FREE_SVG}},
+}
+
 
 def spec(base, **changes):
     s = copy.deepcopy(base)
@@ -225,6 +270,16 @@ def drawn(base, call=CALL):
 def layouts(base, call=CALL):
     """Each card's two SVGs, wide and narrow, in the call's order."""
     return [split(card["svg"]) for card in drawn(base, call)["cards"]]
+
+
+def free(markup):
+    """A flow whose overview is the free drawing `markup` - drawn, or refused."""
+    return drawn(spec(FLOW, overview={"kind": "svg", "svg": markup}))
+
+
+def inside(body, box="0 0 100 100"):
+    """`body` inside a free drawing's one root."""
+    return '<svg viewBox="%s">%s</svg>' % (box, body)
 
 
 def outside(svg):
@@ -477,14 +532,294 @@ class DrawsEachShape(unittest.TestCase):
                 for svg in layouts(under)[0]:
                     self.assertEqual(["a cost"], said(svg, "kf-fact-text"))
 
-    def test_a_free_drawing_is_refused_here(self):
-        free = {"call": "c1", "shape": "svg", "sources": ["05 §Billing"],
-                "options": {STAR: {"svg": "<svg viewBox=\"0 0 10 10\"></svg>"},
-                            OTHER: {"svg": "<svg viewBox=\"0 0 10 10\"></svg>"}}}
+class DrawsAFreeDrawing(unittest.TestCase):
+
+    def test_what_passes_is_written_out_again_from_what_was_parsed(self):
+        given = ("<SVG VIEWBOX='0 0 100  50'  Width='100'>\n  <RECT  X='1' Y = \"2\" WIDTH='3'"
+                 " HEIGHT='4' CLASS=' kf-panel   kf-line '/>\n  <TEXT x=\"5\" y=\"6\">a &lt;b&gt;"
+                 " &amp; &quot;c&quot; <TSPAN>d</TSPAN></TEXT>\n</SVG>")
+        svg = split(free(given)["overview"])[0]
+        self.assertEqual("0 0 100 50", svg.get("viewBox"))
+        markup = free(given)["overview"]
+        self.assertIn('<rect x="1" y="2" width="3" height="4" class="kf-panel kf-line"/>'
+                      '<text x="5" y="6">a &lt;b&gt; &amp; &quot;c&quot; <tspan>d</tspan></text>',
+                      markup)
+        self.assertNotIn("\n", markup)
+        self.assertNotIn("'", markup)
+        # Text that spells markup stays text: escaped, never a tag.
+        smuggled = free(inside("<text>&lt;script&gt;alert(1)&lt;/script&gt;</text>"))["overview"]
+        self.assertNotIn("<script", smuggled)
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", smuggled)
+        self.assertEqual(["<script>alert(1)</script>"],
+                         [el.text for el in split(smuggled)[0].iter(SVG + "text")])
+
+    def test_every_part_of_the_allow_list_passes_in_its_own_spelling(self):
+        svg = split(drawn(FREE)["cards"][0]["svg"])[0]
+        tags = set(el.tag[len(SVG):] for el in svg.iter())
+        self.assertEqual({"svg", "title", "desc", "defs", "linearGradient", "radialGradient",
+                          "stop", "marker", "path", "g", "rect", "text", "tspan", "line",
+                          "polyline", "polygon", "ellipse", "circle"}, tags)
+        self.assertEqual(["To the cent (Recommended)", "A ledger"],
+                         [el.text for el in svg.iter(SVG + "title")])
+        marker = next(svg.iter(SVG + "marker"))
+        for name in ("viewBox", "refX", "refY", "markerWidth", "markerHeight", "markerUnits"):
+            self.assertIsNotNone(marker.get(name), name)
+        self.assertIsNotNone(next(svg.iter(SVG + "radialGradient")).get("gradientTransform"))
+
+    def test_its_ids_are_renamed_for_its_card_and_every_reference_with_them(self):
+        result = drawn(spec(FREE, overview={"kind": "svg", "svg": FREE_SVG}))
+        prefixes = []
+        for markup in [result["cards"][0]["svg"], result["cards"][1]["svg"], result["overview"]]:
+            svg = split(markup)[0]
+            ids = [el.get("id") for el in svg.iter() if el.get("id")]
+            self.assertEqual(3, len(ids))
+            prefix = ids[0].rsplit("-", 1)[0]
+            self.assertEqual(sorted(prefix + "-" + i for i in ("band", "glow", "tip")), sorted(ids))
+            refs = re.findall(r"url\(#([^)]+)\)", markup)
+            self.assertEqual(5, len(refs))
+            self.assertTrue(set(refs) <= set(ids), refs)
+            self.assertNotIn('id="band"', markup)
+            self.assertNotIn("url(#tip)", markup)
+            prefixes.append(prefix)
+        self.assertEqual(3, len(set(prefixes)), "two cards of one call share an id")
+        again = drawn(spec(FREE, overview={"kind": "svg", "svg": FREE_SVG}))
+        self.assertEqual(result, again, "the names are not the same from one drawing to the next")
+        other = drawn(dict(FREE, call="c2"), dict(CALL, id="c2"))["cards"][0]["svg"]
+        self.assertNotIn(prefixes[0], other, "two calls' cards share an id")
+
+    def test_it_is_laid_out_once_and_scaled_and_its_facts_twice(self):
+        star, other = layouts(FREE)
+        self.assertEqual(3, len(star))
+        self.assertEqual(["kf-card", "kf-drawing", "kf-free", "kf-star"], sorted(classes(star[0])))
+        self.assertEqual(("600", "300", "0 0 600 300"),
+                         (star[0].get("width"), star[0].get("height"), star[0].get("viewBox")))
+        self.assertEqual(str(pd.FREE_FONT), star[0].get("font-size"))
+        self.assertEqual([("kf-facts", "kf-wide", "600"), ("kf-facts", "kf-narrow", "296")],
+                         [(c, l, s.get("width")) for s in star[1:]
+                          for c, l in [(classes(s)[2], classes(s)[3])]])
+        self.assertEqual(["finance reads it"], said(star[1], "kf-fact-text"))
+        self.assertEqual(1, len(other), "a free drawing with no facts is one SVG")
+        self.assertNotIn("kf-star", classes(other[0]))
+        for box, size in (("0 0 1200 900", ("600", "450")), ("0 0 300 100", ("300", "100")),
+                          ("0 0 2000 3000", ("600", "900"))):
+            svg = split(free(inside("<g/>", box))["overview"])[0]
+            self.assertEqual(size, (svg.get("width"), svg.get("height")), box)
+            self.assertEqual(box, svg.get("viewBox"))
+
+    def test_the_caption_names_it_as_the_sessions(self):
+        freely = "drawn freely by the session from 05 §Billing — the options' text is authoritative"
+        self.assertEqual(freely, drawn(FREE)["caption"])
+        self.assertEqual(freely, free(FREE_SVG)["caption"])
+        self.assertEqual("drawn from 05 §Billing — the options' text is authoritative",
+                         drawn(spec(FLOW, overview=QUADRANT))["caption"])
+        self.assertEqual(freely, pd.caption(["05 §Billing"], free=True))
+
+    def test_a_free_overview_is_drawn_once_above_the_cards(self):
+        result = free(FREE_SVG)
+        self.assertEqual(1, len(split(result["overview"])))
+        overview = split(result["overview"])[0]
+        self.assertEqual(["kf-drawing", "kf-free", "kf-overview"], sorted(classes(overview)))
+        self.assertEqual("Overview, drawn freely by the session", overview.get("aria-label"))
+        self.assertEqual(2, len(split(drawn(spec(FLOW, overview=QUADRANT))["overview"])))
+        with self.assertRaises(pd.SpecError) as caught:
+            drawn(spec(FLOW, overview={"kind": "svg", "svg": FREE_SVG, "x": QUADRANT["x"]}))
+        self.assertIn("the overview has no key x", str(caught.exception))
+
+    def test_its_colour_comes_only_through_the_pages_classes(self):
+        result = drawn(spec(FREE, overview={"kind": "svg", "svg": FREE_SVG}))
+        for markup in [c["svg"] for c in result["cards"]] + [result["overview"]]:
+            self.assertIsNone(re.search(r"#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(", markup))
+            for word in ("<script", "<style", " style=", "href", "<foreignObject", "<image",
+                         "<use", "javascript:"):
+                self.assertNotIn(word, markup)
+            self.assertIsNone(re.search(r"\son[a-z]+=", markup))
+            for svg in split(markup):
+                for el in list(svg.iter())[1:]:
+                    self.assertIsNone(el.get("style"))
+                    for paint in ("fill", "stroke"):
+                        if el.get(paint) is not None:
+                            self.assertRegex(el.get(paint), r"^(none|currentColor|url\(#kf"
+                                                            r"[0-9a-f]{10}-[a-z]+\))$")
+                    if el.get("stop-color") is not None:
+                        self.assertEqual("currentColor", el.get("stop-color"))
+                    for name in classes(el):
+                        self.assertIn(name, pd.FREE_CLASSES | {"kf-facts-box", "kf-shadow",
+                                                               "kf-fact", "kf-mark-gain",
+                                                               "kf-sym", "kf-fact-text"})
+
+    def test_the_rest_of_a_drawing_holds_for_a_free_one(self):
         with self.assertRaises(pd.SpecError):
-            drawn(free)
+            drawn(spec(FREE, options={STAR: {"svg": FREE_SVG}, THIRD: {"svg": FREE_SVG}}))
         with self.assertRaises(pd.SpecError):
-            drawn(spec(FLOW, overview={"kind": "svg", "svg": "<svg viewBox=\"0 0 9 9\"></svg>"}))
+            drawn(spec(FREE, options={STAR: {"svg": FREE_SVG}}))
+        with self.assertRaises(pd.SpecError):
+            drawn(spec(FREE, sources=["07 §Nowhere"]))
+        for wrong in (spec(FREE, numbered=True),
+                      with_option(FLOW, STAR, dict(FLOW["options"][STAR], svg=FREE_SVG)),
+                      with_option(FREE, STAR, {"facts": [{"mark": "+", "text": "x"}]}),
+                      with_option(FREE, STAR, {"svg": FREE_SVG, "note": "x"}),
+                      with_option(FREE, STAR, {"svg": 7})):
+            with self.assertRaises(pd.SpecError):
+                drawn(wrong)
+        left_out = drawn(spec(FREE, options={STAR: {"svg": FREE_SVG}, THIRD: {"svg": FREE_SVG}}),
+                         CALL3)["cards"]
+        self.assertIn("kf-none", classes(split(left_out[1]["svg"])[0]))
+
+
+class RefusesAFreeDrawingAtTheFirstThingOutsideIt(unittest.TestCase):
+    """Each attack, refused whole, and named in the refusal."""
+
+    def refused(self, cases):
+        for name, markup, named in cases:
+            with self.subTest(name):
+                with self.assertRaises(pd.SpecError) as caught:
+                    free(markup)
+                message = str(caught.exception)
+                self.assertIn("the free overview is refused: ", message)
+                self.assertIn(named, message)
+
+    def test_an_element_outside_its_list(self):
+        self.refused([
+            ("script", inside("<script>alert(1)</script>"), "<script>"),
+            ("script, in capitals", inside("<SCRIPT>alert(1)</SCRIPT>"), "<script>"),
+            ("a link", inside('<a href="https://example.com"><rect/></a>'), "<a>"),
+            ("use", inside('<use href="#x"/>'), "<use>"),
+            ("style as an element", inside("<style>rect { fill: red }</style>"), "<style>"),
+            ("foreignObject", inside("<foreignObject><div>hi</div></foreignObject>"),
+             "<foreignobject>"),
+            ("image", inside('<image href="x.png" width="9" height="9"/>'), "<image>"),
+            ("a filter", inside('<filter id="f"/>'), "<filter>"),
+            ("an animation", inside('<rect><set attributeName="x" to="1"/></rect>'), "<set>"),
+            ("a nested svg", inside('<svg viewBox="0 0 9 9"></svg>'), "an <svg> inside"),
+            ("a tspan outside text", inside("<tspan>a</tspan>"), "<tspan> outside <text>"),
+            ("an element inside text", inside("<text>a<rect/></text>"), "<rect> inside <text>"),
+            ("an element inside a desc", inside("<desc>a<g/></desc>"), "<g> inside <desc>"),
+            ("a stop outside a gradient", inside('<stop offset="0"/>'), "<stop> outside"),
+        ])
+
+    def test_an_attribute_outside_its_list(self):
+        self.refused([
+            ("an event attribute", inside('<rect onclick="alert(1)"/>'), "onclick"),
+            ("an event attribute whose value is a plain word", inside('<rect onclick="go"/>'),
+             "onclick"),
+            ("an event on the root", '<svg viewBox="0 0 9 9" onload="alert(1)"></svg>', "onload"),
+            ("a link", inside('<rect href="https://example.com"/>'), "href"),
+            ("an xlink", inside('<linearGradient id="g" xlink:href="#h"/>'), "xlink:href"),
+            ("style as an attribute", inside('<rect style="fill: red"/>'), "style"),
+            ("a font of its own", inside('<text font-family="x">a</text>'), "font-family"),
+            ("a clip leaving the drawing", inside('<rect clip-path="url(x.svg#c)"/>'),
+             "clip-path"),
+            ("a root's class", '<svg viewBox="0 0 9 9" class="kf-panel"></svg>', "class"),
+            ("an attribute twice", inside('<rect x="1" x="2"/>'), "x twice"),
+            ("an attribute with no value", inside("<rect hidden/>"), "hidden"),
+            ("a marker's viewBox elsewhere", inside('<rect viewBox="0 0 1 1"/>'),
+             "only a <marker>"),
+            ("a path's d elsewhere", inside('<rect d="M0 0"/>'), "only a <path>"),
+            ("a word that is not one", inside('<text text-anchor="url(#x)">a</text>'),
+             "not a plain word"),
+            ("a number that is not one", inside('<rect x="calc(1px)"/>'), "not a number"),
+            ("a path that is not one", inside('<path d="M0 0 url(#x)"/>'), "not a path"),
+        ])
+
+    def test_a_colour_or_a_link_of_its_own(self):
+        self.refused([
+            ("a named colour", inside('<rect fill="red"/>'), "'red'"),
+            ("a hex colour", inside('<rect stroke="#ff0000"/>'), "#ff0000"),
+            ("an rgb colour", inside('<rect fill="rgb(255,0,0)"/>'), "rgb("),
+            ("a stop's colour", inside('<linearGradient id="g"><stop stop-color="#fff"/>'
+                                       '</linearGradient>'), "stop-color"),
+            ("a url() out", inside('<rect fill="url(https://example.com/x.svg#a)"/>'),
+             "url(https://"),
+            ("a url() to another file", inside('<path d="M0 0" marker-end="url(x.svg#m)"/>'),
+             "marker-end"),
+            ("javascript: in a transform", inside('<rect transform="javascript:alert(1)"/>'),
+             "javascript:"),
+            ("javascript: as a paint", inside('<rect fill="javascript:alert(1)"/>'),
+             "javascript:"),
+            ("an unknown class", inside('<rect class="kf-panel evil"/>'), "'evil'"),
+            ("a class of the page's not for drawing", inside('<rect class="kf-star"/>'),
+             "'kf-star'"),
+        ])
+
+    def test_an_id_or_a_reference_outside_its_list(self):
+        self.refused([
+            ("an id outside a gradient or a marker", inside('<rect id="r"/>'), "id 'r'"),
+            ("an id that is not a plain name",
+             inside('<marker id="a b"/>'), "not a plain name"),
+            ("an id twice", inside('<marker id="m"/><marker id="m"/>'), "'m' is given twice"),
+            ("a reference to an undefined id", inside('<rect fill="url(#nope)"/>'), "#nope"),
+            ("a paint naming a marker", inside('<marker id="m"/><rect fill="url(#m)"/>'),
+             "not a gradient"),
+            ("a marker naming a gradient",
+             inside('<linearGradient id="g"/><path d="M0 0" marker-end="url(#g)"/>'),
+             "not a marker"),
+        ])
+
+    def test_a_drawing_not_one_whole_svg(self):
+        self.refused([
+            ("a comment", inside("<!-- hi -->"), "a comment"),
+            ("a declaration", '<!DOCTYPE svg><svg viewBox="0 0 9 9"></svg>', "a declaration"),
+            # A comment or a declaration, by the Python release's parser: refused either way.
+            ("a CDATA section", inside("<![CDATA[x]]>"), "refused: a "),
+            ("a processing instruction", '<?xml version="1.0"?><svg viewBox="0 0 9 9"></svg>',
+             "a processing instruction"),
+            ("stray text", inside("loose words"), "text outside <text>"),
+            ("text after the root", inside("<g/>") + "after", "text outside <text>"),
+            ("no viewBox", '<svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>', "no viewBox"),
+            ("a viewBox away from 0 0", inside("<g/>", "10 0 90 90"), "viewBox"),
+            ("a viewBox of three numbers", inside("<g/>", "0 0 90"), "viewBox"),
+            ("another namespace", '<svg viewBox="0 0 9 9" xmlns="http://example.com/x"></svg>',
+             "xmlns"),
+            ("two roots", inside("<g/>") + inside("<g/>"), "a second <svg>"),
+            ("a part outside the root", inside("<g/>") + "<rect/>", "<rect> outside its <svg>"),
+            ("an empty root", '<svg viewBox="0 0 9 9"/>', "holds nothing"),
+            ("an unclosed element", inside("<g><rect/>"), "<g> is never closed"),
+            ("an unclosed root", '<svg viewBox="0 0 9 9"><rect/>', "<svg> is never closed"),
+            ("a close that closes nothing", inside("</g>"), "</g> closes nothing open"),
+            ("no svg at all", "<!-- -->", "a comment"),
+            ("a control character", inside("<text>a\x01b</text>"), "control character"),
+        ])
+        for given in ("", "   ", None, 7):
+            with self.assertRaises(pd.SpecError):
+                free(given)
+
+    def test_entity_smuggling(self):
+        self.refused([
+            ("a url() spelled in entities",
+             inside('<rect fill="&#117;rl(https://example.com/x)"/>'), "url(https://"),
+            ("javascript: spelled in entities",
+             inside('<rect fill="&#x6A;avascript:alert(1)"/>'), "javascript:"),
+            ("a class spelled with an entity space",
+             inside('<rect class="kf-panel&#32;evil"/>'), "'evil'"),
+            ("an event attribute's name spelled in an entity",
+             inside('<rect on&#99;lick="alert(1)"/>'), "on&#99;lick"),
+            ("an entity declared in a doctype",
+             '<!DOCTYPE svg [<!ENTITY s "<script>">]><svg viewBox="0 0 9 9"><text>&s;</text>'
+             '</svg>', "a declaration"),
+            ("a control character spelled as an entity",
+             inside("<text>a&#x81;b</text>"), "control character"),
+        ])
+
+    def test_past_its_limits_rather_than_cut(self):
+        at, past = pd.FREE_ELEMENTS, pd.FREE_ELEMENTS + 1
+        free(inside("<g/>" * at))
+        free(inside("<text>%s</text>" % ("x" * pd.FREE_RUN)))
+        free(inside("<g/>", "0 0 %d %d" % pd.FREE_BOX))
+        filler = inside("<g/>")
+        free(filler[:-6] + " " * (pd.FREE_CHARS - len(filler)) + filler[-6:])
+        self.refused([
+            ("past %d elements" % at, inside("<g/>" * past), "more than %d elements" % at),
+            ("a run of text past %d" % pd.FREE_RUN,
+             inside("<text>%s</text>" % ("x" * (pd.FREE_RUN + 1))), "past the limit of 200"),
+            ("a viewBox too wide", inside("<g/>", "0 0 2001 3000"), "at most 2000 by 3000"),
+            ("a viewBox too tall", inside("<g/>", "0 0 2000 3001"), "at most 2000 by 3000"),
+            ("a viewBox of nothing", inside("<g/>", "0 0 0 10"), "viewBox"),
+            ("an attribute past its length", inside('<path d="M%s"/>' % ("0 " * 2001)),
+             "past the limit of 4000"),
+        ])
+        with self.assertRaises(pd.SpecError) as caught:
+            free(filler[:-6] + " " * (pd.FREE_CHARS - len(filler) + 1) + filler[-6:])
+        self.assertIn("past the limit of %d" % pd.FREE_CHARS, str(caught.exception))
 
 
 class FinishesEveryNode(unittest.TestCase):
