@@ -2126,8 +2126,17 @@ RANGE_IN_CELL = re.compile(r"(\d+\.\d+)\s*[–→]\s*(\d+\.\d+)")
 NONE_CELL = ("—", "–", "-")
 
 
+# The log begins after the first line that opens with its heading, anchored or
+# not. An entry may quote the heading - in a sentence, or at a line's start in a
+# code block - and every such quotation sits below the heading, so none moves
+# where the log begins.
+CHANGELOG_SECTION = re.compile(r"^## Changelog\b[^\n]*$", re.M)
+
+
 def _changelog(tracker_text):
-    return tracker_text.split("## Changelog")[-1]
+    """The changelog section, or the whole tracker where it has none."""
+    m = CHANGELOG_SECTION.search(tracker_text)
+    return tracker_text[m.end():] if m else tracker_text
 
 
 def _done_headings(section):

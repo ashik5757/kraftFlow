@@ -25,8 +25,8 @@ What it holds to:
   An answer leaves only in a submission, and nothing said in a thread moves a
   pick;
 - a round that breaks a picker rule is refused, naming the call, and never
-  shown - and so is one whose call carries a drawing spec that is not exactly
-  the call's options, so a call the person asked to see drawn arrives drawn;
+  shown - and so is one whose call carries a drawing spec the drawing module
+  refuses, so a call the person asked to see drawn arrives drawn;
 - nothing the page sends asks for a drawing: the person asks in words, and a
   thread's request arrives as a question. `draw` turns a shown call's cards
   drawn, or drawn anew, and answers no request - the session's `reply` does. A
@@ -1145,7 +1145,8 @@ DEMO_RUN = "--phase 4 (demo)"
 DEMO_NAMED = [{"kind": "consent", "text": "the deploy to staging", "task": "4.6"},
               {"kind": "user-gate", "text": "e2e", "task": "4.5"}]
 DEMO_ROUNDS = (("c1", "c2", "c3"), ("c4",))
-DEMO_DRAWN = ("c1",)   # drawn from the start, as if the words `--ui` came with named it
+DEMO_DRAWN = ("c1", "c4")   # drawn as each arrives, as if the words `--ui` came with
+                            # named them - Remainder freely
 
 
 def _option(label, description, why=None):
@@ -1197,44 +1198,277 @@ def demo_calls():
     }
 
 
-def _cell(text, level):
-    return {"text": text, "level": level}
+def _node(nid, text, kind="step", **more):
+    node = {"id": nid, "text": text, "kind": kind}
+    node.update(more)
+    return node
 
 
+def _edge(start, end, text=None, line="solid"):
+    edge = {"from": start, "to": end, "line": line}
+    if text:
+        edge["text"] = text
+    return edge
+
+
+def _msg(start, end, text, line="solid"):
+    return {"from": start, "to": end, "text": text, "line": line}
+
+
+def _fact(mark, text):
+    return {"mark": mark, "text": text}
+
+
+def _item(track, at, text, kind="step", to=None):
+    item = {"track": track, "at": at, "text": text, "kind": kind}
+    if to is not None:
+        item["to"] = to
+    return item
+
+
+def _level(level, text):
+    return {"level": level, "text": text}
+
+
+# Remainder's two free drawings, as a session draws one: a viewBox 600 wide,
+# its text at the root's 24 px, its colour through the page's classes alone,
+# and its words on the card's ground, a kf-panel or a kf-fill - never a kf-solid.
+LEDGER_SVG = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 290">'
+    '<defs><linearGradient id="band" x1="0" y1="0" x2="1" y2="0">'
+    '<stop offset="0" class="kf-stop-step"/><stop offset="1" class="kf-stop-data"/>'
+    '</linearGradient><marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7"'
+    ' markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 Z" class="kf-solid-data"/>'
+    '</marker></defs>'
+    '<rect x="24" y="26" width="330" height="220" rx="14" class="kf-shadow"/>'
+    '<rect x="20" y="20" width="330" height="220" rx="14" class="kf-panel kf-line"'
+    ' stroke-width="1.5"/>'
+    '<rect x="20" y="20" width="330" height="12" rx="6" fill="url(#band)"/>'
+    '<text x="40" y="72" class="kf-text kf-bold">Ledger</text>'
+    '<rect x="36" y="92" width="298" height="52" rx="10" class="kf-fill-step kf-stroke-step"/>'
+    '<text x="52" y="126" class="kf-text">Refund</text>'
+    '<text x="318" y="126" text-anchor="end" class="kf-text kf-bold">10.00</text>'
+    '<rect x="36" y="160" width="298" height="52" rx="10" class="kf-fill-data kf-stroke-data"/>'
+    '<text x="52" y="194" class="kf-text">Remainder</text>'
+    '<text x="318" y="194" text-anchor="end" class="kf-text kf-bold">0.004</text>'
+    '<path d="M336 186 C380 186 390 140 414 136" fill="none" class="kf-stroke-data"'
+    ' stroke-width="3" stroke-dasharray="7 5" marker-end="url(#tip)"/>'
+    '<circle cx="480" cy="130" r="56" class="kf-fill-outcome kf-stroke-outcome"'
+    ' stroke-width="3"/>'
+    '<path d="M456 130 L474 148 L506 112" fill="none" class="kf-stroke-outcome"'
+    ' stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>'
+    '<text x="480" y="228" text-anchor="middle" class="kf-text kf-bold">reconciled</text>'
+    '<text x="480" y="262" text-anchor="middle" class="kf-muted">every month</text>'
+    '</svg>')
+
+DROPPED_SVG = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 290">'
+    '<defs><marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7"'
+    ' markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 Z" class="kf-solid-risk"/>'
+    '</marker></defs>'
+    '<rect x="24" y="26" width="330" height="220" rx="14" class="kf-shadow"/>'
+    '<rect x="20" y="20" width="330" height="220" rx="14" class="kf-panel kf-line"'
+    ' stroke-width="1.5"/>'
+    '<text x="40" y="72" class="kf-text kf-bold">Ledger</text>'
+    '<rect x="36" y="92" width="298" height="52" rx="10" class="kf-fill-step kf-stroke-step"/>'
+    '<text x="52" y="126" class="kf-text">Refund</text>'
+    '<text x="318" y="126" text-anchor="end" class="kf-text kf-bold">10.00</text>'
+    '<rect x="36" y="160" width="298" height="52" rx="10" fill="none" class="kf-line"'
+    ' stroke-width="1.5" stroke-dasharray="6 5"/>'
+    '<text x="52" y="194" class="kf-muted">no remainder row</text>'
+    '<path d="M336 118 C376 118 386 132 404 134" fill="none" class="kf-stroke-risk"'
+    ' stroke-width="3" stroke-dasharray="7 5" marker-end="url(#tip)"/>'
+    '<rect x="410" y="84" width="140" height="104" rx="14" class="kf-fill-risk kf-stroke-risk"'
+    ' stroke-width="3"/>'
+    '<text x="480" y="128" text-anchor="middle" class="kf-text kf-bold">0.004</text>'
+    '<text x="480" y="164" text-anchor="middle" class="kf-text-risk kf-bold">dropped</text>'
+    '<text x="480" y="228" text-anchor="middle" class="kf-muted">the books differ</text>'
+    '<text x="480" y="262" text-anchor="middle" class="kf-muted">by under one unit</text>'
+    '</svg>')
+
+# Each call's own drawing: the shape it is drawn in when it arrives drawn, or
+# when its thread asks to see it drawn and names no other.
 DEMO_SPECS = {
-    "c1": {"call": "c1", "shape": "lanes", "sources": ["05 §Billing"], "lanes": [
-        {"option": "To the cent (Recommended)",
-         "steps": ["refund requested", "rounded to 0.01", "paid in full"]},
-        {"option": "To the unit",
-         "steps": ["refund requested", "rounded to 1", "paid", "remainder kept"]}],
-        "notes": ["The ledger stores cents either way."]},
-    "c2": {"call": "c2", "shape": "grid", "sources": ["06 §Payouts"],
-           "axes": ["a person is told", "survives an hour's outage", "calls on the bank"],
-           "columns": {
-               "Three times, backing off (Recommended)": [
-                   _cell("after the third", 3), _cell("yes", 3), _cell("4 at most", 2)],
-               "Once": [_cell("after a minute", 3), _cell("no", 0), _cell("2", 3)],
-               "Until it succeeds": [_cell("never", 0), _cell("yes", 3),
-                                     _cell("unbounded", 0)]}},
-    "c3": {"call": "c3", "shape": "grid", "sources": ["05 §Notifications"],
-           "axes": ["reaches every customer", "free to send"],
-           "columns": {
-               "Email (Recommended)": [_cell("every address on file", 3), _cell("yes", 3)],
-               "In-app": [_cell("only those who sign in", 1), _cell("yes", 3)],
-               "SMS": [_cell("only with consent", 1), _cell("no", 0)]}},
-    "c4": {"call": "c4", "shape": "lanes", "sources": ["05 §Billing"], "lanes": [
-        {"option": "In the ledger (Recommended)",
-         "steps": ["refund rounded", "remainder row written", "reconciled monthly"]},
-        {"option": "Nowhere", "steps": ["refund rounded", "remainder dropped"]}]},
+    "c1": {"call": "c1", "shape": "zones", "sources": ["05 §Billing"], "numbered": True,
+           "zones": ["Customer", "Refund service", "Ledger"],
+           "overview": {"kind": "quadrant",
+                        "x": {"name": "precision", "low": "whole units", "high": "to the cent"},
+                        "y": {"name": "new work", "low": "none", "high": "a new row"},
+                        "points": {"To the cent (Recommended)": {"x": 3, "y": 0},
+                                   "To the unit": {"x": 0, "y": 2}}},
+           "options": {
+               "To the cent (Recommended)": {
+                   "nodes": [_node("ask", "Asks for a refund", "person", zone="Customer"),
+                             _node("cents", "Cents, as stored", "data", zone="Ledger"),
+                             _node("sum", "Works out the amount to 0.01", zone="Refund service"),
+                             _node("paid", "Paid in full, to the cent", "outcome",
+                                   zone="Customer")],
+                   "edges": [_edge("ask", "sum", "refund request"), _edge("cents", "sum", "read"),
+                             _edge("sum", "paid", "exact amount")]},
+               "To the unit": {
+                   "nodes": [_node("ask", "Asks for a refund", "person", zone="Customer"),
+                             _node("round", "Rounds to a whole unit", zone="Refund service"),
+                             _node("paid", "Paid in whole units", "outcome", zone="Customer"),
+                             _node("rest", "Remainder row", "data", zone="Ledger")],
+                   "edges": [_edge("ask", "round", "refund request"),
+                             _edge("round", "paid", "whole units"),
+                             _edge("round", "rest", "the part under one unit", "dashed")]}},
+           "notes": ["The ledger stores cents either way."]},
+    "c2": {"call": "c2", "shape": "state", "sources": ["06 §Payouts"], "options": {
+        "Three times, backing off (Recommended)": {
+            "nodes": [_node("fail", "Payout fails", "start"),
+                      _node("wait", "Waiting", note="1 min, then 10 min, then 1 h"),
+                      _node("try", "Retrying"),
+                      _node("paid", "Paid", "outcome"),
+                      _node("told", "Support is told", "person")],
+            "edges": [_edge("fail", "wait"), _edge("wait", "try", "timer ends"),
+                      _edge("try", "paid", "bank answers"),
+                      _edge("try", "told", "third retry fails"),
+                      _edge("try", "wait", "fails, under 3 tries", "dashed")]},
+        "Once": {
+            "nodes": [_node("fail", "Payout fails", "start"),
+                      _node("wait", "Waiting", note="one minute"),
+                      _node("try", "Retrying"),
+                      _node("paid", "Paid", "outcome"),
+                      _node("told", "Support is told", "person")],
+            "edges": [_edge("fail", "wait"), _edge("wait", "try", "timer ends"),
+                      _edge("try", "paid", "bank answers"), _edge("try", "told", "fails")]},
+        "Until it succeeds": {
+            "nodes": [_node("fail", "Payout fails", "start"),
+                      _node("wait", "Waiting", note="an hour, every time"),
+                      _node("try", "Retrying", "risk", note="nobody is told, however long"),
+                      _node("paid", "Paid", "outcome")],
+            "edges": [_edge("fail", "wait"), _edge("wait", "try", "timer ends"),
+                      _edge("try", "paid", "bank answers"),
+                      _edge("try", "wait", "fails", "dashed")]}}},
+    "c3": {"call": "c3", "shape": "sequence", "sources": ["05 §Notifications"],
+           "actors": [{"name": "Refund service", "kind": "step"},
+                      {"name": "Mailer", "kind": "data"},
+                      {"name": "App", "kind": "data"},
+                      {"name": "SMS gateway", "kind": "decision"},
+                      {"name": "Customer", "kind": "person"}],
+           "overview": {"kind": "quadrant",
+                        "x": {"name": "customers reached", "low": "few", "high": "every customer"},
+                        "y": {"name": "cost to send", "low": "free", "high": "per message"},
+                        "points": {"Email (Recommended)": {"x": 3, "y": 0},
+                                   "In-app": {"x": 1, "y": 0}, "SMS": {"x": 1, "y": 3}}},
+           "options": {
+               "Email (Recommended)": {"messages": [
+                   _msg("Refund service", "Mailer", "send the receipt"),
+                   _msg("Mailer", "Customer", "email to the address on file")]},
+               "In-app": {"messages": [
+                   _msg("Refund service", "App", "queue a banner"),
+                   _msg("App", "Customer", "shown at the next sign-in", "dotted")]},
+               "SMS": {"messages": [
+                   _msg("Refund service", "SMS gateway", "send a text"),
+                   _msg("SMS gateway", "SMS gateway", "check consent"),
+                   _msg("SMS gateway", "Customer", "text, charged per message")]}}},
+    "c4": {"call": "c4", "shape": "svg", "sources": ["05 §Billing"], "options": {
+        "In the ledger (Recommended)": {"svg": LEDGER_SVG,
+                                        "facts": [_fact("+", "Finance already reads the ledger")]},
+        "Nowhere": {"svg": DROPPED_SVG, "facts": [_fact("+", "Nothing extra to write")]}}},
 }
 
+# The shapes a thread may name - "draw it as bars" - and each call's drawing in
+# it, so every shape, a left-out card and both captions reach the page.
+DEMO_SHAPES = {
+    "c1": {
+        "flow": {"call": "c1", "shape": "flow", "sources": ["05 §Billing"], "numbered": True,
+                 "options": {
+                     "To the cent (Recommended)": {
+                         "nodes": [_node("ask", "Customer asks for a refund", "person"),
+                                   _node("ledger", "Ledger stores cents", "data"),
+                                   _node("sum", "Amount worked out to 0.01",
+                                         note="the ledger already stores cents"),
+                                   _node("paid", "Paid in full, to the cent", "outcome")],
+                         "edges": [_edge("ask", "sum"), _edge("ledger", "sum", "read as stored"),
+                                   _edge("sum", "paid")],
+                         "facts": [_fact("+", "Nothing is lost or invented")]},
+                     "To the unit": {
+                         "nodes": [_node("ask", "Customer asks for a refund", "person"),
+                                   _node("round", "Rounded to a whole unit"),
+                                   _node("check", "Any part under one unit?", "decision"),
+                                   _node("paid", "Paid in whole units", "outcome"),
+                                   _node("rest", "Remainder kept in the ledger", "data")],
+                         "edges": [_edge("ask", "round"), _edge("round", "check"),
+                                   _edge("check", "paid", "no"),
+                                   _edge("check", "rest", "yes", "dashed"),
+                                   _edge("rest", "paid", "then paid", "dotted")],
+                         "facts": [_fact("-", "A refund differs from its charge by under "
+                                              "one unit")]}}},
+        "bars": {"call": "c1", "shape": "bars", "sources": ["05 §Billing"],
+                 "measures": ["exactness", "largest difference a refund", "new ledger rows"],
+                 "options": {
+                     "To the cent (Recommended)": {"values": [
+                         _level(3, "exact to 0.01"), {"value": 0.5, "unit": "cents"},
+                         _level(0, "none")]},
+                     "To the unit": {"values": [
+                         _level(1, "off by under one unit"), {"value": 50, "unit": "cents"},
+                         _level(2, "a remainder row each")]}}},
+        "facts": {"call": "c1", "shape": "facts", "sources": ["05 §Billing"], "options": {
+            "To the cent (Recommended)": {"facts": [
+                _fact("+", "Nothing is lost or invented"),
+                _fact("=", "The ledger already stores cents")]},
+            "To the unit": {"facts": [
+                _fact("-", "A refund differs from its charge by under one unit"),
+                _fact("+", "Whole numbers on every receipt")]}}},
+    },
+    "c2": {
+        "timeline": {"call": "c2", "shape": "timeline", "sources": ["06 §Payouts"],
+                     "marks": ["fails", "1 min", "10 min", "1 h", "each hour after"],
+                     "tracks": ["payout", "support"], "options": {
+                         "Three times, backing off (Recommended)": {"items": [
+                             _item("payout", 0, "payout fails", "risk"),
+                             _item("payout", 1, "retry"), _item("payout", 2, "retry"),
+                             _item("payout", 3, "retry"),
+                             _item("support", 3, "a person is told", "person")]},
+                         "Once": {"items": [
+                             _item("payout", 0, "payout fails", "risk"),
+                             _item("payout", 1, "retry"),
+                             _item("support", 1, "a person is told", "person")]},
+                         "Until it succeeds": {"items": [
+                             _item("payout", 0, "payout fails", "risk"),
+                             _item("payout", 3, "retry every hour", to=4)]}}},
+    },
+    "c3": {
+        # In-app is left out: the cited section says nothing of the app's banner.
+        "bars": {"call": "c3", "shape": "bars", "sources": ["05 §Notifications"],
+                 "measures": ["customers it reaches", "cost to send", "consent needed"],
+                 "options": {
+                     "Email (Recommended)": {"values": [
+                         _level(3, "every address on file"), _level(0, "free"),
+                         _level(0, "no")]},
+                     "SMS": {"values": [
+                         _level(1, "only with consent"), _level(2, "per message"),
+                         _level(3, "yes")]}}},
+    },
+    "c4": {
+        "facts": {"call": "c4", "shape": "facts", "sources": ["05 §Billing"], "options": {
+            "In the ledger (Recommended)": {"facts": [
+                _fact("=", "A remainder row per refund"), _fact("+", "Reconciled monthly")]},
+            "Nowhere": {"facts": [
+                _fact("-", "The books differ by under one unit a refund")]}}},
+    },
+}
+DEMO_WORDS = (("flow", "flow"), ("bars?", "bars"), ("timeline", "timeline"), ("facts?", "facts"))
 
-def demo_round(number, ids, drawn=DEMO_DRAWN):
-    """A canned round: the calls `ids`, each in `drawn` carrying its spec, as
-    a call the person asked to see drawn arrives drawn."""
-    calls = demo_calls()
+
+def demo_spec(cid, text):
+    """The drawing a thread's request to draw a call takes: the shape its words
+    name, where the demo has the call in that shape, or the call's own."""
+    for word, shape in DEMO_WORDS:
+        if re.search(r"\b%s\b" % word, text, re.I) and shape in DEMO_SHAPES.get(cid, {}):
+            return DEMO_SHAPES[cid][shape]
+    return DEMO_SPECS[cid]
+
+
+def demo_round(number, ids, drawn=DEMO_DRAWN, specs=None):
+    """A canned round: the calls `ids`, each in `drawn` carrying its spec - the
+    one in `specs` it was last drawn in, or its own - as a call the person
+    asked to see drawn arrives drawn."""
+    calls, specs = demo_calls(), specs or {}
     return {"run": DEMO_RUN, "round": number, "named": DEMO_NAMED,
-            "calls": [dict(calls[cid], drawing=DEMO_SPECS[cid]) if cid in drawn
+            "calls": [dict(calls[cid], drawing=specs.get(cid, DEMO_SPECS[cid])) if cid in drawn
                       else calls[cid] for cid in ids]}
 
 
@@ -1271,18 +1505,19 @@ def demo_session(address, page_url, out, pause=0.6):
     """The session's side of the demo, scripted, through the same commands a
     session runs: round 1 with one call drawn from the start, a canned reply to
     every question - a question asking to see its call drawn drawn first, with
-    `draw`, then answered - and every submission recorded under ids made up on
-    the spot. A call whose note asks something is not yet answered, so it is
-    asked again in the next round, as a preflight asks it, and drawn again if
-    it was drawn. Nothing is written anywhere."""
+    `draw`, in the shape its words name where the demo has one, then answered -
+    and every submission recorded under ids made up on the spot. A call whose
+    note asks something is not yet answered, so it is asked again in the next
+    round, as a preflight asks it, and drawn again, as it was last drawn, if it
+    was drawn. Nothing is written anywhere."""
     calls = demo_calls()
     rounds = [list(ids) for ids in DEMO_ROUNDS]
-    drawn = set(DEMO_DRAWN)
+    drawn, specs = set(DEMO_DRAWN), {}
     made_up = {"D": 0, "Q": 0}
     number = [1]
 
     def a_round(ids):
-        return demo_round(number[0], ids, drawn)
+        return demo_round(number[0], ids, drawn, specs)
 
     try:
         post(address, "round", a_round(rounds.pop(0)))
@@ -1295,10 +1530,11 @@ def demo_session(address, page_url, out, pause=0.6):
                 if event["kind"] == "ask":
                     cid, spec = event["call"], None
                     if demo_asks_to_draw(event["text"]):
-                        drew, _ = post(address, "draw", {"call": cid, "spec": DEMO_SPECS[cid]})
+                        asked = demo_spec(cid, event["text"])
+                        drew, _ = post(address, "draw", {"call": cid, "spec": asked})
                         if drew == 200:
                             drawn.add(cid)
-                            spec = DEMO_SPECS[cid]
+                            specs[cid] = spec = asked
                     post(address, "reply", {"call": cid,
                                             "text": demo_reply(calls[cid], event["text"], spec)})
                 elif event["kind"] == "idle":

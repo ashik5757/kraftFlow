@@ -14,11 +14,17 @@ memory alone. And the look: every pair of text and ground it uses at 4.5:1 or
 more in both its light and its dark colours, by the ratio WCAG 2 defines; the
 progress segments hidden from a screen reader, which reads the summary; every
 star icon hidden from one, with the star character beside it as hidden text; a
-drawing styled through its own classes alone, no step or option set apart; and
-nothing styled from the script. And `demo`: a canned round the server accepts with one call drawn
-from the start, a call drawn when its thread asks - drawn before it is
-answered - scripted replies and records, all through the session's own
-commands.
+drawing styled through its own classes alone - every shape's sample, a free
+drawing's colours and the key's and the overview's classes among them - a kind
+coloured the same on every option, no option set apart and no drawing's text
+sized; every text a drawing sets at 4.5:1 or more on every ground it sits on,
+in both colour sets; a card's wide layout shown only where it has the room;
+the overview set above the cards and the key under them, through the one
+markup sink; and nothing styled from the script. And `demo`: a canned round
+the server accepts with one call drawn from the start and one drawn freely in
+round 2, a call drawn when its thread asks - in the shape its words name,
+drawn before it is answered - scripted replies and records, all through the
+session's own commands.
 
 What only a person can check - that the page reads well, that the panels
 scroll on their own, that every control is reachable by keyboard and named by
@@ -43,6 +49,7 @@ sys.path.insert(0, os.path.join(ROOT, "tests"))
 
 import preflight_draw  # noqa: E402
 import preflight_ui as ui  # noqa: E402
+import test_preflight_draw as samples  # noqa: E402
 from test_preflight_ui import as_json, http  # noqa: E402
 
 PAGE = os.path.join(ROOT, "scripts", "preflight_page.html")
@@ -90,6 +97,36 @@ def narrow(style):
     return match.group(1) if match else ""
 
 
+def css_length(expr, window):
+    """A CSS length in px, in a window `window` px wide: px, vw and rem, a sum
+    or a difference of those, and min(), max() and clamp() of any of them."""
+    expr = expr.strip()
+    call = re.fullmatch(r"(min|max|clamp)\((.*)\)", expr, re.S)
+    if call:
+        args, depth, start, inner = [], 0, 0, call.group(2)
+        for at, char in enumerate(inner):
+            depth += {"(": 1, ")": -1}.get(char, 0)
+            if char == "," and depth == 0:
+                args.append(inner[start:at])
+                start = at + 1
+        values = [css_length(arg, window) for arg in args + [inner[start:]]]
+        if call.group(1) == "clamp":
+            low, middle, high = values
+            return max(low, min(middle, high))
+        return min(values) if call.group(1) == "min" else max(values)
+    parts = re.split(r"\s+([-+])\s+", expr)
+    total = 0.0
+    for sign, term in zip(["+"] + parts[1::2], parts[0::2]):
+        number, unit = re.fullmatch(r"(-?[\d.]+)(px|vw|rem)", term).groups()
+        value = float(number) * {"px": 1, "vw": window / 100.0, "rem": ROOT_FONT}[unit]
+        total += value if sign == "+" else -value
+    return total
+
+
+# The root font size the page leaves at the browser's default.
+ROOT_FONT = 16
+
+
 def colour_sets():
     """The look's two sets of colour variables: the light one on :root, and
     the dark one on :root under prefers-color-scheme: dark."""
@@ -108,11 +145,6 @@ def rgb(value):
     """A #rrggbb colour as three 0-255 channels, or None."""
     match = re.fullmatch(r"#([0-9a-fA-F]{6})", value)
     return tuple(int(match.group(1)[i:i + 2], 16) for i in (0, 2, 4)) if match else None
-
-
-def blend(top, opacity, under):
-    """`top` laid at `opacity` over `under`, as the browser composites it."""
-    return tuple(round(a * opacity + b * (1 - opacity)) for a, b in zip(top, under))
 
 
 def contrast(one, other):
@@ -155,6 +187,70 @@ PAIRS = (
 # A colour the look paints as a ground under no text: a segment not yet filled.
 NOT_A_GROUND = ("line-strong",)
 
+KINDS = ("step", "decision", "data", "outcome", "risk", "person")
+
+# Every text a drawing sets, by the colour variable the page fills it with, on
+# every ground it sits on. A free drawing's text is promised on the card's own
+# ground, a kf-panel and every kf-fill - and never on a kf-solid, which is for
+# marks. A text fill the look adds to a drawing is added here.
+DRAWN_PAIRS = (
+    [("fg", "k-%s-soft" % kind, "a node's text, in a %s" % kind) for kind in KINDS]
+    + [("muted", "k-%s-soft" % kind, "its zone, named in a %s on a narrow card" % kind)
+       for kind in KINDS]
+    + [("fg", "panel-2", "a start's or an end's words, a bar's name, a track, an item, a message,"
+                         " a narrow sequence's heading, a quadrant's axis and label"),
+       ("muted", "panel-2", "a bar's value, a mark, a track with none, a left-out card, the key,"
+                            " a quadrant's end"),
+       ("fg", "panel", "a fact, a quadrant's label in a light cell"),
+       ("muted", "panel", "a line's label, a callout, a zone's name, a quadrant's end"),
+       ("k-step", "panel", "a callout's mark"),
+       ("panel", "fg", "a badge's number"),
+       ("k-outcome", "k-outcome-soft", "a gain's mark"),
+       ("k-risk", "k-risk-soft", "a cost's mark"),
+       ("k-step", "k-step-soft", "a fact's mark")]
+    + [(text, ground, "a free drawing's text")
+       for text in ("fg", "muted") + tuple("k-" + kind for kind in KINDS)
+       for ground in ("panel-2", "panel") + tuple("k-%s-soft" % kind for kind in KINDS)]
+)
+
+
+def drawn_samples():
+    """Every shape's sample, drawn: the drawing module's own - each with a
+    quadrant over it, a free drawing and a free overview, a card left out, and
+    bars on every measure a spec may hold - and every drawing the demo makes."""
+    s = samples
+    specs = [(base, s.CALL) for base in s.SAMPLES.values()]
+    specs += [(s.spec(base, overview=s.QUADRANT), s.CALL) for base in s.SAMPLES.values()
+              if "options" in base]
+    specs += [(s.FREE, s.CALL), (s.spec(s.FLOW, overview={"kind": "svg", "svg": s.FREE_SVG}),
+                                 s.CALL)]
+    specs.append((s.spec(s.FLOW, options={s.STAR: s.FLOW["options"][s.STAR],
+                                          s.THIRD: s.FLOW["options"][s.OTHER]}), s.CALL3))
+    measures = ["measure %d" % (n + 1) for n in range(preflight_draw.MAX_MEASURES)]
+    specs.append((s.spec(s.BARS, measures=measures, options={
+        label: {"values": [{"level": 3, "text": "the whole track"} for _ in measures]}
+        for label in (s.STAR, s.OTHER)}), s.CALL))
+    calls = ui.demo_calls()
+    specs += [(spec, calls[cid]) for cid, spec in ui.DEMO_SPECS.items()]
+    specs += [(spec, calls[cid]) for cid, shapes in ui.DEMO_SHAPES.items()
+              for spec in shapes.values()]
+    out = []
+    for spec, call in specs:
+        result = preflight_draw.cards(spec, call)
+        out += [card["svg"] for card in result["cards"]] + [result["legend"], result["overview"]]
+    return [markup for markup in out if markup]
+
+
+def drawing_rules():
+    """Each rule of the look that reaches a drawing: its selectors and its body."""
+    style = re.sub(r"/\*.*?\*/", "", block("style")[0], flags=re.S)
+    found = []
+    for selectors, body in re.findall(r"([^{}]+)\{([^{}]*)\}", style):
+        names = [s.strip() for s in selectors.split(",")]
+        if any("kf-" in name or re.search(r"\.card-drawing\s+\S", name) for name in names):
+            found.append((names, body))
+    return found
+
 
 class PageFileTest(unittest.TestCase):
 
@@ -190,7 +286,8 @@ class PageFileTest(unittest.TestCase):
                          script)
         self.assertTrue(sink, "innerHTML outside serverMarkup")
         uses = re.findall(r"serverMarkup\([^,]+, ([^)]+)\)", script)
-        self.assertEqual(sorted(uses), ["card.svg", "item.html", "markup"],
+        self.assertEqual(sorted(uses), ["card.svg", "drawing.legend", "drawing.overview",
+                                        "item.html", "markup"],
                          "serverMarkup fed something the page server did not build")
         self.assertNotRegex(script, r"setAttribute\(\s*[\"']on")
         self.assertNotRegex(page_text(), r"<[a-z]+[^>]*\son[a-z]+\s*=", "an inline handler")
@@ -272,6 +369,107 @@ class PageFileTest(unittest.TestCase):
         self.assertIn("min-width: 0", rule(style, "fieldset"))
         self.assertIn("max-width: 100%", rule(style, ".card-drawing svg"))
 
+    def test_the_thread_widens_on_a_wide_window(self):
+        """As wide as before at a laptop's width, then taking the room a wide
+        window has, up to 560 px and never past it."""
+        style = block("style")[0]
+        wide = style.replace(narrow(style), "")
+        thread = re.search(r"(?:^|;)\s*width:\s*([^;]+);", rule(wide, ".thread")).group(1)
+        self.assertEqual(css_length(thread, 1280), css_length("clamp(288px, 26vw, 380px)", 1280))
+        self.assertGreater(css_length(thread, 1440), 380)
+        self.assertEqual(css_length(thread, 1920), 560)
+        self.assertEqual(max(css_length(thread, w) for w in range(1280, 3841, 2)), 560)
+
+    def test_a_calls_cards_run_top_to_bottom_at_every_width(self):
+        """One card to a row, drawn or not: every rule for the cards, wide or
+        narrow, lays them in a single column, and none fills a row with more."""
+        style = re.sub(r"/\*.*?\*/", "", block("style")[0], flags=re.S)
+        found = re.findall(r"([^{}]*\.cards\b[^{}]*)\{([^{}]*)\}", style)
+        self.assertTrue(found, "no rule for the cards")
+        for selectors, body in found:
+            columns = re.search(r"grid-template-columns:\s*([^;]+);", body)
+            if columns:
+                self.assertEqual(columns.group(1).strip(), "minmax(0, 1fr)", selectors.strip())
+            self.assertNotRegex(body, r"auto-(fill|fit)|columns:\s*\d", selectors.strip())
+        self.assertIn("grid-template-columns: minmax(0, 1fr)", rule(style, ".cards"))
+
+    def test_the_menu_and_the_thread_each_have_one_button_that_folds_it(self):
+        """One button per side panel, named for it, controlling it and saying
+        whether it is expanded - the same button open or folded - and a name
+        the rail shows once the panel is folded."""
+        found = tags()
+        ids = set(attrs.get("id") for tag, attrs in found if attrs.get("id"))
+        buttons = dict((attrs.get("id"), attrs) for tag, attrs in found if tag == "button")
+        for button, panel, name in (("menu-toggle", "menu", "Questions"),
+                                    ("thread-toggle", "thread-body", "Thread")):
+            attrs = buttons[button]
+            self.assertIn("panel-toggle", attrs.get("class", "").split(), button)
+            self.assertEqual(attrs.get("aria-controls"), panel, button)
+            self.assertIn(panel, ids, "%s controls nothing on the page" % button)
+            self.assertEqual(attrs.get("aria-expanded"), "true", button)
+            self.assertEqual(attrs.get("aria-label"), name, button)
+        self.assertEqual(re.findall(r'<span class="rail-name" aria-hidden="true">([^<]*)</span>',
+                                    page_text()), ["Questions", "Thread"])
+        script = block("script")[0]
+        self.assertIn('parts.button.setAttribute("aria-expanded", closed ? "false" : "true")',
+                      script)
+        self.assertIn('place($("thread-body"), panes.side)', script)
+
+    def test_one_button_style_a_36_px_square_and_only_its_icon_changes(self):
+        """The page's 44 px minimum for a button would make it 36 by 44, so the
+        square sets its own; the menu's icon is the thread's, mirrored, and the
+        thread's turns to the bottom below 860 px."""
+        style = block("style")[0]
+        wide = style.replace(narrow(style), "")
+        toggle = rule(wide, ".panel-toggle")
+        for prop in ("width", "height", "min-height"):
+            self.assertRegex(toggle, r"(?:^|[;{\s])%s: 36px" % prop, prop)
+        text, script = page_text(), block("script")[0]
+        for name in ("panel-hide", "panel-show"):
+            self.assertIn('data-icon="%s"' % name, text)
+        self.assertIn('open: icon("panel-hide"), closed: icon("panel-show")', script)
+        self.assertIn("transform: scaleX(-1)", rule(wide, ".menu-toggle .icon"))
+        self.assertIn("transform: rotate(90deg)", rule(narrow(style), ".thread-toggle .icon"))
+
+    def test_a_folded_panel_is_a_52_px_rail_naming_it_and_the_call_takes_the_room(self):
+        style = block("style")[0]
+        wide = style.replace(narrow(style), "")
+        for panel in (".menu.menu-closed", ".work.thread-closed .thread"):
+            self.assertIn("width: 52px", rule(wide, panel), panel)
+        for body in (".menu.menu-closed .menu-list", ".work.thread-closed .thread-body"):
+            self.assertIn("display: none", rule(wide, body), body)
+        self.assertIn("display: none", rule(wide, ".rail-name"))
+        for name in (".menu.menu-closed .rail-name", ".work.thread-closed .rail-name"):
+            self.assertIn("display: block", rule(wide, name), name)
+            self.assertIn("writing-mode: vertical-rl", rule(wide, name), name)
+        self.assertIn("flex: 1 1 auto", rule(wide, ".middle"))
+
+    def test_below_860_px_the_thread_folds_to_a_row_and_the_menu_has_no_button(self):
+        """The menu is a drop-down there, already its folded form."""
+        small = narrow(block("style")[0])
+        self.assertIn("display: none", rule(small, ".menu-toggle"))
+        self.assertIn("width: auto", rule(small, ".menu.menu-closed"))
+        self.assertIn("display: none", rule(small, ".menu.menu-closed .rail-name"))
+        row = rule(small, ".work.thread-closed .thread")
+        self.assertIn("width: auto", row)
+        self.assertIn("flex-direction: row", row)
+        self.assertIn("writing-mode: horizontal-tb", rule(small, ".work.thread-closed .rail-name"))
+
+    def test_a_folded_panel_is_held_in_page_memory_and_never_opens_by_itself(self):
+        """Folded until its button is pressed again or the page reloads, in the
+        page's own memory - nothing stored, as the test of unseen replies holds.
+        A folded thread leaves the shown call's replies unseen, so a reply marks
+        its button and opens nothing; the menu's marks any call's."""
+        script = block("script")[0]
+        for panel in ("threadClosed", "menuClosed"):
+            self.assertIn("var %s = false;" % panel, script)
+            self.assertEqual(re.findall(r"\b%s = [^=]" % panel, script),
+                             ["%s = f" % panel, "%s = !" % panel],
+                             "%s set anywhere but its button" % panel)
+        self.assertIn('(chosen === "call:" + id && !threadClosed)', script)
+        self.assertIn("parts.fresh.hidden = !(closed && fresh);", script)
+        self.assertIn("Object.keys(unseen).length > 0", script)
+
     def test_every_option_is_a_card_picked_through_a_radio_button_or_a_checkbox(self):
         script = block("script")[0]
         self.assertIn('kind = call.multi ? "checkbox" : "radio"', script)
@@ -315,10 +513,6 @@ class PageFileTest(unittest.TestCase):
                 return value
             pairs = [(colour(text), colour(ground), "--%s on --%s, %s" % (text, ground, where))
                      for text, ground, where in PAIRS]
-            # A drawn cell's text on its fill: the accent at the cell's level, on the inset.
-            for level, opacity in sorted(preflight_draw.LEVEL_OPACITY.items()):
-                fill = blend(colour("accent"), float(opacity), colour("panel-2"))
-                pairs.append((colour("fg"), fill, "--fg on a drawn cell of level %d" % level))
             for text, ground, what in pairs:
                 ratio = contrast(text, ground)
                 self.assertGreaterEqual(ratio, 4.5, "%s: %.2f:1 in %s" % (what, ratio, theme))
@@ -369,21 +563,113 @@ class PageFileTest(unittest.TestCase):
             self.assertIn(said, script)
 
     def test_a_drawing_is_styled_through_its_own_classes_alone(self):
-        calls, drawn = ui.demo_calls(), set()
-        for cid, spec in ui.DEMO_SPECS.items():
-            for card in preflight_draw.cards(spec, calls[cid])["cards"]:
-                for names in re.findall(r'class="([^"]+)"', card["svg"]):
-                    drawn.update(names.split())
+        drawn, texts = set(preflight_draw.FREE_CLASSES), set()
+        for markup in drawn_samples():
+            for names in re.findall(r'class="([^"]+)"', markup):
+                drawn.update(names.split())
+            for names in re.findall(r'<text class="([^"]+)"', markup):
+                texts.update(names.split())
+        rules = drawing_rules()
+        for names, body in rules:
+            for selector in names:
+                self.assertNotIn("kf-star", selector, "the recommended option's drawing set apart")
+                self.assertNotRegex(selector, r":(nth|first|last|only)-|\[",
+                                    "one part set apart: " + selector)
+                for name in re.findall(r"\.(kf-[a-z0-9-]+)", selector):
+                    self.assertIn(name, drawn, "a class no drawing carries: " + selector)
+            # The drawing sizes its own text, so its estimate of a line's width holds.
+            for sized in ("font-size", "font-family", "letter-spacing", "word-spacing",
+                          "text-transform", "font:"):
+                self.assertNotIn(sized, body, "a drawing's text sized by %s" % ", ".join(names))
+        filled = set()
+        for names, body in rules:
+            if re.search(r"(?<![-\w])fill\s*:", body):
+                for selector in names:
+                    filled.update(re.findall(r"\.(kf-[a-z0-9-]+)", selector.split()[-1]))
+        self.assertTrue(texts, "no sample sets a text")
+        self.assertEqual(set(), texts - filled, "a drawing's text the look never colours")
+        style = block("style")[0]
+        for kind in KINDS:
+            for selector, needs in ((".kf-k-%s .kf-shape" % kind, ("fill", "stroke")),
+                                    (".kf-k-%s .kf-icon" % kind, ("stroke",)),
+                                    (".kf-item.kf-k-%s .kf-shape" % kind, ("fill",)),
+                                    (".kf-fill-%s" % kind, ("fill",)),
+                                    (".kf-stroke-%s" % kind, ("stroke",)),
+                                    (".kf-text-%s" % kind, ("fill",)),
+                                    (".kf-stop-%s" % kind, ("stop-color",))):
+                for paint in needs:
+                    self.assertRegex(rule(style, selector), r"(?<![-\w])%s\s*:\s*var\(--k-%s"
+                                     % (paint, kind), selector)
+        for name in preflight_draw.FREE_CLASSES:
+            self.assertTrue(rule(style, "." + name), "a free drawing's class the page never "
+                                                     "colours: " + name)
+
+    def test_a_bar_is_coloured_by_its_measure_never_green_or_red(self):
+        style = block("style")[0]
+        bars = [markup for markup in drawn_samples() if "kf-bars" in markup]
+        classes = [re.findall(r'class="kf-bar (kf-m-\d+)"', markup.split("</svg>")[0])
+                   for markup in bars]
+        widest = max(classes, key=len)
+        self.assertEqual(preflight_draw.MAX_MEASURES, len(widest))
+        hues = [re.search(r"fill\s*:\s*var\(--([a-z-]+)\)", rule(style, "." + name)).group(1)
+                for name in widest]
+        self.assertEqual(["k-step", "k-data", "k-person", "k-decision", "k-step", "k-data"], hues)
+
+    def test_every_text_a_drawing_sets_reads_at_4_5_to_1_on_its_ground_in_both_themes(self):
+        light, dark = colour_sets()
+        texts = set(text for text, _, _ in DRAWN_PAIRS)
+        textual = set()
+        for markup in drawn_samples():
+            for names in re.findall(r'<text class="([^"]+)"', markup):
+                textual.update(names.split())
+        textual |= {"kf-text", "kf-muted"} | {"kf-text-" + kind for kind in KINDS}
+        for names, body in drawing_rules():
+            paint = re.search(r"(?<![-\w])fill\s*:\s*var\(--([a-z0-9-]+)\)", body)
+            if not paint:
+                continue
+            for selector in names:
+                if set(re.findall(r"\.(kf-[a-z0-9-]+)", selector.split()[-1])) & textual:
+                    self.assertIn(paint.group(1), texts, "a drawing's text in --%s, which no "
+                                  "drawn pair names: %s" % (paint.group(1), selector))
+        for theme, colours in (("light", light), ("dark", dark)):
+            for text, ground, where in DRAWN_PAIRS:
+                one, other = rgb(colours[text]), rgb(colours[ground])
+                self.assertTrue(one and other, "--%s or --%s is not #rrggbb" % (text, ground))
+                ratio = contrast(one, other)
+                self.assertGreaterEqual(ratio, 4.5, "--%s on --%s, %s: %.2f:1 in %s"
+                                        % (text, ground, where, ratio, theme))
+
+    def test_a_card_shows_its_wide_layout_only_where_it_has_the_room(self):
         style = re.sub(r"/\*.*?\*/", "", block("style")[0], flags=re.S)
-        reach = [s.strip() for selectors, _ in re.findall(r"([^{}]+)\{([^{}]*)\}", style)
-                 for s in selectors.split(",")
-                 if "kf-" in s or re.search(r"\.card-drawing\s+\S", s)]
-        self.assertTrue(any(".kf-step" in s for s in reach), "the look styles no step")
-        for selector in reach:
-            self.assertNotIn("kf-star", selector, "the recommended option's drawing set apart")
-            self.assertNotRegex(selector, r":(nth|first|last|only)-|\[", "one step set apart: " + selector)
-            for name in re.findall(r"\.(kf-[a-z0-9-]+)", selector):
-                self.assertIn(name, drawn, "a class no drawing carries: " + selector)
+        for holder in (".card-drawing", ".key", ".overview-art"):
+            self.assertIn("container-type: inline-size", rule(style, holder), holder)
+        room = re.search(r"@container \(min-width: (\d+)px\) \{(.*?)\n\}", style, re.S)
+        self.assertTrue(room, "nothing asks a drawing's room")
+        # The wide layout where it needs shrinking by a twentieth at most - 570 px
+        # of room - so a laptop's width with both panels open still takes it.
+        self.assertEqual(570, int(room.group(1)))
+        self.assertGreaterEqual(int(room.group(1)), 0.95 * preflight_draw.WIDE)
+        self.assertIn("display: block", rule(room.group(2), ".kf-drawing.kf-wide"))
+        self.assertIn("display: none", rule(room.group(2), ".kf-drawing.kf-narrow"))
+        outside = style.replace(room.group(0), "")
+        self.assertEqual("display: none;", rule(outside, ".kf-drawing.kf-wide").strip())
+        self.assertNotIn("kf-narrow", outside, "the narrow layout hidden however little room")
+        self.assertNotRegex(narrow(style), r"kf-wide|kf-narrow",
+                            "the window's width, not the drawing's room, picks a layout")
+
+    def test_the_overview_sits_above_the_cards_and_the_key_under_them(self):
+        script = block("script")[0]
+        self.assertIn("view.overview, view.cardsBox, view.drawn, view.otherBox", script)
+        self.assertIn('el("div", { className: "drawn", hidden: true }, view.key, view.notes, '
+                      "view.caption)", script)
+        paint = re.search(r"function paintDrawing\(view, drawing\) \{(.*?)\n  \}", script, re.S)
+        for line in ("serverMarkup(view.overviewArt, drawing.overview)",
+                     "view.overview.hidden = !(drawing && drawing.overview)",
+                     "serverMarkup(view.key, drawing.legend)",
+                     "view.key.hidden = !(drawing && drawing.legend)"):
+            self.assertIn(line, paint.group(1))
+        self.assertNotRegex(re.search(r"view\.overview = el\((.*?)\);", script, re.S).group(1),
+                            r"addEventListener|button|input", "the overview is clicked")
 
     def test_the_look_is_carried_as_classes_never_as_a_style(self):
         script = block("script")[0]
@@ -441,15 +727,47 @@ class DemoTest(unittest.TestCase):
                 held = ui.check_round(ui.demo_round(number, ids, drawn))
                 for call in held["calls"]:
                     self.assertEqual(call["drawing"] is not None, call["id"] in drawn)
-        self.assertEqual(len(ui.DEMO_DRAWN), 1, "round 1 has one call drawn from the start")
-        self.assertIn(ui.DEMO_DRAWN[0], ui.DEMO_ROUNDS[0])
+        self.assertEqual([c for c in ui.DEMO_ROUNDS[0] if c in ui.DEMO_DRAWN], ["c1"],
+                         "round 1 has one call drawn from the start")
+        self.assertEqual([c for c in ui.DEMO_ROUNDS[1] if c in ui.DEMO_DRAWN], ["c4"],
+                         "round 2's new call arrives drawn")
         self.assertEqual(sorted(ui.DEMO_SPECS), sorted(calls))
-        for cid, spec in ui.DEMO_SPECS.items():
+        shapes, captions, left_out = set(), set(), 0
+        every = [(cid, spec) for cid, spec in ui.DEMO_SPECS.items()]
+        every += [(cid, spec) for cid, named in ui.DEMO_SHAPES.items() for spec in named.values()]
+        for cid, spec in every:
             drawn = preflight_draw.cards(spec, calls[cid])
             self.assertEqual([o["label"] for o in calls[cid]["options"]],
                              [card["option"] for card in drawn["cards"]])
             for card in drawn["cards"]:
                 self.assertTrue(card["svg"].startswith("<svg"))
+                left_out += "kf-none" in card["svg"]
+            shapes.add(spec["shape"])
+            captions.add(drawn["caption"].split(" from ")[0])
+            if drawn["overview"]:
+                shapes.add("overview")
+        self.assertEqual(set(preflight_draw.RICH) | {"svg", "overview"}, shapes,
+                         "a shape the demo never puts on the page")
+        self.assertEqual({"drawn", "drawn freely by the session"}, captions)
+        self.assertEqual(1, left_out, "no card left out on the page")
+        for cid, named in ui.DEMO_SHAPES.items():
+            for shape, spec in named.items():
+                self.assertEqual((cid, shape), (spec["call"], spec["shape"]))
+                self.assertNotEqual(shape, ui.DEMO_SPECS[cid]["shape"])
+
+    def test_a_thread_naming_a_shape_draws_its_call_in_it(self):
+        self.assertIs(ui.DEMO_SHAPES["c1"]["bars"], ui.demo_spec("c1", "Draw it as bars"))
+        self.assertIs(ui.DEMO_SHAPES["c1"]["flow"], ui.demo_spec("c1", "could you DRAW a flow?"))
+        self.assertIs(ui.DEMO_SHAPES["c3"]["bars"], ui.demo_spec("c3", "draw these as a bar"))
+        self.assertIs(ui.DEMO_SHAPES["c2"]["timeline"], ui.demo_spec("c2", "Draw a timeline"))
+        for cid, text in (("c1", "Draw it"), ("c1", "Draw it as a timeline"),
+                          ("c2", "Draw it as bars"), ("c4", "Draw it freely")):
+            self.assertIs(ui.DEMO_SPECS[cid], ui.demo_spec(cid, text), text)
+        held = ui.check_round(ui.demo_round(2, ("c3", "c4"), ("c3", "c4"),
+                                            {"c3": ui.DEMO_SHAPES["c3"]["bars"]}))
+        self.assertEqual("bars", held["calls"][0]["drawing"]["shape"],
+                         "a call asked again came back drawn in another shape")
+        self.assertEqual("svg", held["calls"][1]["drawing"]["shape"])
 
     def test_a_scripted_reply_reads_an_option_back_and_never_takes_it(self):
         call = ui.demo_calls()["c1"]
@@ -519,7 +837,7 @@ class DemoTest(unittest.TestCase):
         on_page("POST", "ask", {"call": "c1", "text": "Is To the unit cheaper?"})
         on_page("POST", "ask", {"call": "c2", "text": "Could you draw these options?"})
         on_page("POST", "pick", {"call": "c3", "picked": ["SMS"], "note": "only if cheap?"})
-        on_page("POST", "ask", {"call": "c3", "text": "Draw this one too, please."})
+        on_page("POST", "ask", {"call": "c3", "text": "Draw this one too, as bars, please."})
         state = until(lambda s: len(s["calls"]["c1"]["thread"]) == 2, "answered the thread")
         self.assertIn("<code>To the unit</code>", state["calls"]["c1"]["thread"][1]["html"])
         self.assertEqual(state["rounds"][0]["calls"][0]["state"], "open",
@@ -527,12 +845,15 @@ class DemoTest(unittest.TestCase):
         state = until(lambda s: len(s["calls"]["c2"]["thread"]) == 2, "answered the draw")
         self.assertIsNotNone(state["calls"]["c2"]["drawing"], "answered before it was drawn")
         self.assertEqual(len(state["calls"]["c2"]["drawing"]["cards"]), 3)
+        self.assertEqual(state["calls"]["c2"]["drawing"]["shape"], "state")
         self.assertIn("Drawn from <code>06 §Payouts</code>",
                       state["calls"]["c2"]["thread"][1]["html"])
         self.assertEqual(state["rounds"][0]["calls"][1]["state"], "open",
                          "a drawing moved a pick")
         state = until(lambda s: len(s["calls"]["c3"]["thread"]) == 2, "drew the third call")
-        self.assertIsNotNone(state["calls"]["c3"]["drawing"])
+        self.assertEqual(state["calls"]["c3"]["drawing"]["shape"], "bars",
+                         "a thread naming a shape drew the call in another")
+        self.assertIn("kf-none", state["calls"]["c3"]["drawing"]["cards"][1]["svg"])
 
         on_page("POST", "submit", {"round": 1, "take_stars": True})
         state = until(lambda s: s["current"] == 2, "posted its second round")
@@ -542,9 +863,11 @@ class DemoTest(unittest.TestCase):
         self.assertEqual((first["c3"]["state"], first["c3"]["again"]), ("sent", 2))
         self.assertTrue(state["rounds"][0]["took_stars"])
         self.assertEqual([c["id"] for c in state["rounds"][1]["calls"]], ["c3", "c4"])
-        self.assertIsNotNone(state["calls"]["c3"]["drawing"],
-                             "a call drawn on its thread's request came back undrawn")
-        self.assertIsNone(state["calls"]["c4"]["drawing"])
+        self.assertEqual(state["calls"]["c3"]["drawing"]["shape"], "bars",
+                         "a call drawn on its thread's request came back undrawn, or redrawn")
+        self.assertEqual(state["calls"]["c4"]["drawing"]["shape"], "svg")
+        self.assertTrue(state["calls"]["c4"]["drawing"]["caption"].startswith(
+            "drawn freely by the session from 05 §Billing"))
 
 
 if __name__ == "__main__":

@@ -12,6 +12,40 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **The preflight page draws a call's options richer.** A drawn call was a lane of steps or a
+  grid; asked to draw one, the session now picks a shape for what its options differ on — a
+  flow, a state diagram, zones, a sequence, bars, a timeline or a card of facts — or, when you
+  ask for one, draws it freely in an SVG of its own, which the page checks against an allow-list,
+  refuses whole at anything outside it, and captions as the session's. Everything drawn is
+  coloured by what kind of thing it is, never by option, with a key under the cards and, where
+  two measures place the options, an overview above them. An option the cited sections give
+  nothing to draw says so on its card, and each card has a wide layout and a narrow one, shown by
+  the room it has. Lanes and grids still draw, as a flow and as bars.
+
+### Changed
+
+- **The preflight page's thread widens on a wide window.** It stopped at 380 px however wide the
+  window, and the room past that went to empty margins beside the call; it now takes that room,
+  up to 560 px. At a laptop's width it is as wide as before.
+- **A call's options run top to bottom on the preflight page.** Its cards sat in a grid, two or
+  three to a row, read left to right and then down; they now stack one to a row at every width,
+  drawn or not, a drawn card's picture still under its text.
+- **The preflight page's question menu and thread fold away.** Each has one button that folds it
+  to a slim rail at its edge, so the call takes the room, and opens it again; a reply that lands
+  while the thread is folded marks its button rather than opening it. Below 860 px the thread
+  folds to a row under the call.
+
+### Fixed
+
+- **A changelog entry that quotes the changelog's own heading no longer hides the entries above
+  it.** The tracker's changelog was read from the last `## Changelog` anywhere in the file, so an
+  entry mentioning that heading cut off every newer entry: `chart` dropped their points and drew
+  their amendments as applied from the start, `lint` stopped checking their dates and ids, and
+  `unplanned` could miss the newest refresh. The changelog is now read from its heading's own
+  line.
+
 ## [1.0.0] - 2026-12-07
 
 ### Changed

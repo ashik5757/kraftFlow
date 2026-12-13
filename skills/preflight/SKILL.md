@@ -98,9 +98,9 @@ exactly step 5's, and the entry gains one bullet: *asked on the page*. Read
 `dontAsk` or permission prompts off, plain text (`references/asking.md` §7); no Python, the picker.
 
 **Words after the run, starting `draw`, name calls to draw** — one, several or `all`, by what each
-is about or the task it stops — and those arrive drawn, in every round. A call's own thread may ask
-later: `draw` it, then `reply`; one naming other calls is pointed at their threads. **Nothing on
-the page draws unasked.** Without `--ui`, say drawings need it, and ask through the picker.
+is about or the task it stops — and those arrive drawn every round, in the shape §8 picks; a call's
+thread may ask later, for itself alone: `draw`, then `reply`. **Nothing draws unasked, and a free
+drawing only when asked for in clear words.** Without `--ui`, say drawings need it; use the picker.
 
 **The `Read:` pass, the consents and the prompt stay in the terminal**; give the person the URL,
 always. **Only a call's own controls answer it** — a thread question gets a `reply`, and the call

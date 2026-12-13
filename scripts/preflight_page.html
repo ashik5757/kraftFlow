@@ -12,7 +12,8 @@
   no framework, no font, nothing fetched from the network, and a policy that
   lets the browser run only the script and style below. Every piece of text
   from the round, the thread or the server is set as text. The one exception
-  is markup the page server built from escaped text - a card's drawing and a
+  is markup the page server built from escaped text, or wrote out again from a
+  free drawing it checked - a card's drawing, a call's overview and key, and a
   thread reply's paragraphs, code and bold - and it goes through serverMarkup
   alone. Three panels under a fixed bar: the menu, the call chosen from it with
   every option a card, and that call's thread. Nothing here draws, or asks for
@@ -25,7 +26,10 @@
   Where the page itself says the star, it draws the star icon, and the star
   character stays beside it as hidden text, for a screen reader and a copy.
   A card's drawing is styled through the classes its SVG carries, and no
-  other way.
+  other way: a colour pair for each kind of thing it draws, never a colour for
+  an option, and never a size for its text, which the drawing sets itself. A
+  card shows its wide layout where it has the room and its narrow one where it
+  has not.
 -->
 <style>
 :root {
@@ -34,6 +38,10 @@
   --accent-soft: #eceffd; --star: #8a5300; --star-soft: #fff5df; --ok: #1b7347;
   --ok-soft: #e6f4ec; --warn: #8a3a00; --warn-soft: #fff0e3; --person: #eceffd;
   --session: #f1f2f5; --shadow: rgba(16, 24, 40, 0.06);
+  --k-step: #2f63d1; --k-step-soft: #e9f0fe; --k-decision: #a15600; --k-decision-soft: #fff3df;
+  --k-data: #0d766d; --k-data-soft: #e1f5f2; --k-outcome: #1b7347; --k-outcome-soft: #e5f4ea;
+  --k-risk: #c02a48; --k-risk-soft: #fde8ed; --k-person: #6a3ec2; --k-person-soft: #f1eafd;
+  --k-shadow: rgba(16, 24, 40, 0.12);
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -42,6 +50,10 @@
     --accent-soft: #1d2240; --star: #f2c45a; --star-soft: #2a2111; --ok: #5cc58e;
     --ok-soft: #12261b; --warn: #ffc7a0; --warn-soft: #2d190c; --person: #1d2240;
     --session: #1c1f27; --shadow: rgba(0, 0, 0, 0.3);
+    --k-step: #86a9ff; --k-step-soft: #18233d; --k-decision: #f3b45c; --k-decision-soft: #2c2010;
+    --k-data: #55d0c2; --k-data-soft: #0f2926; --k-outcome: #5cc58e; --k-outcome-soft: #12261b;
+    --k-risk: #ff8ea5; --k-risk-soft: #33141c; --k-person: #c4a8ff; --k-person-soft: #251a3e;
+    --k-shadow: rgba(0, 0, 0, 0.5);
   }
 }
 * { box-sizing: border-box; }
@@ -142,10 +154,49 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .middle { flex: 1 1 auto; min-width: 0; overflow-y: auto; padding: 32px clamp(24px, 2.8vw, 40px) 48px; }
 .middle > * { max-width: 900px; margin: 0 auto; }
 .thread {
-  flex: none; width: clamp(288px, 26vw, 380px); min-height: 0; overflow-y: auto;
+  flex: none; width: clamp(288px, max(26vw, 100vw - 1000px), 560px); min-height: 0; overflow-y: auto;
   display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--line);
 }
-.menu-h { margin: 0 10px 8px; }
+/* a side panel - the menu on the left, the thread on the right - folds to a
+   rail at its edge and opens again from it, and the call takes the room. One
+   button in every state: at the panel's top corner while it is open, at the
+   top of its rail once folded - only its icon changes, mirrored for the menu */
+.menu, .thread { position: relative; }
+.thread-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+/* the menu's heading row is as tall as its button and level with it, both 14 px
+   from the top as the thread's are, and the first item starts 14 px below */
+.menu-h { display: flex; align-items: center; min-height: 36px; padding-right: 44px; }
+.panel-toggle {
+  position: absolute; top: 14px; right: 14px; z-index: 1; display: inline-flex; align-items: center;
+  justify-content: center; width: 36px; height: 36px; min-height: 36px; padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px; background: var(--panel); color: var(--muted); cursor: pointer;
+}
+.panel-toggle .icon { width: 20px; height: 20px; }
+.panel-toggle:hover { color: var(--fg); border-color: var(--line-strong); }
+.menu-toggle { top: 14px; right: 10px; }
+.menu-toggle .icon { transform: scaleX(-1); }
+.panel-toggle .toggle-fresh {
+  position: absolute; top: -4px; right: -4px; width: 11px; height: 11px; border-radius: 50%;
+  background: var(--accent); border: 2px solid var(--panel);
+}
+.panel-toggle .toggle-fresh[hidden] { display: none; }
+.rail-name { display: none; }
+.menu.menu-closed, .work.thread-closed .thread {
+  width: 52px; padding: 0; overflow: hidden; display: flex; flex-direction: column;
+  align-items: center;
+}
+.menu.menu-closed .menu-h, .menu.menu-closed .menu-list, .work.thread-closed .thread-body {
+  display: none;
+}
+.menu.menu-closed .panel-toggle, .work.thread-closed .panel-toggle {
+  position: relative; top: auto; right: auto; margin-top: 14px;
+}
+.menu.menu-closed .rail-name, .work.thread-closed .rail-name {
+  display: block; margin-top: 14px; writing-mode: vertical-rl; font-size: 12px; font-weight: 600;
+  letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted);
+}
+.menu-h { margin: -6px 10px 14px; }
 .menu-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .menu-list li.split { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 10px; }
 .choose-label, #choose { display: none; }
@@ -190,15 +241,12 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .found dt { color: var(--muted); }
 .found dd { margin: 0; }
 
-/* a call: every option a card, picked by clicking it */
+/* a call: every option a card, picked by clicking it - one to a row, top to bottom,
+   drawn or not, at every width */
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
 legend { padding: 0; margin-bottom: 12px; font-size: 14px; font-weight: 600; }
 legend .muted, .field .muted { font-weight: 400; }
-.cards {
-  display: grid; gap: 16px; align-items: start;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
-}
-.cards.drawn-cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); }
+.cards { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
 .card {
   display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 16px;
   background: var(--panel); border: 1px solid var(--line); border-radius: 14px; cursor: pointer;
@@ -221,26 +269,165 @@ input[type=radio], input[type=checkbox] {
 }
 .why strong { color: var(--star); }
 
-/* a card's drawing, on an inset: styled through the classes its SVG carries -
-   every step alike, every arrow alike, a cell by its level alone */
+/* a card's drawing, on an inset: styled through the classes its SVG carries */
 .card-drawing {
   display: block; color: var(--fg); padding: 14px 8px; border-radius: 10px;
   background: var(--panel-2); border: 1px solid var(--line);
 }
 .card-drawing svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
-.kf-step rect { fill: var(--panel); stroke: var(--line-strong); }
-.kf-lanes > line { stroke: var(--muted); }
-.kf-lanes > path { fill: var(--muted); }
-.kf-axis { fill: var(--muted); }
-.kf-cell rect { fill: var(--accent); stroke: var(--line-strong); stroke-opacity: 1; }
-.kf-level-0 rect { stroke-dasharray: 4 3; }
-.kf-level-2 rect, .kf-level-3 rect { stroke: var(--accent); }
 .drawn {
   display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; border-radius: 10px;
   background: var(--panel-2); font-size: 13px; color: var(--muted);
 }
 .drawn ul { margin: 0; padding-left: 18px; }
 .drawn .caption { font-style: italic; }
+.key { color: var(--fg); margin-bottom: 4px; }
+.key svg, .overview-art svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+/* the overview: the options drawn, at a glance, above the cards - never clicked */
+.overview {
+  display: flex; flex-direction: column; gap: 8px; padding: 12px 14px 14px; border-radius: 14px;
+  color: var(--fg); background: var(--panel-2); border: 1px solid var(--line);
+}
+.overview-title { font-size: 13px; font-weight: 600; color: var(--muted); }
+
+/* two layouts, 600 px and 296 px: the wide one wherever the drawing has 570 px
+   to sit in - shrunk by a twentieth at most - the narrow one elsewhere, never the
+   wide one shrunk past reading. A free drawing is laid out once, and scaled. */
+.card-drawing, .key, .overview-art { container-type: inline-size; }
+.kf-drawing.kf-wide { display: none; }
+@container (min-width: 570px) {
+  .kf-drawing.kf-wide { display: block; }
+  .kf-drawing.kf-narrow { display: none; }
+}
+
+/* a colour pair for each kind of thing - a step, a decision, a store of data,
+   an outcome, a risk, a person - the same on every option, in both themes; a
+   shape and an icon for each too, so colour never carries the meaning alone.
+   The drawing sizes its own text: nothing here does. */
+.kf-shape { stroke-width: 1.6; }
+.kf-shadow { fill: var(--k-shadow); stroke: none; }
+.kf-k-step .kf-shape { fill: var(--k-step-soft); stroke: var(--k-step); }
+.kf-k-decision .kf-shape { fill: var(--k-decision-soft); stroke: var(--k-decision); }
+.kf-k-data .kf-shape { fill: var(--k-data-soft); stroke: var(--k-data); }
+.kf-k-outcome .kf-shape { fill: var(--k-outcome-soft); stroke: var(--k-outcome); }
+.kf-k-risk .kf-shape { fill: var(--k-risk-soft); stroke: var(--k-risk); }
+.kf-k-person .kf-shape { fill: var(--k-person-soft); stroke: var(--k-person); }
+.kf-rim { fill: none; stroke: var(--k-data); stroke-width: 1.6; }
+.kf-node-text { fill: var(--fg); font-weight: 600; }
+.kf-chip { fill: var(--muted); font-weight: 600; }
+.kf-icon { fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.kf-icon .kf-fill { stroke: none; }
+.kf-k-step .kf-icon { stroke: var(--k-step); }
+.kf-k-step .kf-icon .kf-fill { fill: var(--k-step); }
+.kf-k-decision .kf-icon { stroke: var(--k-decision); }
+.kf-k-decision .kf-icon .kf-fill { fill: var(--k-decision); }
+.kf-k-data .kf-icon { stroke: var(--k-data); }
+.kf-k-data .kf-icon .kf-fill { fill: var(--k-data); }
+.kf-k-outcome .kf-icon { stroke: var(--k-outcome); }
+.kf-k-outcome .kf-icon .kf-fill { fill: var(--k-outcome); }
+.kf-k-risk .kf-icon { stroke: var(--k-risk); }
+.kf-k-risk .kf-icon .kf-fill { fill: var(--k-risk); }
+.kf-k-person .kf-icon { stroke: var(--k-person); }
+.kf-k-person .kf-icon .kf-fill { fill: var(--k-person); }
+.kf-end-dot { fill: var(--fg); }
+.kf-end-ring { fill: none; stroke: var(--fg); stroke-width: 1.6; }
+.kf-badge circle { fill: var(--fg); }
+.kf-badge-text { fill: var(--panel); font-weight: 700; }
+.kf-callout rect { fill: var(--panel); stroke: var(--line-strong); }
+.kf-leader { fill: none; stroke: var(--muted); stroke-dasharray: 2 3; }
+.kf-callout-mark { fill: var(--k-step); font-weight: 700; font-style: italic; }
+.kf-callout-text { fill: var(--muted); font-style: italic; }
+/* lines: their style says how often, drawn by the SVG; the page colours them */
+.kf-edge path { fill: none; stroke: var(--muted); stroke-width: 1.6; }
+.kf-head, .kf-edge .kf-head { fill: var(--muted); stroke: none; }
+.kf-edge-label rect { fill: var(--panel); stroke: var(--line-strong); }
+.kf-edge-text { fill: var(--muted); font-weight: 600; }
+/* zones and a sequence */
+.kf-zone { fill: var(--panel); stroke: var(--line-strong); stroke-width: 1.2; }
+.kf-zone-name { fill: var(--muted); font-weight: 700; }
+.kf-lifeline { stroke: var(--line-strong); stroke-dasharray: 4 4; }
+.kf-msg-text { fill: var(--fg); }
+.kf-seq-head { fill: var(--fg); font-weight: 700; }
+/* bars by their measure, in four hues in turn - the drawing numbers a fifth
+   measure's bar 0 again - never green or red, which would read as good and bad */
+.kf-bar-name { fill: var(--fg); font-weight: 600; }
+.kf-bar-value { fill: var(--muted); }
+.kf-bar-track { fill: var(--line); }
+.kf-m-0 { fill: var(--k-step); }
+.kf-m-1 { fill: var(--k-data); }
+.kf-m-2 { fill: var(--k-person); }
+.kf-m-3 { fill: var(--k-decision); }
+/* a timeline */
+.kf-item .kf-shape { stroke: none; }
+.kf-item.kf-k-step .kf-shape { fill: var(--k-step); }
+.kf-item.kf-k-decision .kf-shape { fill: var(--k-decision); }
+.kf-item.kf-k-data .kf-shape { fill: var(--k-data); }
+.kf-item.kf-k-outcome .kf-shape { fill: var(--k-outcome); }
+.kf-item.kf-k-risk .kf-shape { fill: var(--k-risk); }
+.kf-item.kf-k-person .kf-shape { fill: var(--k-person); }
+.kf-tl-mark { fill: var(--muted); font-weight: 600; }
+.kf-tl-axis { stroke: var(--line-strong); stroke-width: 1.5; }
+.kf-tl-grid { stroke: var(--line-strong); stroke-dasharray: 2 4; }
+.kf-tl-rule { stroke: var(--line); }
+.kf-tl-track { fill: var(--fg); font-weight: 600; }
+.kf-tl-text { fill: var(--fg); }
+.kf-tl-none, .kf-none-text { fill: var(--muted); font-style: italic; }
+/* facts: a gain, a cost, a fact */
+.kf-facts-box { fill: var(--panel); stroke: var(--line); }
+.kf-fact circle { stroke-width: 1.4; }
+.kf-mark-gain circle { fill: var(--k-outcome-soft); stroke: var(--k-outcome); }
+.kf-mark-cost circle { fill: var(--k-risk-soft); stroke: var(--k-risk); }
+.kf-mark-fact circle { fill: var(--k-step-soft); stroke: var(--k-step); }
+.kf-mark-gain .kf-sym { fill: var(--k-outcome); font-weight: 700; }
+.kf-mark-cost .kf-sym { fill: var(--k-risk); font-weight: 700; }
+.kf-mark-fact .kf-sym { fill: var(--k-step); font-weight: 700; }
+.kf-fact-text { fill: var(--fg); }
+/* the key and the overview's quadrant */
+.kf-key-text { fill: var(--muted); }
+.kf-q-a { fill: var(--panel); }
+.kf-q-b { fill: var(--panel-2); }
+.kf-q-axes path { fill: none; stroke: var(--muted); stroke-width: 1.5; }
+.kf-q-end { fill: var(--muted); }
+.kf-q-axis-name { fill: var(--fg); font-weight: 700; }
+.kf-q-dot { fill: var(--k-step); stroke: var(--panel); stroke-width: 2; }
+.kf-q-label { fill: var(--fg); font-weight: 600; }
+/* the colours a free drawing may use: only the page's own, by kind; its text
+   reads on the card's ground, a kf-panel or a kf-fill, never on a kf-solid */
+.kf-fill-step { fill: var(--k-step-soft); }
+.kf-solid-step, .kf-text-step { fill: var(--k-step); }
+.kf-stroke-step { stroke: var(--k-step); }
+.kf-stop-step { stop-color: var(--k-step); }
+.kf-stop-soft-step { stop-color: var(--k-step-soft); }
+.kf-fill-decision { fill: var(--k-decision-soft); }
+.kf-solid-decision, .kf-text-decision { fill: var(--k-decision); }
+.kf-stroke-decision { stroke: var(--k-decision); }
+.kf-stop-decision { stop-color: var(--k-decision); }
+.kf-stop-soft-decision { stop-color: var(--k-decision-soft); }
+.kf-fill-data { fill: var(--k-data-soft); }
+.kf-solid-data, .kf-text-data { fill: var(--k-data); }
+.kf-stroke-data { stroke: var(--k-data); }
+.kf-stop-data { stop-color: var(--k-data); }
+.kf-stop-soft-data { stop-color: var(--k-data-soft); }
+.kf-fill-outcome { fill: var(--k-outcome-soft); }
+.kf-solid-outcome, .kf-text-outcome { fill: var(--k-outcome); }
+.kf-stroke-outcome { stroke: var(--k-outcome); }
+.kf-stop-outcome { stop-color: var(--k-outcome); }
+.kf-stop-soft-outcome { stop-color: var(--k-outcome-soft); }
+.kf-fill-risk { fill: var(--k-risk-soft); }
+.kf-solid-risk, .kf-text-risk { fill: var(--k-risk); }
+.kf-stroke-risk { stroke: var(--k-risk); }
+.kf-stop-risk { stop-color: var(--k-risk); }
+.kf-stop-soft-risk { stop-color: var(--k-risk-soft); }
+.kf-fill-person { fill: var(--k-person-soft); }
+.kf-solid-person, .kf-text-person { fill: var(--k-person); }
+.kf-stroke-person { stroke: var(--k-person); }
+.kf-stop-person { stop-color: var(--k-person); }
+.kf-stop-soft-person { stop-color: var(--k-person-soft); }
+.kf-panel { fill: var(--panel); }
+.kf-line { stroke: var(--line-strong); }
+.kf-text { fill: var(--fg); }
+.kf-muted { fill: var(--muted); }
+.kf-bold { font-weight: 700; }
 .other {
   display: flex; flex-direction: column; gap: 10px; padding: 14px 16px;
   border: 1px dashed var(--line-strong); border-radius: 14px;
@@ -264,7 +451,7 @@ textarea { min-height: 72px; padding: 10px 12px; resize: vertical; }
 /* a thread, as a chat: its box to ask in pinned at the panel's foot */
 .side { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .side-head {
-  flex: none; display: flex; flex-direction: column; gap: 6px; padding: 20px 20px 14px;
+  flex: none; display: flex; flex-direction: column; gap: 6px; padding: 20px 64px 14px 20px;
   border-bottom: 1px solid var(--line);
 }
 .side-head .eyebrow { display: block; margin-bottom: 6px; }
@@ -348,7 +535,21 @@ details .messages { flex: none; overflow: visible; padding: 10px 0 0; }
   .found { flex-direction: column; gap: 2px; }
   .found dt { min-width: 44px; }
   .thread { border-left: 0; border-top: 1px solid var(--line); }
-  .side-head { padding: 18px 16px 12px; }
+  .side-head { padding: 18px 60px 12px 16px; }
+  /* the thread's button, its panel turned to the bottom, where the thread
+     sits; the menu has none here, its drop-down already the folded form */
+  .thread-toggle { top: 12px; right: 12px; }
+  .thread-toggle .icon { transform: rotate(90deg); }
+  .menu-toggle { display: none; }
+  .menu.menu-closed {
+    width: auto; padding: 12px 16px; overflow: visible; align-items: stretch;
+  }
+  .menu.menu-closed .rail-name { display: none; }
+  .work.thread-closed .thread {
+    width: auto; flex-direction: row; align-items: center; padding: 10px 12px 10px 16px;
+  }
+  .work.thread-closed .thread-toggle { margin: 0 0 0 auto; }
+  .work.thread-closed .rail-name { order: -1; margin: 0; writing-mode: horizontal-tb; }
   .messages { flex: none; overflow: visible; padding: 16px; }
   .ask { padding: 12px 16px 20px; }
   .ask p { display: block; }
@@ -382,6 +583,9 @@ details .messages { flex: none; overflow: visible; padding: 10px 0 0; }
 <div class="panels">
   <nav class="menu" aria-labelledby="menu-h">
     <h2 id="menu-h" class="menu-h eyebrow">The round</h2>
+    <button type="button" id="menu-toggle" class="panel-toggle menu-toggle" aria-controls="menu"
+            aria-expanded="true" aria-label="Questions"></button>
+    <span class="rail-name" aria-hidden="true">Questions</span>
     <label for="choose" id="choose-label" class="choose-label eyebrow">The round</label>
     <select id="choose"></select>
     <ul id="menu" class="menu-list"></ul>
@@ -390,7 +594,12 @@ details .messages { flex: none; overflow: visible; padding: 10px 0 0; }
     <main id="middle" class="middle">
       <p>Waiting for the session's first round...</p>
     </main>
-    <aside id="thread" class="thread" aria-label="The thread"></aside>
+    <aside id="thread" class="thread" aria-label="The thread">
+      <button type="button" id="thread-toggle" class="panel-toggle thread-toggle" aria-controls="thread-body"
+              aria-expanded="true" aria-label="Thread"></button>
+      <span class="rail-name" aria-hidden="true">Thread</span>
+      <div id="thread-body" class="thread-body"></div>
+    </aside>
   </div>
 </div>
 <template id="icons">
@@ -403,6 +612,8 @@ details .messages { flex: none; overflow: visible; padding: 10px 0 0; }
 <svg data-icon="history" class="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
 <svg data-icon="thread" class="icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M5 5.5h14v10H10l-4 3.5v-3.5H5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
 <svg data-icon="info" class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v5.5M12 7.6v.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+<svg data-icon="panel-hide" class="icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M15 4.5h3a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-3z" fill="currentColor" opacity="0.3"/><rect x="4" y="4.5" width="16" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M15 4.5v15" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 9.5l2.5 2.5L8 14.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg data-icon="panel-show" class="icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><rect x="4" y="4.5" width="16" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M15 4.5v15" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10.5 9.5L8 12l2.5 2.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
 </template>
 <script>
 "use strict";
@@ -417,6 +628,10 @@ details .messages { flex: none; overflow: visible; padding: 10px 0 0; }
   // How many of each call's session replies have been shown. This page's own
   // memory and nothing else, so a reload marks every reply unseen again.
   var seenReplies = {};
+  // Whether the thread is folded to its rail. This page's own memory too, so
+  // it holds from call to call and a reload opens the thread again.
+  var threadClosed = false;
+  var menuClosed = false;     // the menu folded to its rail, the same way
   var counted = null;         // each call's session replies at the last paint
   var chain = Promise.resolve();
   var STAR = "⭐";
@@ -655,7 +870,14 @@ details .messages { flex: none; overflow: visible; padding: 10px 0 0; }
 
     view.notes = el("ul", {});
     view.caption = el("p", { className: "caption" });
-    view.drawn = el("div", { className: "drawn", hidden: true }, view.notes, view.caption);
+    view.key = el("div", { className: "key", hidden: true });
+    view.drawn = el("div", { className: "drawn", hidden: true }, view.key, view.notes, view.caption);
+    // The overview places the options drawn, above their cards; nothing on it
+    // is clicked, and the cards still answer.
+    view.overviewArt = el("div", { className: "overview-art" });
+    view.overview = el("div", { className: "overview", hidden: true },
+      el("p", { className: "overview-title", text: "The options drawn, at a glance - pick on a card below" }),
+      view.overviewArt);
 
     view.other = el("input", { type: "text", id: "other-" + id, className: "other-text",
                                maxlength: "2000", autocomplete: "off" });
@@ -702,7 +924,7 @@ details .messages { flex: none; overflow: visible; padding: 10px 0 0; }
       el("fieldset", {},
         el("legend", {}, call.multi ? "Pick any that apply" : "Pick one",
           el("span", { className: "muted" }, " - click a card")),
-        view.cardsBox, view.drawn, view.otherBox),
+        view.overview, view.cardsBox, view.drawn, view.otherBox),
       el("div", { className: "note" },
         el("label", { className: "field", "for": "note-" + id }, "Note",
           el("span", { className: "muted" }, " - sent with your pick")),
@@ -727,8 +949,9 @@ details .messages { flex: none; overflow: visible; padding: 10px 0 0; }
     return view;
   }
 
-  // A drawn call's cards each carry their option's drawing; its notes and its
-  // caption are set once, as text, under the cards.
+  // A drawn call's cards each carry their option's drawing; its overview sits
+  // once above them, and its key, its notes and its caption once under them -
+  // the notes and the caption set as text.
   function paintDrawing(view, drawing) {
     var signature = JSON.stringify(drawing);
     if (view.drawingShown === signature) { return; }
@@ -741,6 +964,12 @@ details .messages { flex: none; overflow: visible; padding: 10px 0 0; }
       if (card) { serverMarkup(holder, card.svg); }
       holder.hidden = !card;
     });
+    view.overviewArt.textContent = "";
+    if (drawing && drawing.overview) { serverMarkup(view.overviewArt, drawing.overview); }
+    view.overview.hidden = !(drawing && drawing.overview);
+    view.key.textContent = "";
+    if (drawing && drawing.legend) { serverMarkup(view.key, drawing.legend); }
+    view.key.hidden = !(drawing && drawing.legend);
     view.notes.textContent = "";
     (drawing ? drawing.notes : []).forEach(function (note) {
       view.notes.appendChild(el("li", { text: note }));
@@ -1005,8 +1234,55 @@ details .messages { flex: none; overflow: visible; padding: 10px 0 0; }
       panes = kept("sent", [sent, state.calls], function () { return sentView(sent, state.calls); });
     }
     place($("middle"), panes.node);
-    place($("thread"), panes.side);
+    place($("thread-body"), panes.side);
   }
+
+  // A side panel's one control, the same button open or folded, wide or
+  // narrow: only its icon changes - the panel filled and the arrow pointing
+  // out while it is open, the panel empty and the arrow pointing back once it
+  // is folded - and, folded, a dot while a reply it holds is unseen: for the
+  // thread, the call shown; for the menu, any call.
+  function panelToggle(id) {
+    var parts = { button: $(id), open: icon("panel-hide"), closed: icon("panel-show"),
+                  fresh: el("span", { className: "toggle-fresh", hidden: true, "aria-hidden": "true" }) };
+    parts.button.appendChild(parts.open);
+    parts.button.appendChild(parts.fresh);
+    return parts;
+  }
+  var toggles = { menu: panelToggle("menu-toggle"), thread: panelToggle("thread-toggle") };
+
+  function paintToggle(parts, closed, fresh, name, what) {
+    var shown = closed ? parts.closed : parts.open, gone = closed ? parts.open : parts.closed;
+    if (gone.parentNode === parts.button) { parts.button.replaceChild(shown, gone); }
+    parts.button.setAttribute("aria-expanded", closed ? "false" : "true");
+    parts.button.setAttribute("aria-label", closed && fresh ? name + " - new reply" : name);
+    parts.button.title = (closed ? "Show " : "Hide ") + what;
+    parts.fresh.hidden = !(closed && fresh);
+  }
+
+  function paintToggles(threadFresh, menuFresh) {
+    document.querySelector("nav.menu").classList.toggle("menu-closed", menuClosed);
+    $("work").classList.toggle("thread-closed", threadClosed);
+    paintToggle(toggles.menu, menuClosed, menuFresh, "Questions", "the questions");
+    paintToggle(toggles.thread, threadClosed, threadFresh, "Thread", "the thread");
+  }
+
+  function repaint() {
+    if (latest) { paint(); } else { paintToggles(false, false); }
+  }
+
+  $("menu-toggle").addEventListener("click", function () {
+    menuClosed = !menuClosed;
+    repaint();
+  });
+  $("thread-toggle").addEventListener("click", function () {
+    threadClosed = !threadClosed;
+    repaint();
+    if (!threadClosed) {
+      var list = $("thread").querySelector(".messages");
+      if (list) { list.scrollTop = list.scrollHeight; }
+    }
+  });
 
   // The menu, the middle and the thread, from the page server's last word.
   // A session reply is unseen until its call is shown; the call shown sees its
@@ -1027,7 +1303,8 @@ details .messages { flex: none; overflow: visible; padding: 10px 0 0; }
       replies[id] = state.calls[id].thread.filter(function (item) {
         return item.from === "session";
       }).length;
-      if (chosen === "call:" + id || (chosen === "sent" && !inMenu[id])) {
+      // A folded thread shows no reply, so its call's replies stay unseen.
+      if ((chosen === "call:" + id && !threadClosed) || (chosen === "sent" && !inMenu[id])) {
         seenReplies[id] = replies[id];
       }
       if (replies[id] > (seenReplies[id] || 0)) { unseen[id] = true; }
@@ -1041,6 +1318,8 @@ details .messages { flex: none; overflow: visible; padding: 10px 0 0; }
     paintMenu(state, newest, keys, unseen, sentFresh,
               { named: newest ? newest.named.length : 0, sent: sentRounds });
     paintPanes(state, newest);
+    paintToggles(!!(chosen && chosen.indexOf("call:") === 0 && unseen[chosen.slice(5)]),
+                 Object.keys(unseen).length > 0);
     if (!answered.length) { return []; }
     return ["The session answered in the thread" + (answered.length > 1 ? "s" : "") +
             " of " + names(answered) + "."];
@@ -1127,6 +1406,7 @@ details .messages { flex: none; overflow: visible; padding: 10px 0 0; }
   $("send").addEventListener("click", function () { submit(false); });
   $("stars").addEventListener("click", function () { submit(true); });
   $("choose").addEventListener("change", function () { choose($("choose").value, false); });
+  paintToggles(false, false);
   poll();
 }());
 </script>

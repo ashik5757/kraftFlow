@@ -20,6 +20,14 @@ leaves once that work is merged. An open issue not listed here has not been plan
 
 ## Later
 
+### v1.1
+
+- **The preflight page's thread widens on a wide window**, up to 560 px.
+- **A call's options run top to bottom** on the preflight page, one card to a row.
+- **The question menu and the thread fold away** on the preflight page, each to a slim rail.
+- **The preflight page draws richer** — eight shapes, colour by kind, an overview, and a free
+  drawing when asked.
+
 ### v1.2
 
 - **Question-staleness escalation** — a question waiting on confirmation (⏳) that blocks a task
