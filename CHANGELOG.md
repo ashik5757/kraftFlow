@@ -12,6 +12,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-13
+
 ### Added
 
 - **The preflight page draws a call's options richer.** A drawn call was a lane of steps or a
@@ -629,7 +631,8 @@ two side by side.**
      reference, `references/patterns.md`; that day it was rewritten in a reader's terms and
      completed to what ships. -->
 
-[Unreleased]: https://github.com/ashik5757/kraftFlow/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/ashik5757/kraftFlow/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/ashik5757/kraftFlow/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/ashik5757/kraftFlow/compare/v0.5.0...v1.0.0
 [0.5.0]: https://github.com/ashik5757/kraftFlow/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/ashik5757/kraftFlow/compare/v0.3.0...v0.4.0
