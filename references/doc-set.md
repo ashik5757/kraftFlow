@@ -59,9 +59,9 @@ wherever the plan set lives**, and a path under it — `docs/plans/`, `docs/flow
   number past the end of the set, never the gap. A project that later integrates with something
   it does not control gets its `11` back, exactly where readers expect it.
 
-### Beside the set — `docs/plans/`, `docs/flows/`, `docs/_reference/` and `docs/_prior/`
+### Beside the set — `docs/plans/`, `docs/flows/`, `docs/_reference/`, `docs/_prior/` and `docs/_lab/`
 
-Up to four directories sit beside the numbered files, never among them, because **the numbered
+Up to five directories sit beside the numbered files, never among them, because **the numbered
 set is bounded and what they hold is not**:
 
 | Directory | Holds | Why it sits outside the set |
@@ -70,6 +70,7 @@ set is bounded and what they hold is not**:
 | `docs/flows/` | one file per goal, named `FLOW-<GOAL>.md` | goals are unbounded too, and each changes on its own schedule, so its file changes alone |
 | `docs/_reference/` | a project already built: its own documents still in force — a spec, a design the code still follows — copied in by bootstrap, never moved | they are the project's, not the plan's, and the copy is the version the plan follows |
 | `docs/_prior/` | the same project's superseded documents — older plans, notes, another tool's tracker — copied in the same way | they are history, read for content and never cited |
+| `docs/_lab/` | the lab's records — what each running copy of the project on this machine is, how it was built, and the local checks run on it, as dated entries (`references/lab.md`) | they describe one machine, not the plan: **local to one clone** through `.git/info/exclude`, **never cited by the plan**, and **holding no register id** |
 
 **The directory is the authority boundary.** `00`–`15` stay authoritative for the life of the
 project; a `PLAN-` doc expires once its phase ships and becomes history, and a flow file is a view
@@ -89,7 +90,15 @@ reads each `INDEX.md` and none of the copies:** a copy keeps its original's link
 written for another place and another register, so a link into one is checked for its file and
 its anchor, and the copy itself never.
 
-**None of the four outranks the tracker. Where a flow file disagrees with it, the file is stale**
+**`_lab/` exists only where a lab was built, and it is the one directory here that is not the
+plan's.** Its anchored line goes in `.git/info/exclude`, never `.gitignore`, which would name it to
+every reader; and **no plan file links into it or names it in a `Read:`** — a link that resolves
+only on the machine that wrote it passes every check there and breaks on every other clone. The
+lab reads the plan; the plan reads nothing of the lab. Its decisions and questions are dated
+entries, never `D-#` or `Q-#`: a register id is a plan id, and an id space of its own would be a
+sixth register.
+
+**None of the five outranks the tracker. Where a flow file disagrees with it, the file is stale**
 — it is regenerated, and the tracker is never edited to match.
 
 ---

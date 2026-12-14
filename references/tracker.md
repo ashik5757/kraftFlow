@@ -32,6 +32,32 @@ After the work, the as-built note is appended in italic-parens and the box flips
   - **Deps:** 3.1 · **Read:** [05](05-PUBLIC-SURFACE.md#billing) (the refund envelope)
 ```
 
+### What a task is not
+
+**A task changes what the repository holds** — code, configuration, tests, docs, the plan, a
+release. **A check run on one machine is not a task**, however much it feels like work: a stack
+started on a laptop, a flow clicked through, a smoke run.
+
+| A check run on one machine | Is | Its record |
+|---|---|---|
+| **that decides a box** | **a gate of that box** — `runs: user` where a person runs it (`references/validation.md` §2) | the box's as-built note |
+| **that decides nothing** | **a local check** | the lab's records, with its date — `_lab/` beside the plan set (`references/doc-set.md` §1) |
+
+**A task that mixes the two stays a task, and its check is its gate.**
+
+> **A local check written as a task is a box no commit can close.** *Check the stack starts on my
+> laptop* is closed by a state of one machine: its evidence cannot be committed, its gate is the
+> person's word, and **it counts in the burn-up's scope and blocks every task whose `Deps:` names
+> it** — the plan reports progress, or a stall, on something that is not the product. The line is
+> well-formed and `lint` passes it, so nothing raises.
+
+**Which lines are local checks is intent, and intent is not a lint — deliberately.** Like
+`Blast:` (§9), a check that guessed would miss them or flag every task whose title says *check*,
+until somebody turned it off. **The rule is caught by the author of a new line**, with this
+section in front of them. A tracker that already holds such lines stays valid — `lint` fails none
+— and **a closed line keeps its place**: a done box is a claim with its evidence, and it is never
+edited (§2).
+
 ### Formal grammar
 
 Two lines: a **task line**, then one indented **annotation line**. The annotation line is

@@ -67,6 +67,10 @@ Each task carries annotations so it can be picked up part-by-part:
 - **Writes:** *(optional)* the write scope, for parallel dispatch. Undeclared is never
   parallelised.
 
+**A task changes what the repository holds** — code, configuration, tests, docs, the plan, a
+release; a check run on one machine is never a task: where it decides a box it is that box's gate,
+and where it decides nothing it is a local check, kept in the lab's records with its date.
+
 > **Assumed for every task, not repeated:** read [00-README](00-README.md) and
 > [01-OVERVIEW](01-OVERVIEW.md) once for context; read [03-MODULES](03-MODULES.md) for the target
 > module's responsibilities; follow the **Definition of done** at the bottom of this file.

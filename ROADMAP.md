@@ -34,6 +34,7 @@ leaves once that work is merged. An open issue not listed here has not been plan
   on the critical path is reported, rather than discovered.
 - **`lint --strict`**, a CI mode failing on warnings — *unplanned*.
 - **`explain --for A --diff B`** — *unplanned*.
+- **Local checks leave the tracker** — a task changes what the repository holds.
 
 An item marked *unplanned* has its condition written when work on it is planned.
 

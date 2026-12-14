@@ -12,6 +12,27 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **How a lab is built, and where it is recorded.** A new reference sets out how a running copy
+  of a project is built on one machine — a replica of a named server, at the commit that server
+  runs, or a dev lab for work in progress — in a directory outside the repository that you name,
+  from a git worktree there. Docker comes first, then the project's own runtime in an isolated
+  environment, then your own steps. A server's data arrives only as a copy you supply, loaded on
+  a typed consent and never opened; a replica never connects to a live server, and its outbound
+  mail, payments and webhooks are caught or stubbed. Each lab has a Compose project name and
+  ports of its own, and nothing that removes runs without your consent. Its records — seven
+  files, every entry dated — sit in `_lab/` beside the plan, local to one clone, and the plan
+  never cites them.
+
+### Changed
+
+- **A check run on one machine is no longer a task.** A task now changes what the repository
+  holds — code, configuration, tests, docs, the plan, a release. A check that decides a task's box
+  is that box's gate, run by a person where a person runs it; one that decides nothing is a local
+  check, kept with its date in the lab's records beside the plan, never a line in the tracker. A
+  tracker that already holds such lines stays valid.
+
 ## [1.1.0] - 2026-12-13
 
 ### Added
