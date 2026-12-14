@@ -3,7 +3,7 @@
 Turn a spec, a prototype, a conversation, or a system already running into a numbered plan set
 and a dependency-mapped tracker — then build against it chunk by chunk without losing a decision.
 
-kraftFlow is a Claude Code plugin: fourteen skills, the references they read, the templates they
+kraftFlow is a Claude Code plugin: fifteen skills, the references they read, the templates they
 fill, and three optional Python scripts. **The plan set is the authority and the code is its
 output**, so a fresh agent handed the plan and one task id can build that task without reading
 the rest of the codebase — in this session, or three months from now.
@@ -158,7 +158,7 @@ resuming, the ceremony costs more than it saves.
 reads. Its README gives a reading order of about ten minutes, and says what each file is there to
 show.
 
-**The fourteen skills:**
+**The fifteen skills:**
 
 | Skill | What it does |
 |---|---|
@@ -171,6 +171,7 @@ show.
 | `/kf:review` | Read the code finished tasks produced against the plan, from a session that wrote none of it — for what the tasks asked and for bugs — and give every finding its file, line and route, editing nothing |
 | `/kf:deferrals` | Report what the project is exposed to, and run the expiry gate before a one-way event |
 | `/kf:deploy` | Take a commit to a declared target — gates green, deferrals settled, `doctor` clean — and ask before anything moves |
+| `/kf:lab` | Build a running copy of the project on your machine — a replica of a server at the commit it runs, or a dev lab for work in progress — in a directory outside the repository you name, docker first, with records beside the plan that the plan never cites. A server's data arrives only as a copy you supply, and a replica never reaches a live server |
 | `/kf:doctor` | Check the plan set against its own claims; it reports and never repairs |
 | `/kf:explain` | Explain how part of the system works, from the plan, with every claim cited |
 | `/kf:challenge` | Put a decision, phase or task under pressure against an alternative, say a verdict, and write only what you adopt or ask to record |

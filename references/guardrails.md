@@ -138,7 +138,7 @@ The interview's answers are sorted into three destinations by **how they are enf
 | Output | Lands in | Enforcement |
 |---|---|---|
 | Numbered **`R-#` rules** | `CLAUDE.md` | **Honour system.** The agent is asked, and may fail. |
-| **Deny patterns** | `.claude/settings.json` under `permissions.deny` | **Harness-enforced.** The agent *cannot* do it, regardless of intent. |
+| **Deny patterns** | `.claude/settings.json` under `permissions.deny` — and a lab root's in `.claude/settings.local.json`, below | **Harness-enforced.** The agent *cannot* do it, regardless of intent. |
 | The **definition-of-done block** and the chunk prompt | `10-PROGRESS-TRACKER.md`, `prompts/chunk.md` | **Doctor-checked.** A violation is reported after the fact. |
 
 ### What can actually be denied
@@ -159,12 +159,23 @@ These do not, and must live as `R-#` rules instead: *"implement only what the ch
 *"ask before adding a dependency"*, *"write a test for anything testable"*, *"never leave a box
 flipped without an as-built note"*. **Intent cannot be pattern-matched.**
 
-### The two templates
+### The templates
 
 | Template | Copied to | Holds |
 |---|---|---|
 | `templates/CLAUDE.md` | `<project>/CLAUDE.md` | the numbered `R-#` rules and the definition-of-done block |
 | `templates/claude-settings.json`, or `claude-settings-read.json`, `-worktree.json`, `-remote.json` | `<project>/.claude/settings.json` — **one of the four**, for the rung the interview chose | the `permissions.deny` list for that rung, the floor included |
+| `templates/claude-settings-lab.json` | **added to** `<project>/.claude/settings.local.json`, `<lab-root>` filled in, by `rules lab <lab root>` on a lab root's first build | the same secret denies written for the lab root, and a deny on pushing a `lab/` branch on both shells |
+
+**A lab root's denies go to the local settings file, never the tracked one.** The project's
+secret denies are written relative to where a session starts, so they stop at the repository, and
+a lab root beside it holds a replica's environment file. Its rules must name the lab root by its
+absolute path — `//<lab-root>/**/.env`, the platform's absolute form — and **an absolute path in
+`.claude/settings.json` would publish the machine's layout with the repository.** The local file
+is this clone's alone, and the platform merges its denies with the project's rather than replacing
+them. It is kept out of git by an anchored line in `.git/info/exclude`, written first wherever git
+does not already ignore it: the platform keeps the file out of git only when it writes the file
+itself.
 
 > **The settings template is deliberately *not* stored at `templates/.claude/settings.json`.** A
 > settings file sitting at that path inside this repository risks being read as configuration

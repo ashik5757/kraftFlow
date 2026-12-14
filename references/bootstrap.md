@@ -151,7 +151,7 @@ Once no plan set has been found, bootstrap looks at `docs/`:
 
 | `docs/` | What happens |
 |---|---|
-| absent, or holding only dot-files — a `.gitkeep`, an operating-system file | used without asking |
+| absent, or holding only dot-files — a `.gitkeep`, an operating-system file — and the lab's records, `_lab/` | used without asking |
 | holding anything else | **one question:** where does the plan set go? |
 
 With both offered names free, it reads:
@@ -180,6 +180,11 @@ only place the set is searched for.
   clash names each taken file and directory and puts the directory question back**, the new
   directory still offered and still ⭐. Checked up front, because a clash found after the
   interview wastes every answer in it.
+- **`_lab/` is the set's own name, never a clash.** It is the lab's records, written in `docs/`
+  when a lab ran before any plan set existed (`references/lab.md` §2), and it is where the set
+  keeps them — so a `docs/` holding nothing else is used without asking, and on the same `docs/`
+  it is left exactly where it is. A set placed in a new directory leaves it too: the lab moves
+  its records in on its next run, and says so.
 
 **Nothing is overwritten, on either answer.** A person one answer from a plan set is never
 stopped for a name that is taken; they are asked again.

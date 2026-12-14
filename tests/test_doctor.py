@@ -200,6 +200,17 @@ class TestForbiddenSources(unittest.TestCase):
         fs = {"10.md": "read [old](docs/_prior/architecture.md)"}
         self.assertEqual(checks(doctor.check_temp_and_prior(fs)), ["forbidden-source"])
 
+    def test_a_link_into_the_labs_records(self):
+        """Local to one clone: it resolves where it was written and nowhere else."""
+        for href in ("_lab/STATE.md", "docs/_lab/README.md#labs", "../_lab/STATE.md"):
+            with self.subTest(href=href):
+                fs = {"10.md": "the replica [as it stands](%s)" % href}
+                self.assertEqual(checks(doctor.check_temp_and_prior(fs)), ["forbidden-source"])
+
+    def test_a_name_that_only_contains_lab_is_not_the_labs_records(self):
+        fs = {"10.md": "see [x](plans/PLAN-LABELS.md) and [y](collab/notes.md)"}
+        self.assertEqual(doctor.check_temp_and_prior(fs), [])
+
 
 class TestRegisters(unittest.TestCase):
     def test_a_cited_id_that_exists(self):
@@ -776,6 +787,12 @@ class TestReadSources(unittest.TestCase):
   - **Read:** [old](docs/_prior/02.md#x)
 """}
         self.assertEqual(checks(doctor.check_read_sources(fs)), ["forbidden-read"])
+
+    def test_a_read_into_the_labs_records_bare_or_linked(self):
+        for value in ("_lab/STATE.md", "[the replica](_lab/STATE.md#prod) (as it stands)"):
+            with self.subTest(value=value):
+                fs = {"10.md": "- [ ] **1.1** x\n  - **Deps:** - · **Read:** %s\n" % value}
+                self.assertEqual(checks(doctor.check_read_sources(fs)), ["forbidden-read"])
 
     def test_an_ordinary_read_list_is_silent(self):
         fs = {"10.md": """- [ ] **1.1** x
@@ -1596,6 +1613,65 @@ class TestCopiesBesideTheSet(unittest.TestCase):
         self.assertEqual(sorted(f.message for f in found),
                          ["_reference/SPEC.md#gone does not exist",
                           "_reference/notes/design.md#none does not exist"])
+
+
+# A lab's records as a run of the lab writes them: one machine's paths, a link
+# that resolves only where the lab root sits, and entries a plan id never names
+# though some look like one. The machine path is assembled from parts, so this
+# file never carries one for the path check to report.
+LAB_HOME = "/" + "home" + "/" + "someone" + "/labs"
+LAB_README = ("# The lab's records\n\n**Lab root:** `%s`\n\n"
+              "See [the replica's compose file](../../labs/prod/compose.lab.yml#ports) "
+              "and [gone](GONE.md).\n\n"
+              "## 2026-12-14 — kept apart from D-999, Q-42 and DEF-7\n" % LAB_HOME)
+
+
+class TestTheLabsRecords(unittest.TestCase):
+    """The plan never cites the lab, and nothing in `_lab/` is read as a plan
+    file - so a broken link, a machine path or an id-shaped string there is
+    the records' own business, and a plan file citing them is the error."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.docs = os.path.join(self.root, "docs")
+        self.write("docs/10-PROGRESS-TRACKER.md", "# 10\n")
+        self.write("docs/_lab/README.md", LAB_README)
+        self.write("docs/_lab/STATE.md", "# State\n\n## Labs as they stand {#labs}\n")
+
+    def write(self, rel, body):
+        path = os.path.join(self.root, *rel.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with io.open(path, "w", encoding="utf-8") as fh:
+            fh.write(body)
+
+    def found(self):
+        _, found = doctor.run(self.docs, self.root)
+        return found
+
+    def test_no_file_under_the_lab_is_read_as_a_plan_file(self):
+        self.write("docs/plans/PLAN-AUTH.md", "# Plan\n")
+        self.assertEqual(sorted(doctor.collect(self.docs)),
+                         ["10-PROGRESS-TRACKER.md", "plans/PLAN-AUTH.md"])
+
+    def test_a_broken_link_a_machine_path_and_an_id_there_report_nothing(self):
+        self.assertTrue(doctor.scan_text(LAB_README))
+        self.assertEqual([str(f) for f in self.found()
+                          if "_lab" in (f.where or "") or "_lab" in f.message], [])
+        self.assertEqual([str(f) for f in self.found() if f.severity == "error"], [])
+
+    def test_a_link_into_the_records_from_a_plan_file_fails(self):
+        self.write("docs/10-PROGRESS-TRACKER.md",
+                   "# 10\n\nThe replica is [as it stands](_lab/STATE.md#labs).\n")
+        self.assertIn(("error", "forbidden-source", "10-PROGRESS-TRACKER.md"),
+                      [(f.severity, f.check, f.where) for f in self.found()])
+
+    def test_a_read_naming_the_records_fails(self):
+        self.write("docs/10-PROGRESS-TRACKER.md",
+                   "# 10\n\n- [ ] **1.1** Fix the login.\n"
+                   "  - **Deps:** — · **Read:** _lab/STATE.md (what the replica showed)\n")
+        self.assertIn(("error", "forbidden-read", "10-PROGRESS-TRACKER.md"),
+                      [(f.severity, f.check, f.where) for f in self.found()])
 
 
 # -- seeded repositories ------------------------------------------------------

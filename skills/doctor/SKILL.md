@@ -16,7 +16,9 @@ own claims** — the things that are individually valid and collectively wrong.
 
 It reads the plan set's files and those one level into each directory beside them — **never the
 copies in `_prior/` and `_reference/`**, which keep their original's links and ids. Each one's
-`INDEX.md` is a plan file, and a copy is read only for the anchor a link into it names.
+`INDEX.md` is a plan file, and a copy is read only for the anchor a link into it names. **Nothing
+in `_lab/` is read at all** — the lab's records are one clone's, and a plan file citing them is
+the finding.
 
 ## Run it
 
@@ -38,7 +40,7 @@ can do; the script makes it fast, not possible. That is the whole design of the 
 | Check | Finds |
 |---|---|
 | **anchors** | a link whose target file or `#fragment` does not exist — **a `Read:` that cannot be followed is a task that cannot be picked up as written.** Inside the plan set a fragment is an explicit `{#id}` or a heading. **On a link that leaves the plan set, and on every link inside `references/`, it is the slug GitHub renders for a heading** — where a reader's click lands — and an explicit `{#id}` does not count there, because GitHub shows it as text. `tracker.py lint` checks a `Read:` anchor by the same rules |
-| **forbidden-source** | a link into scratch or into the project's own superseded past. Neither is ever authoritative |
+| **forbidden-source** | a link into scratch, into the project's own superseded past, or into the lab's records, `_lab/`. None is ever authoritative, and the last resolves on one clone alone |
 | **forbidden-read** | a `Read:` **annotation** pointing there — the link scan cannot see a bare path, and this is the form that **dispatches a chunk** into superseded history rather than merely citing it |
 | **authority-unverified** | an area marked `planned` with nothing in `Verified by`. On an adopted system that row is what hands authority over live behaviour to the docs, **so claiming it on no evidence is not untidiness** |
 | **registers** | an id cited and never defined, or one defined in two places |

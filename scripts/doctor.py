@@ -286,6 +286,13 @@ def find_plan_set(root):
 COPY_DIRS = ("_prior", "_reference")
 COPY_INDEX = "INDEX.md"
 
+# The lab's records sit beside the set too, and are not the plan's at all: one
+# machine's labs, paths and ports, local to one clone and never cited. Nothing
+# in them is read as a plan file - not even an index - so their links, their
+# machine paths and anything shaped like an id report nothing; a plan file
+# that cites them is the defect, below.
+LAB_DIR = "_lab"
+
 
 def copied(key):
     """True where a path relative to the plan directory, `/`-separated, lies
@@ -296,7 +303,8 @@ def copied(key):
 def collect(docs):
     """Return {relative path: text} for every markdown file in the plan set:
     the files at its top and those one level into each directory beside them,
-    but the copies in `_prior/` and `_reference/`, whose INDEX.md alone is read.
+    but the copies in `_prior/` and `_reference/`, whose INDEX.md alone is read,
+    and nothing in `_lab/`, which is not the plan's.
 
     `docs` is the plan directory, found by search or named by `--docs`.
     **Named and absent, there is nothing to check**, and it exits EX_NOINPUT
@@ -319,6 +327,8 @@ def collect(docs):
     for name in sorted(os.listdir(docs)):
         full = os.path.join(docs, name)
         if os.path.isdir(full):
+            if name == LAB_DIR:
+                continue
             for sub in sorted(os.listdir(full)):
                 if sub.endswith(".md") and (name not in COPY_DIRS or sub == COPY_INDEX):
                     out[name + "/" + sub] = read(os.path.join(full, sub))
@@ -404,12 +414,12 @@ def check_reference_links(root):
 
 
 def check_temp_and_prior(files):
-    """A Read: may never point into scratch or into the project's own past."""
+    """A plan file may never link into scratch, into the project's own past,
+    or into the lab's records."""
     out = []
     for name, text in files.items():
         for href in LINK.findall(strip_code(text)):
-            for forbidden, why in (("temp/", "scratch is never authoritative"),
-                                   ("_prior/", "superseded; mined for content, never cited")):
+            for forbidden, why in FORBIDDEN:
                 if href.startswith(forbidden) or ("/" + forbidden) in href:
                     out.append(Finding("error", "forbidden-source", name,
                                        "links into %s — %s" % (forbidden, why)))
@@ -423,8 +433,14 @@ def check_temp_and_prior(files):
 # and only the second one sends an agent there.
 ANNOTATION_LINE = re.compile(r"^[ \t]+- (\*\*\w+:\*\*.*)$", re.M)
 ANNOTATION = re.compile(r"\*\*(\w+):\*\* ([^·]*)")
+
+# One list for both checks: the link scan above and the Read: scan below refuse
+# the same places, and two copies of a list are two places to forget an entry.
+# A link into `_lab/` resolves on the machine that wrote it and nowhere else,
+# so it passes every check there and breaks on every other clone.
 FORBIDDEN = (("temp/", "scratch is never authoritative"),
-             ("_prior/", "superseded; mined for content, never cited"))
+             ("_prior/", "superseded; mined for content, never cited"),
+             (LAB_DIR + "/", "the lab's records, local to one clone; never cited by the plan"))
 
 
 def read_values(text):
@@ -438,7 +454,8 @@ def read_values(text):
 
 
 def check_read_sources(files):
-    """A Read: may never dispatch a chunk into scratch or into our own past."""
+    """A Read: may never dispatch a chunk into scratch, into our own past, or
+    into the lab's records."""
     out = []
     for name, text in files.items():
         for value in read_values(text):

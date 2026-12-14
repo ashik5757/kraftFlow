@@ -1,5 +1,5 @@
-"""The four git-rung settings templates, checked against the matching rules the
-Claude Code permissions documentation states.
+"""The four git-rung settings templates, and the lab root's, checked against the
+matching rules the Claude Code permissions documentation states.
 
 These tests read JSON and match command text the way the documentation says a
 deny rule matches it: `*` stands for any text, spaces included, and a rule with
@@ -16,6 +16,7 @@ the platform matches more generously, the templates are only stricter.
 import json
 import os
 import re
+import sys
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -206,6 +207,89 @@ class TestWhatTheFloorCannotSee(unittest.TestCase):
 
     def test_a_bare_push_to_a_remote_not_named_origin_is_not_seen(self):
         self.assertFalse(blocks(self.rules, "git push upstream"))
+
+
+# The lab root's template. It is not a rung: `rules lab <lab root>` adds it to
+# the project's `.claude/settings.local.json`, beside whatever rung the tracked
+# file holds, with `<lab-root>` filled in. Its secret denies are the rungs',
+# moved from the directory a session starts in to the lab root's absolute path,
+# because the rungs' relative patterns stop at the repository.
+LAB = "claude-settings-lab.json"
+LAB_ROOT = "//<lab-root>/"
+
+LAB_PUSHES = (
+    "git push origin lab/prod",
+    "git push -u origin lab/prod",
+    "git push origin lab/prod --tags",
+    "git push origin HEAD:lab/prod",
+    "git push origin HEAD:refs/heads/lab/prod",
+    "git push origin refs/heads/lab/prod",
+)
+NOT_LAB_PUSHES = (
+    "git push origin feat",
+    "git push origin feature/lab-notes",
+    "git push origin collab/prod",
+    "git push origin feature/lab/prod",
+)
+
+
+class TestTheLabTemplate(unittest.TestCase):
+    def setUp(self):
+        self.rules = load(LAB)
+
+    def test_it_is_a_deny_list_of_tools_whose_path_rules_match_and_no_duplicate(self):
+        self.assertTrue(self.rules)
+        self.assertEqual(len(self.rules), len(set(self.rules)))
+        for rule in self.rules:
+            with self.subTest(rule=rule):
+                m = RULE.match(rule)
+                self.assertIsNotNone(m)
+                self.assertIn(m.group("tool"), TOOLS)
+
+    def test_its_secret_paths_are_every_rungs_path_for_path_at_the_lab_root(self):
+        """The rungs write `./**/<name>`; the lab template writes the same
+        names under `//<lab-root>/**/`, for reading and for editing, and no
+        other path."""
+        rung = set(RULE.match(r).group("pattern") for r in load("claude-settings.json")
+                   if r.startswith("Read("))
+        expected = set(LAB_ROOT + p[len("./"):] for p in rung)
+        for tool in ("Read", "Edit"):
+            with self.subTest(tool=tool):
+                paths = set(RULE.match(r).group("pattern") for r in self.rules
+                            if r.startswith(tool + "("))
+                self.assertTrue(all(p.startswith("./**/") for p in rung))
+                self.assertEqual(paths, expected)
+
+    def test_every_shell_rule_is_written_for_both_shells(self):
+        by_shell = dict((s, set(RULE.match(r).group("pattern") for r in self.rules
+                                if RULE.match(r).group("tool") == s)) for s in SHELLS)
+        self.assertTrue(by_shell["Bash"])
+        self.assertEqual(by_shell["Bash"], by_shell["PowerShell"])
+
+    def test_a_lab_branch_pushed_by_name_is_refused_on_both_shells(self):
+        for shell in SHELLS:
+            for command in LAB_PUSHES:
+                with self.subTest(shell=shell, command=command):
+                    self.assertTrue(blocks(self.rules, command, shell))
+
+    def test_a_branch_that_only_contains_lab_is_not_refused(self):
+        for shell in SHELLS:
+            for command in NOT_LAB_PUSHES:
+                with self.subTest(shell=shell, command=command):
+                    self.assertFalse(blocks(self.rules, command, shell))
+
+    def test_a_push_whose_target_is_implied_is_not_seen(self):
+        """The limit the lab reference states: from a lab's worktree, a push
+        naming no `lab/` branch passes the pattern, which matches text."""
+        self.assertFalse(blocks(self.rules, "git push origin HEAD"))
+
+    def test_it_carries_no_absolute_path(self):
+        sys.path.insert(0, os.path.join(os.path.dirname(HERE), "scripts"))
+        import doctor
+        with open(os.path.join(TEMPLATES, LAB), encoding="utf-8") as fh:
+            text = fh.read()
+        self.assertEqual(doctor.scan_text(text), [])
+        self.assertIn("<lab-root>", text)
 
 
 if __name__ == "__main__":

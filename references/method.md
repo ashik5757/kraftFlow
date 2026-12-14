@@ -71,6 +71,7 @@ it**: *still in force* means a task may read it.
 | `temp/` | Scratch — prompts, gap analyses, one-off notes. | Nothing here is authoritative. The docs supersede it explicitly, and a `Read:` may never point into it. |
 | `docs/_<OtherTeam>/` | Inbound from a team whose docs you consume but do not own. | Read-only. Quoted and reconciled against, never edited. |
 | `docs/_prior/` | **Your own past** — what the project used before it adopted this method, copied in and superseded. | Superseded on adoption. More dangerous than another team's docs *precisely because it is yours*, so the ladder names it as superseded and `doctor` flags any `Read:` into it. |
+| `docs/_lab/` | **The lab's records** — what each running copy of the project on one machine is, and the local checks run on it. | Local to one clone, and never cited: no plan file links into it, and a `Read:` may never point into it — `doctor` reports either as an error. The lab reads the plan; the plan reads nothing of the lab. |
 
 `docs/_reference/` is not in this table: what it holds is still in force, and the ladder ranks
 it. **Where bootstrap could not tell which a document was, its copy went to `_prior/`** — a

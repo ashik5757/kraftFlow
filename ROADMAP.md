@@ -34,6 +34,9 @@ leaves once that work is merged. An open issue not listed here has not been plan
   on the critical path is reported, rather than discovered.
 - **`lint --strict`**, a CI mode failing on warnings — *unplanned*.
 - **`explain --for A --diff B`** — *unplanned*.
+- **Local checks leave the tracker** — a task changes what the repository holds.
+- **The lab** — `/kf:lab`, a local replica of a server or a dev lab, docker first, its records in
+  `_lab/` and never cited by the plan.
 
 An item marked *unplanned* has its condition written when work on it is planned.
 
