@@ -91,7 +91,10 @@ What the seven files hold is §12.
 **The lab reads the plan and writes nothing in it.** It reads `15 §1` for the run path, a
 target's `Is` cell in `15 §3` for what a server is, and `15 §7`'s deploy record and `15 §8`'s
 drift map for what a server runs. **The plan cites nothing in the lab:** no numbered file, design
-doc, flow file or task line links into `_lab/` or names a lab root.
+doc, flow file or task line links into `_lab/` or names a lab root — and **`doctor` reports a
+link into `_lab/` as an error, `forbidden-source`, and a `Read:` naming it as one,
+`forbidden-read`**, as it reports `_prior/` and `temp/`. No file under `_lab/` is read as a plan
+file, so its links, its machine paths and anything shaped like an id there report nothing.
 
 > **A link into `_lab/` resolves on the machine that wrote it and nowhere else** — not on a
 > teammate's clone, not in CI — and it carries one machine's paths into a file others read. On
@@ -124,7 +127,7 @@ Each ask is named with its instrument (`references/asking.md` §1).
 | 6 | **The runtime** (§6) | a choice — ⭐ docker, where the project starts in it as it stands |
 | 7 | **The data** (§7) | a choice — ⭐ fresh; a supplied copy loads on a typed consent naming the file and the lab |
 | 8 | **The environment file** — a template of keys at `<lab>/.env` (§6) | — the values are the person's |
-| 9 | **On a lab root's first build, the hand to `/kf:rules`** for its denies (§10) | — `rules` asks its own |
+| 9 | **On a lab root's first build, the hand to `/kf:rules`** for its denies (§10) | — the person types `/kf:rules lab <lab root>`, and the run waits |
 | 10 | **Build and start** under the lab's project name and ports (§6); `STATE.md`, `DEPLOYMENT.md` and `CHANGELOG.md` written | — |
 | 11 | **A fix**, where the person makes one (§8) | a choice — ⭐ a lab branch, or the project's working tree |
 | 12 | **Teardown** (§9) | a typed consent naming the lab, for anything that removes |
@@ -252,8 +255,10 @@ to save a step.
 
 **A copy is loaded by its path and never opened** — not read, not searched, not summarised. It is
 a server's data on a laptop, inside the agent's reach only because it is on this machine, and
-nothing records that it was read once it has been. **The lab root's own denies (§10) keep the
-file tools out of it**; the never-open is the rest.
+nothing records that it was read once it has been. **The lab root's own denies (§10) cover its
+environment files and keys, not a copy of a server's data** — a dump has no name a secret pattern
+knows — so **never opening it is this procedure's refusal alone**, and the finish names the file
+so the person knows it is there.
 
 **Two refusals are not defaults**, and no session override sets either aside:
 
@@ -323,12 +328,16 @@ the session starts in, so a lab root beside the repository is outside them — a
 a replica's environment file and perhaps a copy of a server's data. **A file read outside the
 working directories prompts rather than refuses**, and a prompt answered *yes* is not a deny.
 
-So **on a lab root's first build, before anything starts, the lab hands to `/kf:rules`**, which
-writes the lab root's own denies — the same secret patterns, in the absolute form, and a deny on
-pushing a `lab/` branch, for both shells — into `.claude/settings.local.json`, **never the tracked
-`.claude/settings.json`, which would publish a machine path.** Where git does not already ignore
-the local file, `rules` excludes it locally first. **The lab writes no settings itself**: a deny
-pattern is `rules`' to write (`references/guardrails.md` §2).
+So **on a lab root's first build, before anything starts, the lab stops and names
+`/kf:rules lab <lab root>`** for the person to type — `rules` is theirs to call — and waits until
+they say it ran. `rules` writes the lab root's own denies from `templates/claude-settings-lab.json`
+— the same secret patterns, in the absolute form, and a deny on pushing a `lab/` branch, for both
+shells — into `.claude/settings.local.json`, **never the tracked `.claude/settings.json`, which
+would publish a machine path.** Where git does not already ignore the local file, `rules` excludes
+it locally first. **The lab writes no settings itself**: a deny pattern is `rules`' to write
+(`references/guardrails.md` §2). **The push deny sees command text only** — a push whose target
+is implied, `git push origin HEAD` from a lab's worktree, names no `lab/` branch and passes it
+(`references/operations.md` §2), which is why the lab never pushes at all.
 
 **The local file reaches the sessions started where it is read** — on Windows, the directory a
 session starts in. A session started inside a lab's worktree reads that worktree's own `.claude/`

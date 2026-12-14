@@ -93,7 +93,8 @@ its anchor, and the copy itself never.
 **`_lab/` exists only where a lab was built, and it is the one directory here that is not the
 plan's.** Its anchored line goes in `.git/info/exclude`, never `.gitignore`, which would name it to
 every reader; and **no plan file links into it or names it in a `Read:`** — a link that resolves
-only on the machine that wrote it passes every check there and breaks on every other clone. The
+only on the machine that wrote it passes every check there and breaks on every other clone, so
+`doctor` reports either as an error, and reads nothing under `_lab/` as a plan file. The
 lab reads the plan; the plan reads nothing of the lab. Its decisions and questions are dated
 entries, never `D-#` or `Q-#`: a register id is a plan id, and an id space of its own would be a
 sixth register.

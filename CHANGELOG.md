@@ -14,6 +14,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **`/kf:lab`, a fifteenth skill, builds a running copy of the project on your machine.** Called
+  with a lab's name it builds that lab, or brings it up where it stands; `stop` stops it,
+  `teardown` asks you to type a consent naming the lab before anything is removed, and `check`
+  records a check run on it. Called bare, it lists the labs on record. It asks for the lab's
+  directory, its kind, its runtime and its data, records each lab beside the plan, and hands any
+  fix to the plan as a task it proposes — it never pushes, merges or writes the plan.
 - **How a lab is built, and where it is recorded.** A new reference sets out how a running copy
   of a project is built on one machine — a replica of a named server, at the commit that server
   runs, or a dev lab for work in progress — in a directory outside the repository that you name,
@@ -24,6 +30,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   ports of its own, and nothing that removes runs without your consent. Its records — seven
   files, every entry dated — sit in `_lab/` beside the plan, local to one clone, and the plan
   never cites them.
+- **A lab's directory gets secret protections of its own.** The project's deny rules for
+  environment files and keys stop at the repository, so a lab's directory beside it was outside
+  them. `/kf:rules lab <directory>` adds the same rules for that directory, and a rule refusing
+  a push of a `lab/` branch, to your local settings file — never the shared one, which would
+  publish your machine's paths — and keeps that file out of git first.
 
 ### Changed
 
@@ -32,6 +43,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   is that box's gate, run by a person where a person runs it; one that decides nothing is a local
   check, kept with its date in the lab's records beside the plan, never a line in the tracker. A
   tracker that already holds such lines stays valid.
+- **`doctor` keeps the plan and the lab's records apart.** A plan file that links into `_lab/`
+  is an error, and so is a task whose reading list names it, as one pointing into scratch or
+  superseded history is; nothing under `_lab/` is read as part of the plan, so a machine path or
+  a broken link there reports nothing. `/kf:bootstrap` treats a `docs/` that holds only the
+  lab's records as empty, and leaves them where they are.
 
 ## [1.1.0] - 2026-12-13
 
