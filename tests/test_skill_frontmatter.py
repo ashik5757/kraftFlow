@@ -5,6 +5,9 @@ LF, and drops the whole frontmatter when they end in CRLF - which is how a check
 on a machine whose git converts line endings. A skill read that way loads with no description,
 and nothing reports it. The standard library has no YAML parser, so this checks the class of
 value that breaks: an unquoted value may not carry a YAML indicator.
+
+One list a skill restates is held here too: the front-page files bootstrap never copies, which
+`references/bootstrap.md` owns.
 """
 
 import os
@@ -96,6 +99,29 @@ class SkillFrontmatterTest(unittest.TestCase):
         self.assertEqual(problems('"[<ids>] [--phase N]"'), [])
         self.assertEqual(problems("Write, NotebookEdit"), [])
         self.assertEqual(findings(["description: >-", "  folded: text with a colon", "name: x"]), [])
+
+
+def front_page_files(text):
+    """The names in the list a bold clause naming the front-page files opens, up
+    to where it says how a name is matched. Read across line and quote breaks."""
+    flat = re.sub(r"\n(?:> ?)?", " ", text)
+    m = re.search(r"\*\*[^*]*front-page files\b(.*?)\bin any case\b", flat)
+    return re.findall(r"`([A-Z_]+)`", m.group(1)) if m else []
+
+
+class FrontPageFilesTest(unittest.TestCase):
+    """The skill restates the reference's list, so an agent reading the skill alone proposes no
+    security policy as a plan input. A name in one and not the other is a file that is copied or
+    left alone depending on which was read."""
+
+    def test_the_skills_list_is_the_references_name_for_name(self):
+        lists = []
+        for rel in (("references", "bootstrap.md"), ("skills", "bootstrap", "SKILL.md")):
+            with open(os.path.join(ROOT, *rel), encoding="utf-8") as f:
+                lists.append(front_page_files(f.read()))
+        self.assertIn("README", lists[0], "no list found - two empty ones would agree")
+        self.assertEqual(len(lists[0]), len(set(lists[0])))
+        self.assertEqual(lists[1], lists[0])
 
 
 if __name__ == "__main__":

@@ -35,6 +35,20 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   them. `/kf:rules lab <directory>` adds the same rules for that directory, and a rule refusing
   a push of a `lab/` branch, to your local settings file — never the shared one, which would
   publish your machine's paths — and keeps that file out of git first.
+- **`/kf:bootstrap --restructure` brings an older plan set up to the current layout.** It reads
+  your open tasks and proposes which are checks run on one machine; those move to the lab's
+  records, and a closed task never moves. You see one preview, and nothing is written before you
+  type a consent naming the layout. Every plan file it changes is copied first, beside a list that
+  puts everything back, and a run that stops half-way is found by the next one, which hands you
+  that list rather than carrying on.
+- **`/kf:bootstrap --restructure <target>` brings documents written outside the plan into it.**
+  Name a directory, files, or one of the plan's own numbered files. What it finds becomes plan
+  sections, decisions and tasks of a new phase; what contradicts the plan becomes a task to settle
+  it, and an open task it makes wrong goes to `/kf:amend`. A numbered file is reshaped with every
+  old link still resolving. Each original is copied first; one that anything outside the plan
+  cites stays where it is, and so does a repository's own policy or front-page file. Called with
+  no target, it asks, offering what it found. Nothing is written before you type a consent naming
+  the target.
 
 ### Changed
 
@@ -48,6 +62,15 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   superseded history is; nothing under `_lab/` is read as part of the plan, so a machine path or
   a broken link there reports nothing. `/kf:bootstrap` treats a `docs/` that holds only the
   lab's records as empty, and leaves them where they are.
+- **A plan set says which layout it is written in.** `00`'s declaration block gains one line,
+  `layout: 1.2`, numbered by the release that defined the layout. `/kf:bootstrap` writes it, and
+  `doctor` reads it: an older layout is a warning naming the command that brings the set up to
+  date, a newer one a warning that a newer kraftFlow wrote it, and a value naming no layout an
+  error. A plan set with no such line reads as `1.0` and stays valid.
+- **`/kf:bootstrap` no longer offers a repository's own policies as plan inputs.** It already left
+  `README`, `LICENSE`, `CHANGELOG` and `CONTRIBUTING` alone; the community files, such as
+  `SECURITY` and `CODE_OF_CONDUCT`, the changelog's other names, and the credits files now stay
+  where they are too, read for content and never copied.
 
 ## [1.1.0] - 2026-12-13
 

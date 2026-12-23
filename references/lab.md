@@ -42,7 +42,8 @@ set. It comes in two kinds:
 and nothing is offered first: a path offered first is the answer taken by reflex, and where a
 machine keeps its labs is the person's to say. **It must be outside the repository** — a path
 inside the working tree is refused, and asked again. It is recorded in the lab's `README.md` and
-not asked again.
+not asked again. **Records with no lab root named are a first run too:** a restructure that moves a
+check out of the tracker creates them before any lab exists (`references/restructure.md` §4).
 
 ```
 <lab root>/
@@ -284,6 +285,19 @@ seen. **No id, no `Deps:`, no box the burn-up counts** — a local check blocks 
 A check that decides a box is not a local check: it is that box's gate, and its record is the
 as-built note (`references/tracker.md` §1). **One that finds a defect sends it to the plan as a
 proposed task**, in words.
+
+**A check a restructure moved out of the tracker arrives here before it has been run**
+(`references/restructure.md` §4). It is one entry of the same shape, titled in the task's own
+words with no plan id, and it has two states:
+
+| State | Heading dated | *Lab* and *Seen* |
+|---|---|---|
+| **not yet run** | the day it left the tracker | *not yet run* |
+| **run** | **the day it ran** — the entry moves to the top of *Local checks*, and a line of its own, *Left the tracker*, keeps the day it moved | filled in, as any check's |
+
+**`/kf:lab <lab> check` fills that entry in when the check runs, and never adds a second.** Two
+entries for one check would leave one reading *not yet run* for good; and a heading still dated the
+day it moved would read as a result seen before anybody looked.
 
 ### A fix
 

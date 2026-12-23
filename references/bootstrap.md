@@ -2,8 +2,9 @@
 
 > **What this file is.** How a project acquires a plan set — the ingest paths, the interview
 > scripts behind each, and the spine every path shares — and, in §8, how a plan set catches up
-> with work done outside it. Load it when **installing the methodology into a project**,
-> whatever that project's starting point, or when the person asks for a refresh.
+> with work done outside it, and in §9, how one takes in a newer layout or documents written
+> beside it. Load it when **installing the methodology into a project**, whatever that project's
+> starting point, or when the person asks for a refresh.
 >
 > **Path D — adopting a system already deployed and running — inverts enough of this to be a
 > section of its own (§6), and it is never approximated by one of the others.** Path B assumes a
@@ -145,6 +146,14 @@ the answer. Why separate is the default is argued in `references/doc-set.md` §3
 **`docs/` here means wherever the plan set lives** — the top-level directory holding
 `10-PROGRESS-TRACKER.md` — and a path under it, `docs/_prior/` among them, is relative to that
 directory.
+
+**`00`'s declaration block says which layout the set is written in** — `layout: 1.2`, as the
+template carries it, on every path. Bootstrap writes the line and asks nothing about it: the
+layout is the shape this version of kraftFlow installs, never a choice the person makes.
+`doctor` compares it with the newest layout it knows — an older one, or none, which reads as
+`1.0`, is a warning naming `/kf:bootstrap --restructure`; a newer one a warning that a newer
+kraftFlow wrote the set; and a value naming no layout an error. What each layout changed is
+`references/restructure.md` §3.
 
 **Where the set goes is settled first — before anything is written, and before the interview.**
 Once no plan set has been found, bootstrap looks at `docs/`:
@@ -394,9 +403,21 @@ between them is the exact condition this whole pattern exists to prevent.
 
 - **the project's own `docs/`** — with a documentation site's sources proposed as **left in
   place**: they are the product's docs, not the plan's inputs;
-- **top-level markdown**, other than the repository's front-page files — `README`, `LICENSE`,
-  `CHANGELOG` and `CONTRIBUTING` stay where they are, read for content and never copied;
+- **top-level markdown**, other than the repository's front-page files — below;
 - **other tools' known folders** — another methodology's plans, a scaffold, a tracker.
+
+**The front-page files stay where they are, read for content and never copied or offered:**
+`README`, `LICENSE`, `CHANGELOG` and `CONTRIBUTING`; the community files `SECURITY`,
+`CODE_OF_CONDUCT`, `SUPPORT` and `GOVERNANCE`; the changelog's other names `CHANGES`, `HISTORY` and
+`NEWS`; and the credits `AUTHORS`, `CONTRIBUTORS` and `NOTICE`. **Each is matched by name, in any
+case, with or without an extension, at the top level and in the plan directory.** One list: the
+bootstrap skill and a restructure's scan (`references/restructure.md` §2) read this one. **One the
+person names as a restructure's target is mined and copied, and still never moved** (§6 there).
+
+> **A repository's own policy is not a plan input, and taking it for one is silent.** A security
+> policy copied to `_reference/` is a copy the plan follows while the policy moves on; copied to
+> `_prior/`, a live policy reads as superseded. Each is one correction away in the pass below, and
+> one row nobody read becomes the version the plan is built on.
 
 **They are presented as one correction pass, and nothing is copied before the reply**
 (`references/asking.md` §6): each document with the place proposed for it — `_reference/`,
@@ -569,13 +590,13 @@ exists, and writing down the one that is actually used is how a team discovers t
 
 ## 8. Refresh — the work done outside the plan
 
-**`/kf:bootstrap --refresh` is the one route by which a plan set absorbs work done outside it** —
-commits that cite no task — **and it runs only when the person asks.** Bootstrap is never invoked
+**`/kf:bootstrap --refresh` is the one route by which a plan set absorbs commits made outside it**
+— those that cite no task — **and it runs only when the person asks.** Bootstrap is never invoked
 by the model, so a refresh never runs on an inference, and **nothing else updates the docs for
-such work unasked** (`references/method.md` §3, the first invariant). It is the one exception to
-bootstrap's stop on a plan set found, and it needs exactly one: with none there is nothing to
-refresh, and with two it stops naming both, as it would without the flag. **None of the spine
-runs.**
+such work unasked** (`references/method.md` §3, the first invariant). It is one of the two
+exceptions to bootstrap's stop on a plan set found — a restructure (§9) is the other — and it
+needs exactly one: with none there is nothing to refresh, and with two it stops naming both, as
+it would without the flag. **None of the spine runs.**
 
 ### What it reads
 
@@ -642,3 +663,33 @@ made after the consent is a new preview and a new ask.
 | each doc update, in its section | **any code** |
 | the reconcile phase, and its *Phase N planned* entry | **a decision rewritten to match the code** — a contradiction is a task |
 | the refresh's own entry | **an open task's line** — that is `/kf:amend`'s, through its own preview and consent |
+
+---
+
+## 9. Restructure — what the plan set does not yet hold in its shape
+
+**`/kf:bootstrap --restructure [<target>]` brings into a plan set what it does not yet hold in its
+shape:** a target the person names — a directory, files, or a numbered file of the set — or the
+layout this version installs (§2, *What bootstrap writes*), where `00` declares an older one. It is
+the second exception to bootstrap's stop on a plan set found, and like the refresh it runs only
+when the person asks, on exactly one plan set, with none of the spine. **Called bare, it asks what
+to restructure and never acts unasked.**
+
+**It is adoption's gather, for a project that already has a plan.** §6 takes a project's documents
+in once, before the plan exists; a document written beside the plan afterwards has no other route.
+Its content is mined as §6 mines it, and each finding is one of §8's three rows. With no plan set
+there is nothing to restructure: plain `/kf:bootstrap` takes the documents in.
+
+**The rest of the procedure is `references/restructure.md`'s, and none of it is restated here:** the
+question and its scan, the layouts, what happens to an original, the snapshot and its restore list,
+the apply order, and what a run that never finished leaves behind. What belongs here is which of
+the three modes that catch a plan set up is which:
+
+| Mode | Brings the plan set up to | Consent names |
+|---|---|---|
+| `/kf:bootstrap --refresh` (§8) | the code — commits that cite no task | the last commit read |
+| `/kf:amend --rebaseline <spec>` (`references/amend.md` §7) | a new version of the spec it was written against | the `A-#` |
+| `/kf:bootstrap --restructure` | its own shape — documents written outside it, or a newer layout | the target, or the layout |
+
+> **Only the last changes the plan set's shape, and it never changes what an open task means.** A
+> task the target makes wrong is `/kf:amend`'s, named in the preview and left as it stands.

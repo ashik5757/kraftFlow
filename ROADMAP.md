@@ -37,6 +37,8 @@ leaves once that work is merged. An open issue not listed here has not been plan
 - **Local checks leave the tracker** — a task changes what the repository holds.
 - **The lab** — `/kf:lab`, a local replica of a server or a dev lab, docker first, its records in
   `_lab/` and never cited by the plan.
+- **`bootstrap --restructure`** — what a plan set does not yet hold in its shape brought into it,
+  a target the person names or the current layout, on a typed consent, closed history never moved.
 
 An item marked *unplanned* has its condition written when work on it is planned.
 

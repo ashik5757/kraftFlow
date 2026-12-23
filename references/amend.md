@@ -1,7 +1,7 @@
 # Amend
 
 > **What this file is.** How a change gets blended into a tracker that is already half built —
-> the four routes in, the seam that keeps them apart, what may be done to a task in each box
+> the five routes in, the seam that keeps them apart, what may be done to a task in each box
 > state, and the five-step procedure with its mandatory preview. Load it whenever a change
 > touches work that already exists.
 >
@@ -27,7 +27,7 @@ procedure and a preview that stops before writing anything.**
 
 ---
 
-## 2. Four routes in
+## 2. Five routes in
 
 | Route | Trigger | Who runs it | `A-#`? |
 |---|---|---|---|
@@ -35,6 +35,7 @@ procedure and a preview that stops before writing anything.**
 | **Amendment** — existing tasks touched, no new design doc | a meeting, a decision taken, a defect found | `amend` | yes |
 | **Re-plan** — a new design doc **and** existing tasks touched | a pivot; a design doc's second revision | `plan` designs, then **hands to** `amend` | yes — **one `A-#` covers the whole blend** |
 | **Re-baseline** — the upstream spec itself changed | a new version of the document the plan was written against | `amend --rebaseline` | yes |
+| **Restructure** — the plan set's own shape changed | a layout newer than the one `00` declares, or documents written outside the plan | `bootstrap --restructure`, on its own preview and consent (`references/restructure.md`) | **only where it moves a task out of the tracker** — one `A-#`, however many move. An open task its target makes wrong comes here, as an amendment |
 
 ### The seam rule
 
@@ -147,7 +148,7 @@ An amendment is applied in one of two shapes, and **both are specified, because 
 | Shape | Written as |
 |---|---|
 | **An entry of its own** | `### <YYYY-MM-DD> — **A-<n> applied**: <the headline>` |
-| **A bullet inside the entry of the chunk that applied it** | `- **A-<n> applied:** <what moved>` |
+| **A bullet inside the entry of the chunk that applied it** — or of the restructure | `- **A-<n> applied:** <what moved>` |
 
 Either way the burn-up's scope line steps at that entry, by the ids in the record's blend table
 (§6; `references/tracker.md` §7). So **`lint` checks the three things a machine can be sure of:

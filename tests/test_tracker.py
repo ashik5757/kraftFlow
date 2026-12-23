@@ -91,6 +91,29 @@ class TestDeclaration(unittest.TestCase):
         self.assertEqual(d["questions"]["default"], "*")
         self.assertEqual(d["scopes"], ["v1", "v2"])
 
+    def test_the_layout_line_changes_nothing_else_the_block_says(self):
+        """`layout:` is the plan set's shape and no mark, so every key this
+        reader returns is the one it returned without the line - wherever at
+        the top level it stands, and whatever the theme and its overrides."""
+        overridden = EMOJI_README.replace("  questions:",
+                                          '  states:\n    done:       "[x]"\n  questions:')
+        for readme in (ASCII_README, EMOJI_README, overridden):
+            alone = tracker.parse_declaration(readme)
+            for with_line in (readme.replace("glyphs:\n", "layout: 1.2\nglyphs:\n"),
+                              readme.replace("v2]\n", "v2]\nlayout: 1.2   # the shape\n")):
+                with self.subTest(readme=with_line):
+                    self.assertIn("layout: 1.2", with_line)
+                    self.assertEqual(tracker.parse_declaration(with_line), alone)
+
+    def test_a_change_of_theme_leaves_the_layout_line_as_it_was(self):
+        line = "layout: 1.2   # the shape\n"
+        readme = ASCII_README.replace("v2]\n", "v2]\n" + line)
+        new, _, _ = tracker.retheme("# 10\n", readme, "emoji")
+        self.assertIn("theme: emoji", new)
+        self.assertIn("v2]\n" + line, new)
+        self.assertEqual(new.replace(line, ""),
+                         tracker.retheme("# 10\n", ASCII_README, "emoji")[0])
+
 
 class TestParsing(unittest.TestCase):
     def test_annotations_are_a_list_not_fixed_fields(self):
@@ -673,6 +696,23 @@ class TestChangelogAndChart(unittest.TestCase):
                   if line.rstrip().endswith("Phase 2 planned")]
         self.assertEqual(len(marked), 1)
         self.assertEqual(marked[0].split()[:4], ["2026-01-10", "2", "2", "4"])
+
+    def test_a_restructured_target_beside_its_planned_phase_steps_the_scope_once(self):
+        """A target's open work becomes a phase with a *Phase N planned* entry,
+        and the run's own entry, its last write, sits above it. `lint` passes
+        both, and the scope steps at the planned one alone - whatever the
+        target's path holds, a task id or a version among it."""
+        for target in ("notes/roadmap.md", "docs/2.1-plan.md", "docs/09-OPEN-QUESTIONS.md"):
+            with self.subTest(target=target):
+                text = PLANNED.replace(PLAN_ENTRY, "### 2026-01-10 — **Restructured** `%s`: its "
+                                       "open work is phase 2\n\n%s" % (target, PLAN_ENTRY))
+                self.assertIn("**Restructured** `%s`" % target, text)
+                self.assertEqual([str(f) for f in tracker.lint(text, ASCII_README)
+                                  if f.severity == "error"], [])
+                rows = amended_rows(text)
+                self.assertEqual([r["planned"] for r in rows], [[], [], ["2"], []])
+                self.assertEqual([r["scope"] for r in rows], [2, 2, 4, 5])
+                self.assertEqual(rows, amended_rows(PLANNED))
 
     def test_an_entry_that_plans_a_phase_and_applies_or_closes_is_one_point(self):
         """One entry, one point, one step: the phase and the amendment applied

@@ -2,7 +2,7 @@
 name: bootstrap
 description: Install the kraftFlow plan set into a project — the numbered docs/ set, CLAUDE.md and the permission deny list — from a spec, from an existing prototype, from nothing but a conversation, or from a system already deployed and running. Runs the vocabulary lock, the scope-boundary question, the reader-role table, the run path and the guardrails interview, then emits a phase 0 that is startable the same day.
 when_to_use: Use when the user asks to set up, install, adopt or bootstrap kraftFlow in a project, or asks for a plan set, a numbered docs set or a dependency-mapped tracker to be created. Also when they describe having a spec, a half-built prototype, a live product already serving users, or only an idea, and want it turned into a buildable plan.
-argument-hint: "[--refresh]"
+argument-hint: "[--refresh | --restructure [<target>]]"
 disable-model-invocation: true
 ---
 
@@ -16,7 +16,8 @@ disable-model-invocation: true
 
 | Check | If so |
 |---|---|
-| **A plan set is found** — `docs/` or any top-level directory holding `10-PROGRESS-TRACKER.md` | **Stop, naming every one found.** This project is already bootstrapped. Adding a phase is `/kf:plan`; changing live tasks is `/kf:amend`. **The one exception is `--refresh`, and only when the person asks** — the plan catching up with commits that cite no task, on the one plan set found (with none, there is nothing to refresh); none of the spine runs. Run `python "${CLAUDE_PLUGIN_ROOT}/scripts/tracker.py" unplanned` — a non-zero exit is said, and ends it — then rerun the inventory over those commits' changes alone. **One preview, a row per doc section or module touched, listing its commits:** what only adds to the plan is a doc update; what contradicts it — a decision, a module's owner, the target shape — is a reconcile task, the tasks a new phase; an open task made wrong goes to `/kf:amend`, never patched. **Nothing is written before a typed consent naming the last commit read** — *I consent to the refresh through `<sha>`* (`${CLAUDE_PLUGIN_ROOT}/references/bootstrap.md` §8). |
+| **A plan set is found** — `docs/` or any top-level directory holding `10-PROGRESS-TRACKER.md` | **Stop, naming every one found.** This project is already bootstrapped. Adding a phase is `/kf:plan`; changing live tasks is `/kf:amend`. **Two exceptions, each only when the person asks and on the one plan set found, with none of the spine: `--restructure`, the next row, and `--refresh`** — the plan catching up with commits that cite no task (with no plan set, there is nothing to refresh). For a refresh, run `python "${CLAUDE_PLUGIN_ROOT}/scripts/tracker.py" unplanned` — a non-zero exit is said, and ends it — then rerun the inventory over those commits' changes alone. **One preview, a row per doc section or module touched, listing its commits:** what only adds to the plan is a doc update; what contradicts it — a decision, a module's owner, the target shape — is a reconcile task, the tasks a new phase; an open task made wrong goes to `/kf:amend`, never patched. **Nothing is written before a typed consent naming the last commit read** — *I consent to the refresh through `<sha>`* (`${CLAUDE_PLUGIN_ROOT}/references/bootstrap.md` §8). |
+| **`--restructure` is asked for** — what the plan set does not yet hold in its shape, brought in | **Follow `${CLAUDE_PLUGIN_ROOT}/references/restructure.md`, which is the procedure.** **Bare, ask what to restructure and never act unasked:** the layout upgrade first, as ⭐, only where `00` declares an older layout — no `layout:` line is `1.0`; then each document the scan finds, saying what it left out; then a target, a free answer. **Stop and write nothing** with no plan set (plain `/kf:bootstrap` already takes a project's documents in) or two, on a layout newer than the newest known (update the plugin), on a value naming no layout (name the line), on a snapshot no run finished (hand over its `RESTORE.md`), and on the `CLAUDE.md` holding the plan's rules as the target (`/kf:rules`). **The upgrade:** a correction pass over the open tasks, each a local check or a task; a closed one never moves. **A target:** its content mined as at adoption, an open task it makes wrong handed to `/kf:amend`, a numbered file reshaped with every anchor still resolving, each original handled by where it sits. **One per run, one preview, then a typed consent** — *I consent to the restructure to layout `1.2`*, ending *as A-<n>* where a task moves, or *I consent to the restructure of `<target>`* — the snapshot first and the finish last. |
 | **`docs/` holds anything but dot-files and `_lab/`** — absent, or holding only a `.gitkeep`, an operating-system file or the lab's records, `_lab/`, it is used without asking | **Not a stop — ask where the plan set goes, before the interview and before any write:** ⭐ a new directory, offered as `docs-kf/` then `dev-docs/`, or a name of the person's own; or the same `docs/`, beside what is there. **Only free names are offered:** one already holding anything but dot-files is left out and the next moves up to ⭐; with both taken, the ⭐ is the first free of `docs-kf-2/`, `docs-kf-3/`, …, beside the same `docs/`. **On the same `docs/`, check every name the set could write at once** — `NN-*.md` for `00`–`15`, `plans/`, `flows/`, `_prior/`, `_reference/` — and on a clash name each taken one and put the question back, the new directory still offered. **`_lab/` is the set's own name, never a clash**, and stays where it is. **A new directory must be new:** a name the person types that already holds anything but dot-files is refused, named, and another name asked. Nothing is overwritten, on either answer (`${CLAUDE_PLUGIN_ROOT}/references/bootstrap.md` §2). |
 | **The system is deployed, with users or real data** | **That is Path D — say so and switch to it.** Never approximate it with Path B, which assumes no users and no real data: that assumption is what authorises destructive work. |
 | **A prior `CLAUDE.md`, `AGENTS.md` or `.cursorrules` exists** | Ask whether to absorb it into the `R-#` set or replace it — never copy it into `_prior/`. **Never leave two rule files side by side** — that is the exact state the guardrails interview exists to prevent. |
@@ -38,14 +39,15 @@ one, and what phase 0 contains — and picking wrong produces a plan that descri
 > its phase 0 is a map rather than a skeleton. Read `${CLAUDE_PLUGIN_ROOT}/references/bootstrap.md`
 > §6 **before** running any of the nine steps against a live system.
 
-> **On Paths B and D, copy in what the project already has, never move it** — plan-like
-> documents in its own `docs/`, top-level markdown but `README`, `LICENSE`, `CHANGELOG` and
-> `CONTRIBUTING`, and other tools' folders: `_reference/` if still in force, `_prior/` if
-> superseded or unclear, a documentation site left in place. One correction pass, nothing copied
-> before the reply, an `INDEX.md` in each; **the plan follows the copy**, and a new original is
-> `/kf:amend --rebaseline <spec>`. **Then ask what the first tracker covers** — ⭐ the next work
-> and the parts it touches, the whole system, or one area; the rest stays inventoried, its rows
-> saying it waits, with no tasks (`${CLAUDE_PLUGIN_ROOT}/references/bootstrap.md` §6).
+> **On Paths B and D, copy in what the project already has, never move it** — plan-like documents in
+> its own `docs/`, top-level markdown and other tools' folders: `_reference/` if still in force,
+> `_prior/` if superseded or unclear, a documentation site left in place. **Never the front-page
+> files** — `README`, `LICENSE`, `CHANGELOG`, `CONTRIBUTING`, `SECURITY`, `CODE_OF_CONDUCT`,
+> `SUPPORT`, `GOVERNANCE`, `CHANGES`, `HISTORY`, `NEWS`, `AUTHORS`, `CONTRIBUTORS`, `NOTICE`, in any
+> case. One correction pass, nothing copied before the reply, an `INDEX.md` in each; **the plan
+> follows the copy**; a new original is `/kf:amend --rebaseline <spec>`. **Then ask what the first
+> tracker covers** — ⭐ the next work and the parts it touches, the whole system, or one area; the
+> rest is inventoried and waits, with no tasks (`${CLAUDE_PLUGIN_ROOT}/references/bootstrap.md` §6).
 
 > **On Path D, phase 0 is the map, then the system-wide findings, whatever the focus** — a task
 > to reconcile each drifted environment, to build each gate `— n/a: not built`, to carry each
@@ -83,7 +85,7 @@ Each step feeds the next. Skipping one makes a later one guesswork.
 
 | Write | Never write |
 |---|---|
-| the derived set in `docs/` — wherever the plan set lives — from `${CLAUDE_PLUGIN_ROOT}/templates/docs/` | **any code, ever** |
+| the derived set in `docs/` — wherever the plan set lives — from `${CLAUDE_PLUGIN_ROOT}/templates/docs/`, `00`'s `layout:` line as the template has it | **any code, ever** |
 | `CLAUDE.md` from `${CLAUDE_PLUGIN_ROOT}/templates/CLAUDE.md`, its opening sentence and every link into the plan set naming the directory chosen — **a hint every session reads, never the authority**: the set is still found by search | tests |
 | `.claude/settings.json` from the template for the chosen git rung — `${CLAUDE_PLUGIN_ROOT}/templates/claude-settings.json` for `none`, else `claude-settings-<rung>.json` beside it | configuration beyond those three |
 

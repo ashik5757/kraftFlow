@@ -31,7 +31,7 @@ finish. Every question is put as `${CLAUDE_PLUGIN_ROOT}/references/asking.md` sa
 | `/kf:lab <lab>` | **builds the lab where none stands**, from the run's first step; where it stands, brings it up and reports its state |
 | `/kf:lab <lab> stop` | stops it — free, and nothing is removed |
 | `/kf:lab <lab> teardown` | asks its typed consent, naming the lab and each act that removes, then removes only what was named |
-| `/kf:lab <lab> check <what>` | runs the check on that lab and records it in `STATE.md`, dated — a local check, never a task |
+| `/kf:lab <lab> check <what>` | runs the check on that lab and records it in `STATE.md`, dated — a local check, never a task. **One already there reading *not yet run*, moved out of the tracker, is filled in and re-dated**, never added twice |
 
 **A fix is asked for in words, on any call** — and reaches the project as a task this skill
 proposes, never as a merge.

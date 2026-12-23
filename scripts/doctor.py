@@ -11,11 +11,13 @@ an area claiming `planned` with nothing that checked it, a reader-role that
 breaks its own six-field format, a machine path in anything the repository
 would publish, a goal's flow file whose generated block is stale or whose
 flows cannot reach the goal, a project's CLAUDE.md whose opening sentence names
-a plan directory other than the one read, a CI workflow `tracker.py pipeline`
-printed whose gate commands or push filter no longer match the plan's - and, where `--root` has a history of its own, done tasks
-against the commits that cite them and each environment's commit against the
-default branch. What those two establish without being a defect is one `info`
-line above the summary, which stays the last line.
+a plan directory other than the one read, a layout in `00` that is not the
+newest one known, a CI workflow `tracker.py pipeline` printed whose gate
+commands or push filter no longer match the plan's - and, where `--root` has a
+history of its own, done tasks against the commits that cite them and each
+environment's commit against the default branch. What those two establish
+without being a defect is one `info` line above the summary, which stays the
+last line.
 
 Python 3 standard library only. Reads; never writes.
 
@@ -2102,10 +2104,67 @@ def check_workflow(files, root):
     return out
 
 
+# --------------------------------------------------------------------------
+# The layout `00` declares.
+#
+# A layout is the shape a whole plan set is written in - what a task may be,
+# what sits beside the numbered files - numbered by the kraftFlow release that
+# defined it. `00`'s declaration block carries it as a top-level key beside
+# `glyphs:`, because no shape on disk says it: a set with nothing to move looks
+# the same under two layouts. **A set with no such line was written before
+# there was one, and reads as the oldest.** Older and newer both warn, since
+# either set is still valid and a pipeline cannot say when to move it; a value
+# naming no layout is an error, because nothing can be read from it. The block
+# is found with tracker.py's own pattern: one block, one way to find it.
+
+README_FILE = "00-README.md"
+LAYOUTS = ("1.0", "1.2")                 # every layout known, oldest first
+LAYOUT_LINE = re.compile(r"^layout:(.*)$", re.M)
+LAYOUT_NUMBER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)$")
+
+
+def declared_layout(readme_text):
+    """The layout `00`'s declaration block names, as written - its comment and
+    quotes dropped - or None where the block, or the line in it, is absent. The
+    last line wins where there are two, as it does for every other key."""
+    import tracker                                           # at call time - see above
+    block = tracker._YAML_FENCE.search(readme_text or "")
+    lines = LAYOUT_LINE.findall(block.group(1)) if block else []
+    if not lines:
+        return None
+    return lines[-1].split("#")[0].strip().strip('"').strip("'")
+
+
+def check_layout(files):
+    """Warn where the plan set's layout is older or newer than the newest one
+    known; error where `00` declares a value that names no layout."""
+    value, newest = declared_layout(files.get(README_FILE, "")), LAYOUTS[-1]
+    layout = LAYOUTS[0] if value is None else value
+    if layout == newest:
+        return []
+    if layout in LAYOUTS:
+        says = ("declares no layout, so the plan set reads as %s" % layout
+                if value is None else "declares layout %s" % layout)
+        return [Finding("warn", "layout", README_FILE,
+                        "%s, older than %s, the newest known — /kf:bootstrap "
+                        "--restructure brings it up to date, and writes nothing "
+                        "before a typed consent" % (says, newest))]
+    number = LAYOUT_NUMBER.match(layout)
+    if number and (tuple(int(n) for n in number.groups())
+                   > tuple(int(n) for n in newest.split("."))):
+        return [Finding("warn", "layout", README_FILE,
+                        "declares layout %s, newer than %s, the newest known — a "
+                        "newer kraftFlow wrote this plan set; update the plugin "
+                        "before changing it" % (layout, newest))]
+    return [Finding("error", "layout", README_FILE,
+                    "declares layout '%s', which names no layout — the layouts are "
+                    "%s; correct the line" % (layout, " and ".join(LAYOUTS)))]
+
+
 CHECKS = ("anchors", "forbidden-source", "forbidden-read", "registers",
           "stale-rationale", "authority-unverified", "deferral-tags", "orphans",
           "vocabulary", "roles", "absolute-path", "commits", "drift", "flows",
-          "plan-hint", "workflow")
+          "plan-hint", "layout", "workflow")
 
 
 def run(docs, root, notes=None):
@@ -2129,6 +2188,7 @@ def run(docs, root, notes=None):
     findings += check_roles(files)
     findings += check_flows(files)
     findings += check_plan_hint(docs, root)
+    findings += check_layout(files)
     findings += check_workflow(files, root)
     order = {"error": 0, "warn": 1}
     findings.sort(key=lambda f: (order[f.severity], f.check, f.where or ""))
