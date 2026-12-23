@@ -72,6 +72,15 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `SECURITY` and `CODE_OF_CONDUCT`, the changelog's other names, and the credits files now stay
   where they are too, read for content and never copied.
 
+### Fixed
+
+- **A chunk prompt no longer drops a task's amendments.** `tracker.py chunk` printed each task
+  under *The tasks, as written* without the note where an amendment is recorded, so an amended
+  task read as it stood before the change, with nothing to say so, and work done from the prompt
+  alone built the old version. Each task's lines are now printed exactly as the tracker has them.
+  If you ran an amended task from a prompt that 1.1.0 or earlier generated, check what it built
+  against its line in the tracker.
+
 ## [1.1.0] - 2026-12-13
 
 ### Added

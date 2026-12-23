@@ -1154,6 +1154,89 @@ class TestWave(unittest.TestCase):
         self.assertTrue(set(tracker.startable(tasks)) <= set(listed))
 
 
+class TestChunkPrompt(unittest.TestCase):
+    """The prompt hands a worker the task's own lines, under a heading that says
+    *as written*. A line rebuilt from what was parsed lost the note block, so an
+    amended task read as it stood before its amendment - and nothing raised."""
+
+    MARK = ("**Amended [A-1](#a-1):** + the refund's reason is stored, and shown on the "
+            "receipt; \u2212 the e-mail.")
+
+    def plan(self, *lines):
+        """A plan directory holding these task lines."""
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        for name, body in (("00-README.md", ASCII_README),
+                           ("10-PROGRESS-TRACKER.md", tracker_text(*lines))):
+            with open(os.path.join(folder, name), "w", encoding="utf-8") as fh:
+                fh.write(body)
+        return folder
+
+    def prompt(self, docs, *ids):
+        proc = subprocess.run([sys.executable, SCRIPT, "--docs", docs, "chunk"] + list(ids),
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              encoding="utf-8")
+        self.assertEqual(proc.stderr, "")
+        return proc.stdout
+
+    def as_written(self, prompt):
+        """The lines the prompt prints as the tasks'."""
+        return prompt.split("## The tasks, as written\n\n", 1)[1].split(
+            "\n\n**Deps check.**", 1)[0].split("\n")
+
+    def assertPrintedAsWritten(self, *lines):
+        ids = [line.split("**")[1] for line in lines if line.startswith("- [")]
+        self.assertEqual(self.as_written(self.prompt(self.plan(*lines), *ids)), list(lines))
+
+    def test_an_amended_tasks_mark_is_in_its_prompt_word_for_word(self):
+        lines = ["- [ ] **1.1** the refund endpoint. _(%s)_" % self.MARK,
+                 "  - **Deps:** \u2014 \u00b7 **Read:** [05](05.md#refunds) (the envelope)"]
+        self.assertIn(self.MARK, self.prompt(self.plan(*lines), "1.1"))
+        self.assertPrintedAsWritten(*lines)
+
+    def test_a_line_holding_two_note_blocks_is_printed_whole(self):
+        """The parser reads the second block's mark as the tail of the first's,
+        so a prompt built from the marks it found would still lose one."""
+        self.assertPrintedAsWritten(
+            "- [ ] **1.1** the refund endpoint. _(%s)_ _(**Amended [A-2](#a-2):** + deps on "
+            "1.2.)_" % self.MARK,
+            "  - **Deps:** \u2014 \u00b7 **Read:** [05](05.md#refunds) (the envelope)")
+
+    def test_an_annotation_line_keeps_the_order_it_was_written_in(self):
+        self.assertPrintedAsWritten(
+            "- [ ] **1.1** the refund endpoint.",
+            "  - **Deps:** \u2014 \u00b7 **Read:** [05](05.md#refunds) (the envelope) \u00b7 "
+            "**Gates:** +unit \u00b7 **Blast:** refunds \u00b7 **Rollback:** the flag")
+
+    def test_a_task_with_no_annotation_line_prints_its_own_line_alone(self):
+        """`lint` fails such a line; the prompt neither invents an empty
+        annotation for it nor takes the line that follows for one."""
+        self.assertPrintedAsWritten(
+            "- [ ] **1.1** the refund endpoint.",
+            "- [ ] **1.2** the receipt.", "  - **Deps:** 1.1")
+
+    def assertEveryTaskAsItsFileHasIt(self, docs):
+        text = tracker.read(os.path.join(docs, "10-PROGRESS-TRACKER.md"))
+        decl = tracker.parse_declaration(tracker.read(os.path.join(docs, "00-README.md")))
+        tasks, problems = tracker.parse_tasks(text, decl)
+        self.assertEqual(problems, [])
+        self.assertTrue([t for t in tasks if t.amendments])
+        lines, expected = text.split("\n"), []
+        for t in tasks:
+            expected += lines[t.line_no - 1:t.line_no + 1]
+        printed = self.as_written(self.prompt(docs, *[t.id for t in tasks]))
+        self.assertEqual(len(printed), len(expected))
+        self.assertEqual([want[:60] for got, want in zip(printed, expected) if got != want], [])
+
+    def test_every_task_of_the_worked_example_is_printed_as_its_file_has_it(self):
+        self.assertEveryTaskAsItsFileHasIt(EXAMPLE_PLAN_SET)
+
+    def test_every_task_of_this_repository_is_printed_as_its_file_has_it(self):
+        if not os.path.isdir(PLAN_SET):
+            self.skipTest(NO_PLAN_SET)
+        self.assertEveryTaskAsItsFileHasIt(PLAN_SET)
+
+
 class TestThemeConversion(unittest.TestCase):
     """The one writing path in the toolchain: it re-renders, and invents nothing."""
 

@@ -12,8 +12,10 @@ Implement tasks **<IDS>** from `docs/10-PROGRESS-TRACKER.md`.
 
 ## The tasks, as written
 
-<!-- Copy each task line verbatim, box and all. Verbatim matters: a paraphrased task is a
-     second, slightly different specification, and the tracker is the one that wins. -->
+<!-- Copy each task line verbatim, box and all - its note block too: an amendment mark sits
+     there, and a line copied without it is the task as it stood before the amendment. Verbatim
+     matters: a paraphrased task is a second, slightly different specification, and the tracker
+     is the one that wins. -->
 
 - [ ] **<id>** <title, exactly as it appears in the tracker>
   - **Deps:** <ids> · **Read:** <as written>
