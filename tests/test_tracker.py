@@ -91,6 +91,29 @@ class TestDeclaration(unittest.TestCase):
         self.assertEqual(d["questions"]["default"], "*")
         self.assertEqual(d["scopes"], ["v1", "v2"])
 
+    def test_the_layout_line_changes_nothing_else_the_block_says(self):
+        """`layout:` is the plan set's shape and no mark, so every key this
+        reader returns is the one it returned without the line - wherever at
+        the top level it stands, and whatever the theme and its overrides."""
+        overridden = EMOJI_README.replace("  questions:",
+                                          '  states:\n    done:       "[x]"\n  questions:')
+        for readme in (ASCII_README, EMOJI_README, overridden):
+            alone = tracker.parse_declaration(readme)
+            for with_line in (readme.replace("glyphs:\n", "layout: 1.2\nglyphs:\n"),
+                              readme.replace("v2]\n", "v2]\nlayout: 1.2   # the shape\n")):
+                with self.subTest(readme=with_line):
+                    self.assertIn("layout: 1.2", with_line)
+                    self.assertEqual(tracker.parse_declaration(with_line), alone)
+
+    def test_a_change_of_theme_leaves_the_layout_line_as_it_was(self):
+        line = "layout: 1.2   # the shape\n"
+        readme = ASCII_README.replace("v2]\n", "v2]\n" + line)
+        new, _, _ = tracker.retheme("# 10\n", readme, "emoji")
+        self.assertIn("theme: emoji", new)
+        self.assertIn("v2]\n" + line, new)
+        self.assertEqual(new.replace(line, ""),
+                         tracker.retheme("# 10\n", ASCII_README, "emoji")[0])
+
 
 class TestParsing(unittest.TestCase):
     def test_annotations_are_a_list_not_fixed_fields(self):
@@ -674,6 +697,23 @@ class TestChangelogAndChart(unittest.TestCase):
         self.assertEqual(len(marked), 1)
         self.assertEqual(marked[0].split()[:4], ["2026-01-10", "2", "2", "4"])
 
+    def test_a_restructured_target_beside_its_planned_phase_steps_the_scope_once(self):
+        """A target's open work becomes a phase with a *Phase N planned* entry,
+        and the run's own entry, its last write, sits above it. `lint` passes
+        both, and the scope steps at the planned one alone - whatever the
+        target's path holds, a task id or a version among it."""
+        for target in ("notes/roadmap.md", "docs/2.1-plan.md", "docs/09-OPEN-QUESTIONS.md"):
+            with self.subTest(target=target):
+                text = PLANNED.replace(PLAN_ENTRY, "### 2026-01-10 — **Restructured** `%s`: its "
+                                       "open work is phase 2\n\n%s" % (target, PLAN_ENTRY))
+                self.assertIn("**Restructured** `%s`" % target, text)
+                self.assertEqual([str(f) for f in tracker.lint(text, ASCII_README)
+                                  if f.severity == "error"], [])
+                rows = amended_rows(text)
+                self.assertEqual([r["planned"] for r in rows], [[], [], ["2"], []])
+                self.assertEqual([r["scope"] for r in rows], [2, 2, 4, 5])
+                self.assertEqual(rows, amended_rows(PLANNED))
+
     def test_an_entry_that_plans_a_phase_and_applies_or_closes_is_one_point(self):
         """One entry, one point, one step: the phase and the amendment applied
         inside the plan's entry land together; so do the phase and a task
@@ -1112,6 +1152,89 @@ class TestWave(unittest.TestCase):
         listed = [m for ch in got for m in ch.members]
         self.assertEqual(len(listed), len(set(listed)))
         self.assertTrue(set(tracker.startable(tasks)) <= set(listed))
+
+
+class TestChunkPrompt(unittest.TestCase):
+    """The prompt hands a worker the task's own lines, under a heading that says
+    *as written*. A line rebuilt from what was parsed lost the note block, so an
+    amended task read as it stood before its amendment - and nothing raised."""
+
+    MARK = ("**Amended [A-1](#a-1):** + the refund's reason is stored, and shown on the "
+            "receipt; \u2212 the e-mail.")
+
+    def plan(self, *lines):
+        """A plan directory holding these task lines."""
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        for name, body in (("00-README.md", ASCII_README),
+                           ("10-PROGRESS-TRACKER.md", tracker_text(*lines))):
+            with open(os.path.join(folder, name), "w", encoding="utf-8") as fh:
+                fh.write(body)
+        return folder
+
+    def prompt(self, docs, *ids):
+        proc = subprocess.run([sys.executable, SCRIPT, "--docs", docs, "chunk"] + list(ids),
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              encoding="utf-8")
+        self.assertEqual(proc.stderr, "")
+        return proc.stdout
+
+    def as_written(self, prompt):
+        """The lines the prompt prints as the tasks'."""
+        return prompt.split("## The tasks, as written\n\n", 1)[1].split(
+            "\n\n**Deps check.**", 1)[0].split("\n")
+
+    def assertPrintedAsWritten(self, *lines):
+        ids = [line.split("**")[1] for line in lines if line.startswith("- [")]
+        self.assertEqual(self.as_written(self.prompt(self.plan(*lines), *ids)), list(lines))
+
+    def test_an_amended_tasks_mark_is_in_its_prompt_word_for_word(self):
+        lines = ["- [ ] **1.1** the refund endpoint. _(%s)_" % self.MARK,
+                 "  - **Deps:** \u2014 \u00b7 **Read:** [05](05.md#refunds) (the envelope)"]
+        self.assertIn(self.MARK, self.prompt(self.plan(*lines), "1.1"))
+        self.assertPrintedAsWritten(*lines)
+
+    def test_a_line_holding_two_note_blocks_is_printed_whole(self):
+        """The parser reads the second block's mark as the tail of the first's,
+        so a prompt built from the marks it found would still lose one."""
+        self.assertPrintedAsWritten(
+            "- [ ] **1.1** the refund endpoint. _(%s)_ _(**Amended [A-2](#a-2):** + deps on "
+            "1.2.)_" % self.MARK,
+            "  - **Deps:** \u2014 \u00b7 **Read:** [05](05.md#refunds) (the envelope)")
+
+    def test_an_annotation_line_keeps_the_order_it_was_written_in(self):
+        self.assertPrintedAsWritten(
+            "- [ ] **1.1** the refund endpoint.",
+            "  - **Deps:** \u2014 \u00b7 **Read:** [05](05.md#refunds) (the envelope) \u00b7 "
+            "**Gates:** +unit \u00b7 **Blast:** refunds \u00b7 **Rollback:** the flag")
+
+    def test_a_task_with_no_annotation_line_prints_its_own_line_alone(self):
+        """`lint` fails such a line; the prompt neither invents an empty
+        annotation for it nor takes the line that follows for one."""
+        self.assertPrintedAsWritten(
+            "- [ ] **1.1** the refund endpoint.",
+            "- [ ] **1.2** the receipt.", "  - **Deps:** 1.1")
+
+    def assertEveryTaskAsItsFileHasIt(self, docs):
+        text = tracker.read(os.path.join(docs, "10-PROGRESS-TRACKER.md"))
+        decl = tracker.parse_declaration(tracker.read(os.path.join(docs, "00-README.md")))
+        tasks, problems = tracker.parse_tasks(text, decl)
+        self.assertEqual(problems, [])
+        self.assertTrue([t for t in tasks if t.amendments])
+        lines, expected = text.split("\n"), []
+        for t in tasks:
+            expected += lines[t.line_no - 1:t.line_no + 1]
+        printed = self.as_written(self.prompt(docs, *[t.id for t in tasks]))
+        self.assertEqual(len(printed), len(expected))
+        self.assertEqual([want[:60] for got, want in zip(printed, expected) if got != want], [])
+
+    def test_every_task_of_the_worked_example_is_printed_as_its_file_has_it(self):
+        self.assertEveryTaskAsItsFileHasIt(EXAMPLE_PLAN_SET)
+
+    def test_every_task_of_this_repository_is_printed_as_its_file_has_it(self):
+        if not os.path.isdir(PLAN_SET):
+            self.skipTest(NO_PLAN_SET)
+        self.assertEveryTaskAsItsFileHasIt(PLAN_SET)
 
 
 class TestThemeConversion(unittest.TestCase):

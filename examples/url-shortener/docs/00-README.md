@@ -48,6 +48,7 @@ glyphs:
     confirm:    "⏳"
     resolved:   "✅"
   scopes: [v1]
+layout: 1.2             # the shape this plan set is written in — doctor reads it
 ```
 
 | State | Glyph | Means |
@@ -98,7 +99,8 @@ was dismissed or forgotten.
 `08`, `09` and `12` are folded into `10` by choice — [D-3](10-PROGRESS-TRACKER.md#decision-register)
 says why — and `13` is never folded. Creating a file when its trigger fires is ordinary work
 under a task; **moving anything that already has an anchor — unfolding a register, or lifting the
-role table into `14` — is an amendment.**
+role table into `14` — is an amendment.** One exception: a section `/kf:bootstrap --restructure`
+moves out of a numbered file it reshapes, whose old address that file still forwards.
 
 ---
 

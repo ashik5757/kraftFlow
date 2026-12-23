@@ -32,6 +32,33 @@ After the work, the as-built note is appended in italic-parens and the box flips
   - **Deps:** 3.1 · **Read:** [05](05-PUBLIC-SURFACE.md#billing) (the refund envelope)
 ```
 
+### What a task is not
+
+**A task changes what the repository holds** — code, configuration, tests, docs, the plan, a
+release. **A check run on one machine is not a task**, however much it feels like work: a stack
+started on a laptop, a flow clicked through, a smoke run.
+
+| A check run on one machine | Is | Its record |
+|---|---|---|
+| **that decides a box** | **a gate of that box** — `runs: user` where a person runs it (`references/validation.md` §2) | the box's as-built note |
+| **that decides nothing** | **a local check** | the lab's records, with its date — `_lab/` beside the plan set (`references/doc-set.md` §1) |
+
+**A task that mixes the two stays a task, and its check is its gate.**
+
+> **A local check written as a task is a box no commit can close.** *Check the stack starts on my
+> laptop* is closed by a state of one machine: its evidence cannot be committed, its gate is the
+> person's word, and **it counts in the burn-up's scope and blocks every task whose `Deps:` names
+> it** — the plan reports progress, or a stall, on something that is not the product. The line is
+> well-formed and `lint` passes it, so nothing raises.
+
+**Which lines are local checks is intent, and intent is not a lint — deliberately.** Like
+`Blast:` (§9), a check that guessed would miss them or flag every task whose title says *check*,
+until somebody turned it off. **The rule is caught by the author of a new line**, with this
+section in front of them. A tracker that already holds such lines stays valid — `lint` fails none
+— and **a closed line keeps its place**: a done box is a claim with its evidence, and it is never
+edited (§2). The open ones leave through `/kf:bootstrap --restructure`, on the person's consent
+(`references/restructure.md` §4).
+
 ### Formal grammar
 
 Two lines: a **task line**, then one indented **annotation line**. The annotation line is
@@ -484,6 +511,25 @@ from the changelog and stored nowhere else. The sha sits in backticks right afte
 nothing else in the heading names a commit. A refresh whose reconcile tasks form a new phase
 writes that phase's *Phase N planned* entry beside this one; a refresh that found nothing writes
 neither.
+
+A restructure — `/kf:bootstrap --restructure`, the plan set brought into a newer layout, or
+documents written outside the plan brought into it — gets an entry of its own, headed one of two
+ways:
+
+```markdown
+### <YYYY-MM-DD> — **Restructured** to layout `<x>`: <the headline>
+### <YYYY-MM-DD> — **Restructured** `<target>`: <the headline>
+```
+
+**Either one's body names the snapshot directory the run took**, as a path and never a link.
+
+- **To a layout**, it carries a bullet opening `- **A-<n> applied:**` where the run moved a task out
+  of the tracker, which is what steps the scope line (§7). The heading is not what says the run
+  finished: the layout line in `00` is written after it, and is (`references/restructure.md` §4).
+- **Of a target, the entry is the finish.** It is the run's last write, and the next run reads it:
+  a target's snapshot that no entry names is one whose run never ended (`references/restructure.md`
+  §5). Where the target held open work, the new phase's *Phase N planned* entry stands beside it,
+  and **the scope line steps there, once** — this heading steps nothing.
 
 ---
 

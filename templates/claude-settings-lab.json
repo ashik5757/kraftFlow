@@ -1,0 +1,22 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(git push * lab/*)",
+      "Bash(git push *:lab/*)",
+      "Bash(git push *heads/lab/*)",
+      "PowerShell(git push * lab/*)",
+      "PowerShell(git push *:lab/*)",
+      "PowerShell(git push *heads/lab/*)",
+      "Read(//<lab-root>/**/.env)",
+      "Read(//<lab-root>/**/.env.*)",
+      "Read(//<lab-root>/**/*.pem)",
+      "Read(//<lab-root>/**/*.key)",
+      "Read(//<lab-root>/**/id_rsa*)",
+      "Edit(//<lab-root>/**/.env)",
+      "Edit(//<lab-root>/**/.env.*)",
+      "Edit(//<lab-root>/**/*.pem)",
+      "Edit(//<lab-root>/**/*.key)",
+      "Edit(//<lab-root>/**/id_rsa*)"
+    ]
+  }
+}

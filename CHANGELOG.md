@@ -12,6 +12,75 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **`/kf:lab`, a fifteenth skill, builds a running copy of the project on your machine.** Called
+  with a lab's name it builds that lab, or brings it up where it stands; `stop` stops it,
+  `teardown` asks you to type a consent naming the lab before anything is removed, and `check`
+  records a check run on it. Called bare, it lists the labs on record. It asks for the lab's
+  directory, its kind, its runtime and its data, records each lab beside the plan, and hands any
+  fix to the plan as a task it proposes — it never pushes, merges or writes the plan.
+- **How a lab is built, and where it is recorded.** A new reference sets out how a running copy
+  of a project is built on one machine — a replica of a named server, at the commit that server
+  runs, or a dev lab for work in progress — in a directory outside the repository that you name,
+  from a git worktree there. Docker comes first, then the project's own runtime in an isolated
+  environment, then your own steps. A server's data arrives only as a copy you supply, loaded on
+  a typed consent and never opened; a replica never connects to a live server, and its outbound
+  mail, payments and webhooks are caught or stubbed. Each lab has a Compose project name and
+  ports of its own, and nothing that removes runs without your consent. Its records — seven
+  files, every entry dated — sit in `_lab/` beside the plan, local to one clone, and the plan
+  never cites them.
+- **A lab's directory gets secret protections of its own.** The project's deny rules for
+  environment files and keys stop at the repository, so a lab's directory beside it was outside
+  them. `/kf:rules lab <directory>` adds the same rules for that directory, and a rule refusing
+  a push of a `lab/` branch, to your local settings file — never the shared one, which would
+  publish your machine's paths — and keeps that file out of git first.
+- **`/kf:bootstrap --restructure` brings an older plan set up to the current layout.** It reads
+  your open tasks and proposes which are checks run on one machine; those move to the lab's
+  records, and a closed task never moves. You see one preview, and nothing is written before you
+  type a consent naming the layout. Every plan file it changes is copied first, beside a list that
+  puts everything back, and a run that stops half-way is found by the next one, which hands you
+  that list rather than carrying on.
+- **`/kf:bootstrap --restructure <target>` brings documents written outside the plan into it.**
+  Name a directory, files, or one of the plan's own numbered files. What it finds becomes plan
+  sections, decisions and tasks of a new phase; what contradicts the plan becomes a task to settle
+  it, and an open task it makes wrong goes to `/kf:amend`. A numbered file is reshaped with every
+  old link still resolving. Each original is copied first; one that anything outside the plan
+  cites stays where it is, and so does a repository's own policy or front-page file. Called with
+  no target, it asks, offering what it found. Nothing is written before you type a consent naming
+  the target.
+
+### Changed
+
+- **A check run on one machine is no longer a task.** A task now changes what the repository
+  holds — code, configuration, tests, docs, the plan, a release. A check that decides a task's box
+  is that box's gate, run by a person where a person runs it; one that decides nothing is a local
+  check, kept with its date in the lab's records beside the plan, never a line in the tracker. A
+  tracker that already holds such lines stays valid.
+- **`doctor` keeps the plan and the lab's records apart.** A plan file that links into `_lab/`
+  is an error, and so is a task whose reading list names it, as one pointing into scratch or
+  superseded history is; nothing under `_lab/` is read as part of the plan, so a machine path or
+  a broken link there reports nothing. `/kf:bootstrap` treats a `docs/` that holds only the
+  lab's records as empty, and leaves them where they are.
+- **A plan set says which layout it is written in.** `00`'s declaration block gains one line,
+  `layout: 1.2`, numbered by the release that defined the layout. `/kf:bootstrap` writes it, and
+  `doctor` reads it: an older layout is a warning naming the command that brings the set up to
+  date, a newer one a warning that a newer kraftFlow wrote it, and a value naming no layout an
+  error. A plan set with no such line reads as `1.0` and stays valid.
+- **`/kf:bootstrap` no longer offers a repository's own policies as plan inputs.** It already left
+  `README`, `LICENSE`, `CHANGELOG` and `CONTRIBUTING` alone; the community files, such as
+  `SECURITY` and `CODE_OF_CONDUCT`, the changelog's other names, and the credits files now stay
+  where they are too, read for content and never copied.
+
+### Fixed
+
+- **A chunk prompt no longer drops a task's amendments.** `tracker.py chunk` printed each task
+  under *The tasks, as written* without the note where an amendment is recorded, so an amended
+  task read as it stood before the change, with nothing to say so, and work done from the prompt
+  alone built the old version. Each task's lines are now printed exactly as the tracker has them.
+  If you ran an amended task from a prompt that 1.1.0 or earlier generated, check what it built
+  against its line in the tracker.
+
 ## [1.1.0] - 2026-12-13
 
 ### Added

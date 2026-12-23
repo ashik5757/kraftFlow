@@ -200,6 +200,17 @@ class TestForbiddenSources(unittest.TestCase):
         fs = {"10.md": "read [old](docs/_prior/architecture.md)"}
         self.assertEqual(checks(doctor.check_temp_and_prior(fs)), ["forbidden-source"])
 
+    def test_a_link_into_the_labs_records(self):
+        """Local to one clone: it resolves where it was written and nowhere else."""
+        for href in ("_lab/STATE.md", "docs/_lab/README.md#labs", "../_lab/STATE.md"):
+            with self.subTest(href=href):
+                fs = {"10.md": "the replica [as it stands](%s)" % href}
+                self.assertEqual(checks(doctor.check_temp_and_prior(fs)), ["forbidden-source"])
+
+    def test_a_name_that_only_contains_lab_is_not_the_labs_records(self):
+        fs = {"10.md": "see [x](plans/PLAN-LABELS.md) and [y](collab/notes.md)"}
+        self.assertEqual(doctor.check_temp_and_prior(fs), [])
+
 
 class TestRegisters(unittest.TestCase):
     def test_a_cited_id_that_exists(self):
@@ -776,6 +787,12 @@ class TestReadSources(unittest.TestCase):
   - **Read:** [old](docs/_prior/02.md#x)
 """}
         self.assertEqual(checks(doctor.check_read_sources(fs)), ["forbidden-read"])
+
+    def test_a_read_into_the_labs_records_bare_or_linked(self):
+        for value in ("_lab/STATE.md", "[the replica](_lab/STATE.md#prod) (as it stands)"):
+            with self.subTest(value=value):
+                fs = {"10.md": "- [ ] **1.1** x\n  - **Deps:** - · **Read:** %s\n" % value}
+                self.assertEqual(checks(doctor.check_read_sources(fs)), ["forbidden-read"])
 
     def test_an_ordinary_read_list_is_silent(self):
         fs = {"10.md": """- [ ] **1.1** x
@@ -1506,6 +1523,101 @@ class TestPlanHint(unittest.TestCase):
         self.assertEqual(run("--strict").returncode, 1)
 
 
+class TestLayout(unittest.TestCase):
+    """`00`'s declaration block names the layout the plan set is written in,
+    and the check holds it to the newest one known. No line reads as the
+    oldest. Older and newer warn, since either set is still valid; a value
+    naming no layout is an error."""
+
+    README = "# 00\n\n```yaml\nglyphs:\n  theme: ascii\n  scopes: [v1]\n%s```\n"
+
+    def layout(self, line=""):
+        return doctor.check_layout({"00-README.md": self.README % line})
+
+    def only(self, found):
+        self.assertEqual([(f.check, f.where) for f in found], [("layout", "00-README.md")])
+        return found[0].severity, found[0].message
+
+    def test_a_set_with_no_line_reads_as_the_oldest_and_is_named_the_restructure(self):
+        for readme in (self.README % "", "# 00\n\nno block here\n", ""):
+            with self.subTest(readme=readme):
+                severity, said = self.only(doctor.check_layout({"00-README.md": readme}))
+                self.assertEqual(severity, "warn")
+                self.assertIn("reads as 1.0", said)
+                self.assertIn("/kf:bootstrap --restructure", said)
+
+    def test_an_older_layout_declared_is_warned_of_as_an_undeclared_one_is(self):
+        severity, said = self.only(self.layout("layout: 1.0\n"))
+        self.assertEqual(severity, "warn")
+        self.assertIn("declares layout 1.0, older than 1.2", said)
+        self.assertIn("/kf:bootstrap --restructure", said)
+
+    def test_the_newest_layout_is_silent_however_it_is_written(self):
+        for line in ("layout: 1.2\n", "layout: 1.2   # the shape\n", 'layout: "1.2"\n'):
+            with self.subTest(line=line):
+                self.assertEqual(self.layout(line), [])
+
+    def test_a_newer_layout_says_a_newer_kraftflow_wrote_the_set(self):
+        """Compared as numbers, so 1.10 is newer than 1.2 - and never sent to
+        the restructure, which knows nothing newer to move it to."""
+        for value in ("1.3", "1.10", "2.0"):
+            with self.subTest(value=value):
+                severity, said = self.only(self.layout("layout: %s\n" % value))
+                self.assertEqual(severity, "warn")
+                self.assertIn("newer kraftFlow wrote this plan set", said)
+                self.assertNotIn("--restructure", said)
+
+    def test_a_value_naming_no_layout_is_an_error(self):
+        """1.1 among them: that release changed no layout, so none carries its
+        number, and it is neither older nor newer than one that exists."""
+        for value in ("1.1", "0.9", "1.2.0", "01.2", "v1.2", "latest", ""):
+            with self.subTest(value=value):
+                severity, said = self.only(self.layout("layout: %s\n" % value))
+                self.assertEqual(severity, "error")
+                self.assertIn("'%s'" % value, said)
+                self.assertIn("1.0 and 1.2", said)
+
+    def test_only_a_top_level_key_of_the_declaration_block_is_the_line(self):
+        for readme in (self.README % "  layout: 1.2\n", self.README % "# layout: 1.2\n",
+                       (self.README % "") + "\nlayout: 1.2\n\n```yaml\nlayout: 1.2\n```\n"):
+            with self.subTest(readme=readme):
+                self.assertIsNone(doctor.declared_layout(readme))
+
+    def test_what_ships_declares_the_newest_layout(self):
+        for rel in (("templates", "docs"), ("examples", "url-shortener", "docs")):
+            with self.subTest(rel=rel):
+                readme = doctor.read(os.path.join(ROOT, *(rel + ("00-README.md",))))
+                self.assertEqual(doctor.declared_layout(readme), doctor.LAYOUTS[-1])
+
+    def test_the_layouts_known_are_the_restructure_references_heading_for_heading(self):
+        """A layout the reference gives a section and this script does not know
+        would be reported as naming none; one known here with no section would
+        be a warning naming a command with nothing to run."""
+        text = doctor.read(os.path.join(ROOT, "references", "restructure.md"))
+        self.assertEqual(tuple(re.findall(r"^### Layout `([^`]+)`$", text, re.M)),
+                         doctor.LAYOUTS)
+
+    def test_through_the_script_a_warning_passes_and_an_error_fails(self):
+        self.assertIn("layout", doctor.CHECKS)
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root, True)
+        os.makedirs(os.path.join(root, "docs"))
+
+        def write(name, body):
+            with io.open(os.path.join(root, "docs", name), "w", encoding="utf-8") as fh:
+                fh.write(body)
+        write("10-PROGRESS-TRACKER.md", "# 10\n")
+        for line, code, said in (("layout: 1.2\n", 0, []), ("", 0, ["warn"]),
+                                 ("layout: 1.1\n", 1, ["error"])):
+            write("00-README.md", self.README % line)
+            proc = subprocess.run([sys.executable, SCRIPT], cwd=root,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                  encoding="utf-8", errors="replace")
+            with self.subTest(line=line):
+                self.assertEqual((proc.returncode, proc.stderr), (code, ""))
+                self.assertEqual(re.findall(r"^(\w+) +layout ", proc.stdout, re.M), said)
+
+
 # A project's own spec at its repository root, as bootstrap found it: its links
 # resolve from there, and its ids are its own numbering, not the plan's.
 ORIGINAL_SPEC = """# Shortener spec
@@ -1596,6 +1708,65 @@ class TestCopiesBesideTheSet(unittest.TestCase):
         self.assertEqual(sorted(f.message for f in found),
                          ["_reference/SPEC.md#gone does not exist",
                           "_reference/notes/design.md#none does not exist"])
+
+
+# A lab's records as a run of the lab writes them: one machine's paths, a link
+# that resolves only where the lab root sits, and entries a plan id never names
+# though some look like one. The machine path is assembled from parts, so this
+# file never carries one for the path check to report.
+LAB_HOME = "/" + "home" + "/" + "someone" + "/labs"
+LAB_README = ("# The lab's records\n\n**Lab root:** `%s`\n\n"
+              "See [the replica's compose file](../../labs/prod/compose.lab.yml#ports) "
+              "and [gone](GONE.md).\n\n"
+              "## 2026-12-14 — kept apart from D-999, Q-42 and DEF-7\n" % LAB_HOME)
+
+
+class TestTheLabsRecords(unittest.TestCase):
+    """The plan never cites the lab, and nothing in `_lab/` is read as a plan
+    file - so a broken link, a machine path or an id-shaped string there is
+    the records' own business, and a plan file citing them is the error."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.docs = os.path.join(self.root, "docs")
+        self.write("docs/10-PROGRESS-TRACKER.md", "# 10\n")
+        self.write("docs/_lab/README.md", LAB_README)
+        self.write("docs/_lab/STATE.md", "# State\n\n## Labs as they stand {#labs}\n")
+
+    def write(self, rel, body):
+        path = os.path.join(self.root, *rel.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with io.open(path, "w", encoding="utf-8") as fh:
+            fh.write(body)
+
+    def found(self):
+        _, found = doctor.run(self.docs, self.root)
+        return found
+
+    def test_no_file_under_the_lab_is_read_as_a_plan_file(self):
+        self.write("docs/plans/PLAN-AUTH.md", "# Plan\n")
+        self.assertEqual(sorted(doctor.collect(self.docs)),
+                         ["10-PROGRESS-TRACKER.md", "plans/PLAN-AUTH.md"])
+
+    def test_a_broken_link_a_machine_path_and_an_id_there_report_nothing(self):
+        self.assertTrue(doctor.scan_text(LAB_README))
+        self.assertEqual([str(f) for f in self.found()
+                          if "_lab" in (f.where or "") or "_lab" in f.message], [])
+        self.assertEqual([str(f) for f in self.found() if f.severity == "error"], [])
+
+    def test_a_link_into_the_records_from_a_plan_file_fails(self):
+        self.write("docs/10-PROGRESS-TRACKER.md",
+                   "# 10\n\nThe replica is [as it stands](_lab/STATE.md#labs).\n")
+        self.assertIn(("error", "forbidden-source", "10-PROGRESS-TRACKER.md"),
+                      [(f.severity, f.check, f.where) for f in self.found()])
+
+    def test_a_read_naming_the_records_fails(self):
+        self.write("docs/10-PROGRESS-TRACKER.md",
+                   "# 10\n\n- [ ] **1.1** Fix the login.\n"
+                   "  - **Deps:** — · **Read:** _lab/STATE.md (what the replica showed)\n")
+        self.assertIn(("error", "forbidden-read", "10-PROGRESS-TRACKER.md"),
+                      [(f.severity, f.check, f.where) for f in self.found()])
 
 
 # -- seeded repositories ------------------------------------------------------

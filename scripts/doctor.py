@@ -11,11 +11,13 @@ an area claiming `planned` with nothing that checked it, a reader-role that
 breaks its own six-field format, a machine path in anything the repository
 would publish, a goal's flow file whose generated block is stale or whose
 flows cannot reach the goal, a project's CLAUDE.md whose opening sentence names
-a plan directory other than the one read, a CI workflow `tracker.py pipeline`
-printed whose gate commands or push filter no longer match the plan's - and, where `--root` has a history of its own, done tasks
-against the commits that cite them and each environment's commit against the
-default branch. What those two establish without being a defect is one `info`
-line above the summary, which stays the last line.
+a plan directory other than the one read, a layout in `00` that is not the
+newest one known, a CI workflow `tracker.py pipeline` printed whose gate
+commands or push filter no longer match the plan's - and, where `--root` has a
+history of its own, done tasks against the commits that cite them and each
+environment's commit against the default branch. What those two establish
+without being a defect is one `info` line above the summary, which stays the
+last line.
 
 Python 3 standard library only. Reads; never writes.
 
@@ -286,6 +288,13 @@ def find_plan_set(root):
 COPY_DIRS = ("_prior", "_reference")
 COPY_INDEX = "INDEX.md"
 
+# The lab's records sit beside the set too, and are not the plan's at all: one
+# machine's labs, paths and ports, local to one clone and never cited. Nothing
+# in them is read as a plan file - not even an index - so their links, their
+# machine paths and anything shaped like an id report nothing; a plan file
+# that cites them is the defect, below.
+LAB_DIR = "_lab"
+
 
 def copied(key):
     """True where a path relative to the plan directory, `/`-separated, lies
@@ -296,7 +305,8 @@ def copied(key):
 def collect(docs):
     """Return {relative path: text} for every markdown file in the plan set:
     the files at its top and those one level into each directory beside them,
-    but the copies in `_prior/` and `_reference/`, whose INDEX.md alone is read.
+    but the copies in `_prior/` and `_reference/`, whose INDEX.md alone is read,
+    and nothing in `_lab/`, which is not the plan's.
 
     `docs` is the plan directory, found by search or named by `--docs`.
     **Named and absent, there is nothing to check**, and it exits EX_NOINPUT
@@ -319,6 +329,8 @@ def collect(docs):
     for name in sorted(os.listdir(docs)):
         full = os.path.join(docs, name)
         if os.path.isdir(full):
+            if name == LAB_DIR:
+                continue
             for sub in sorted(os.listdir(full)):
                 if sub.endswith(".md") and (name not in COPY_DIRS or sub == COPY_INDEX):
                     out[name + "/" + sub] = read(os.path.join(full, sub))
@@ -404,12 +416,12 @@ def check_reference_links(root):
 
 
 def check_temp_and_prior(files):
-    """A Read: may never point into scratch or into the project's own past."""
+    """A plan file may never link into scratch, into the project's own past,
+    or into the lab's records."""
     out = []
     for name, text in files.items():
         for href in LINK.findall(strip_code(text)):
-            for forbidden, why in (("temp/", "scratch is never authoritative"),
-                                   ("_prior/", "superseded; mined for content, never cited")):
+            for forbidden, why in FORBIDDEN:
                 if href.startswith(forbidden) or ("/" + forbidden) in href:
                     out.append(Finding("error", "forbidden-source", name,
                                        "links into %s — %s" % (forbidden, why)))
@@ -423,8 +435,14 @@ def check_temp_and_prior(files):
 # and only the second one sends an agent there.
 ANNOTATION_LINE = re.compile(r"^[ \t]+- (\*\*\w+:\*\*.*)$", re.M)
 ANNOTATION = re.compile(r"\*\*(\w+):\*\* ([^·]*)")
+
+# One list for both checks: the link scan above and the Read: scan below refuse
+# the same places, and two copies of a list are two places to forget an entry.
+# A link into `_lab/` resolves on the machine that wrote it and nowhere else,
+# so it passes every check there and breaks on every other clone.
 FORBIDDEN = (("temp/", "scratch is never authoritative"),
-             ("_prior/", "superseded; mined for content, never cited"))
+             ("_prior/", "superseded; mined for content, never cited"),
+             (LAB_DIR + "/", "the lab's records, local to one clone; never cited by the plan"))
 
 
 def read_values(text):
@@ -438,7 +456,8 @@ def read_values(text):
 
 
 def check_read_sources(files):
-    """A Read: may never dispatch a chunk into scratch or into our own past."""
+    """A Read: may never dispatch a chunk into scratch, into our own past, or
+    into the lab's records."""
     out = []
     for name, text in files.items():
         for value in read_values(text):
@@ -2085,10 +2104,67 @@ def check_workflow(files, root):
     return out
 
 
+# --------------------------------------------------------------------------
+# The layout `00` declares.
+#
+# A layout is the shape a whole plan set is written in - what a task may be,
+# what sits beside the numbered files - numbered by the kraftFlow release that
+# defined it. `00`'s declaration block carries it as a top-level key beside
+# `glyphs:`, because no shape on disk says it: a set with nothing to move looks
+# the same under two layouts. **A set with no such line was written before
+# there was one, and reads as the oldest.** Older and newer both warn, since
+# either set is still valid and a pipeline cannot say when to move it; a value
+# naming no layout is an error, because nothing can be read from it. The block
+# is found with tracker.py's own pattern: one block, one way to find it.
+
+README_FILE = "00-README.md"
+LAYOUTS = ("1.0", "1.2")                 # every layout known, oldest first
+LAYOUT_LINE = re.compile(r"^layout:(.*)$", re.M)
+LAYOUT_NUMBER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)$")
+
+
+def declared_layout(readme_text):
+    """The layout `00`'s declaration block names, as written - its comment and
+    quotes dropped - or None where the block, or the line in it, is absent. The
+    last line wins where there are two, as it does for every other key."""
+    import tracker                                           # at call time - see above
+    block = tracker._YAML_FENCE.search(readme_text or "")
+    lines = LAYOUT_LINE.findall(block.group(1)) if block else []
+    if not lines:
+        return None
+    return lines[-1].split("#")[0].strip().strip('"').strip("'")
+
+
+def check_layout(files):
+    """Warn where the plan set's layout is older or newer than the newest one
+    known; error where `00` declares a value that names no layout."""
+    value, newest = declared_layout(files.get(README_FILE, "")), LAYOUTS[-1]
+    layout = LAYOUTS[0] if value is None else value
+    if layout == newest:
+        return []
+    if layout in LAYOUTS:
+        says = ("declares no layout, so the plan set reads as %s" % layout
+                if value is None else "declares layout %s" % layout)
+        return [Finding("warn", "layout", README_FILE,
+                        "%s, older than %s, the newest known — /kf:bootstrap "
+                        "--restructure brings it up to date, and writes nothing "
+                        "before a typed consent" % (says, newest))]
+    number = LAYOUT_NUMBER.match(layout)
+    if number and (tuple(int(n) for n in number.groups())
+                   > tuple(int(n) for n in newest.split("."))):
+        return [Finding("warn", "layout", README_FILE,
+                        "declares layout %s, newer than %s, the newest known — a "
+                        "newer kraftFlow wrote this plan set; update the plugin "
+                        "before changing it" % (layout, newest))]
+    return [Finding("error", "layout", README_FILE,
+                    "declares layout '%s', which names no layout — the layouts are "
+                    "%s; correct the line" % (layout, " and ".join(LAYOUTS)))]
+
+
 CHECKS = ("anchors", "forbidden-source", "forbidden-read", "registers",
           "stale-rationale", "authority-unverified", "deferral-tags", "orphans",
           "vocabulary", "roles", "absolute-path", "commits", "drift", "flows",
-          "plan-hint", "workflow")
+          "plan-hint", "layout", "workflow")
 
 
 def run(docs, root, notes=None):
@@ -2112,6 +2188,7 @@ def run(docs, root, notes=None):
     findings += check_roles(files)
     findings += check_flows(files)
     findings += check_plan_hint(docs, root)
+    findings += check_layout(files)
     findings += check_workflow(files, root)
     order = {"error": 0, "warn": 1}
     findings.sort(key=lambda f: (order[f.severity], f.check, f.where or ""))

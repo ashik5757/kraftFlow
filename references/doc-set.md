@@ -59,9 +59,9 @@ wherever the plan set lives**, and a path under it — `docs/plans/`, `docs/flow
   number past the end of the set, never the gap. A project that later integrates with something
   it does not control gets its `11` back, exactly where readers expect it.
 
-### Beside the set — `docs/plans/`, `docs/flows/`, `docs/_reference/` and `docs/_prior/`
+### Beside the set — `docs/plans/`, `docs/flows/`, `docs/_reference/`, `docs/_prior/` and `docs/_lab/`
 
-Up to four directories sit beside the numbered files, never among them, because **the numbered
+Up to five directories sit beside the numbered files, never among them, because **the numbered
 set is bounded and what they hold is not**:
 
 | Directory | Holds | Why it sits outside the set |
@@ -70,6 +70,7 @@ set is bounded and what they hold is not**:
 | `docs/flows/` | one file per goal, named `FLOW-<GOAL>.md` | goals are unbounded too, and each changes on its own schedule, so its file changes alone |
 | `docs/_reference/` | a project already built: its own documents still in force — a spec, a design the code still follows — copied in by bootstrap, never moved | they are the project's, not the plan's, and the copy is the version the plan follows |
 | `docs/_prior/` | the same project's superseded documents — older plans, notes, another tool's tracker — copied in the same way | they are history, read for content and never cited |
+| `docs/_lab/` | the lab's records — what each running copy of the project on this machine is, how it was built, and the local checks run on it, as dated entries (`references/lab.md`) | they describe one machine, not the plan: **local to one clone** through `.git/info/exclude`, **never cited by the plan**, and **holding no register id** |
 
 **The directory is the authority boundary.** `00`–`15` stay authoritative for the life of the
 project; a `PLAN-` doc expires once its phase ships and becomes history, and a flow file is a view
@@ -78,7 +79,7 @@ maintained. **The prefix stays despite
 the redundancy**, because task lines and commit messages cite docs by name:
 `plans/PLAN-REFUNDS.md` is unambiguous in a commit message where `plans/refunds.md` is not.
 
-**`_reference/` and `_prior/` exist only where bootstrap copied something into them**, and each
+**`_reference/` and `_prior/` exist only where something was copied into them**, and each
 keeps an `INDEX.md`, one row per copy: the original's path from the repository root and the date
 it was copied. Each copy keeps that path beneath its directory, so two files of one name never
 collide — except a root-level `INDEX.md`, copied as `INDEX.original.md` so the index keeps its
@@ -89,7 +90,22 @@ reads each `INDEX.md` and none of the copies:** a copy keeps its original's link
 written for another place and another register, so a link into one is checked for its file and
 its anchor, and the copy itself never.
 
-**None of the four outranks the tracker. Where a flow file disagrees with it, the file is stale**
+**`_prior/` also holds a restructure's snapshots** — `_prior/layout-<from>/` for a layout upgrade,
+`_prior/restructure-<YYYY-MM-DD>/` for a target: the plan files the run was about to change, and
+the list that puts them back (`references/restructure.md` §5) — so it can appear in a set bootstrap
+copied nothing into. Each file has its `INDEX.md` row, which says *snapshot*. The copy of the
+tracker in one is never taken for a second plan set: the search reads top-level directories alone.
+
+**`_lab/` exists only where a lab was built, and it is the one directory here that is not the
+plan's.** Its anchored line goes in `.git/info/exclude`, never `.gitignore`, which would name it to
+every reader; and **no plan file links into it or names it in a `Read:`** — a link that resolves
+only on the machine that wrote it passes every check there and breaks on every other clone, so
+`doctor` reports either as an error, and reads nothing under `_lab/` as a plan file. The
+lab reads the plan; the plan reads nothing of the lab. Its decisions and questions are dated
+entries, never `D-#` or `Q-#`: a register id is a plan id, and an id space of its own would be a
+sixth register.
+
+**None of the five outranks the tracker. Where a flow file disagrees with it, the file is stale**
 — it is regenerated, and the tracker is never edited to match.
 
 ---
@@ -107,7 +123,11 @@ title alone is a file that answers its question shallowly.
    written against v2."* A reader must never discover halfway down a file that they are reading
    against a dead baseline.
 3. A line naming what in the repository is explicitly **not** authoritative.
-4. The **glyph legends** — one declaration block, read by both the human and the parser.
+4. The **glyph legends** — one declaration block, read by both the human and the parser. **The
+   same block declares the plan set's layout**, `layout: 1.2`, a top-level key beside `glyphs:`:
+   the shape the whole set is written in, numbered by the kraftFlow release that defined it — so
+   a release that changes no layout leaves the line alone. A set with no such line reads as
+   `1.0`, and stays valid; `references/restructure.md` §3 holds each layout and how a set moves up.
 5. **"How to read this plan"** — the table above, with a fourth column saying whether each file
    is here and, where it is not, why (§3). Every number is listed, created or not.
 6. **Guiding principles — 8 to 12 one-sentence hard rules**, phrased as rules, not descriptions.
@@ -423,6 +443,13 @@ lists need updating.
 > the moment `08` exists. Splitting a register out is a rename of a dozen anchors wearing a
 > growth's clothes — which is exactly the class of change the amendment procedure exists to
 > execute safely.
+
+**One exception: a section a restructure moves out of a numbered file it is reshaping** writes no
+`A-#` (`references/restructure.md` §6). The file it left ends with a short *Moved* section, one line
+per anchor — the old `{#id}` and a link to the section's new place — so every old address still
+resolves and no `Read:` list needs updating; and the *Restructured* changelog entry names each
+section moved and where it went. **It reaches no further:** where `08`, `09` and `12` live, and the
+role table's move into `14`, are amendments still.
 
 Folding back down is the same amendment run the other way, and rarely worth it: **it moves the
 same anchors a second time**, and a project that needed separate files seldom stops needing them.

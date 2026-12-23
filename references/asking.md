@@ -206,8 +206,12 @@ explain-and-ask-again. A miss is a reply that tries to answer without naming the
 | accepting a deferral | the entry, in the command itself — and the reason, as a free answer | `references/deferrals.md` §8 |
 | accepting an inherited deferral at adoption | each entry, one at a time — never ticked from a list | `references/bootstrap.md` §6 |
 | a refresh — the plan catching up with work done outside it | the last commit it read, as *I consent to the refresh through `<sha>`* | `references/bootstrap.md` §8 |
+| a restructure — to a newer layout, or of a target | the layout, as *I consent to the restructure to layout `1.2`*, ending *as A-`<n>`* where its preview proposes one; or the target, as *I consent to the restructure of `<target>`* | `references/restructure.md` §4, §6 |
 | removing a deny pattern in force | each pattern that moves | `references/guardrails.md` §4 |
 | opting out of the git floor | the floor rule, in those words | `references/operations.md` §2 |
+| loading a supplied copy of a server's data into a lab | the file and the lab | `references/lab.md` §7 |
+| a lab's session override | the default set aside | `references/lab.md` §10 |
+| a lab's teardown — `down` in any form, a worktree holding changes | the lab | `references/lab.md` §9 |
 
 **Two of these are never offered.** Accepting a deferral through `deferrals` and opting out of
 the floor happen only when the person asks in words. A skill may say the exit exists — a deploy
@@ -259,6 +263,8 @@ Three rules keep a pass from becoming a way to ask a question without asking it:
 | the gate commands proposed from presets | on the reply | edits the row |
 | Path D's inferred modules, stack and boundary | on the reply, area by area | edits the map |
 | the documents the project already has, on Paths B and D | on the reply — nothing is copied before it | moves a document between `_reference/`, `_prior/` and *left in place* |
+| the open tasks a restructure reads for local checks | on the reply — nothing is previewed before it | moves a task between *local check* and *task* |
+| what a restructure found in its target, and what happens to each original | on the reply — the preview as corrected is the one the consent is given against | moves a finding between a doc update and a task, drops it, or names a section it missed |
 | a goal's targets and flows, from `plan --goal` | on the reply — nothing is written before it; a reply that moved the targets brings the new grouping back once more | edits the targets, or a row of the authored table |
 
 **A question in reply to a pass is answered, and the pass still stands open for correction.** No
@@ -286,11 +292,11 @@ answers its own question with the ⭐ has written a decision with nobody's name 
 
 ---
 
-## 8. Every question the fourteen skills ask
+## 8. Every question the fifteen skills ask
 
 | Skill | Question | Instrument | Asked |
 |---|---|---|---|
-| `bootstrap` | where the plan set goes, when `docs/` holds anything but dot-files | choice — ⭐ a new directory, `docs-kf/`, then `dev-docs/`, each offered only while free, the next moving up to ⭐ — both taken, the first free of `docs-kf-2/`, `docs-kf-3/`, …; or the same `docs/`, beside what is there. A clash on the same `docs/` puts it back | picker, before the interview |
+| `bootstrap` | where the plan set goes, when `docs/` holds anything but dot-files and the lab's records, `_lab/` | choice — ⭐ a new directory, `docs-kf/`, then `dev-docs/`, each offered only while free, the next moving up to ⭐ — both taken, the first free of `docs-kf-2/`, `docs-kf-3/`, …; or the same `docs/`, beside what is there. A clash on the same `docs/` puts it back | picker, before the interview |
 | | a new directory's name of the person's own — or another, after one is refused as taken | free answer | the picker's **Other** row, or text |
 | | which path, when the input is ambiguous | choice — ⭐ the path the evidence supports, and D wherever real data is possible | picker |
 | | absorb or replace a prior rule file | choice — ⭐ absorb, which loses nothing | picker |
@@ -307,14 +313,31 @@ answers its own question with the ⭐ has written a decision with nobody's name 
 | | the per-path interviews, and the rest of Path D's residue | free answers — except a spec contradicting itself, a choice whose ⭐ becomes the `Q-#`'s default if unanswered | text |
 | | Path D: which inherited deferrals are accepted | **consent**, per entry | typed |
 | | `--refresh`: the work found outside the plan | correction pass over the preview — a doc update or a reconcile task per row — then **consent**, naming the last commit read: *I consent to the refresh through `<sha>`* | text, ending the turn; then typed, against the preview as corrected |
+| | `--restructure`, called bare: what to restructure | choice — ⭐ the layout upgrade, offered only where `00` declares an older layout; then each document its scan found, a row each, saying in one line what it left out and why; then a target of the person's own, a free answer. At the current layout with nothing found, it says so and asks for a target | picker where the upgrade is offered and the rows number two to four, the free answer its **Other** row; text otherwise |
+| | `--restructure`, the layout upgrade | correction pass over the open tasks, each a local check or a task — then **consent**, naming the layout: *I consent to the restructure to layout `1.2`*, ending *as A-`<n>`* where the preview proposes one | text, ending the turn; then typed, against the preview |
+| | `--restructure <target>`: what was found, and each original's fate | correction pass over the one preview, then **consent**, naming the target: *I consent to the restructure of `<target>`* | text, ending the turn; then typed, against the preview as corrected |
+| | `--restructure` naming the `CLAUDE.md` that holds the plan's rules, or a document already brought in | not asked: the first stops and names `/kf:rules`; the second is left alone while unchanged, and handed to `/kf:amend` once changed | — |
+| | `--restructure` on a layout newer than the newest known, on a value naming no layout, or beside a snapshot no run finished | not asked: stopped, naming the plugin to update, the line to correct, or the snapshot and its restore list | — |
 | `rules` | scope; bucket | choices — ⭐ the narrowest scope that covers the case; ⭐ the strongest bucket the rule can be expressed in | picker |
 | | does it supersede a standing rule? | choice with no ⭐ — only a clear *no* proceeds; anything else is the refusal | text |
 | | the refusal: supersede · rewrite · withdraw | choice with no ⭐ — one would be a precedence rule of the agent's own | text |
 | | removing a deny pattern in force | **consent** | typed |
+| | `lab <lab root>`: a lab root's denies | not asked — the template's patterns written with the path filled in, each named; a path inside the repository refused | — |
 | `amend` | approve the preview | **consent** | typed; the picker is removed |
 | `deferrals` | `accept` | **consent**, given by the command naming the entry | typed; the reason is a free answer; the picker is removed |
 | | `close` | not a question — the command names the entry and the task that closed it | — |
 | `deploy` | this commit, to this target | **consent** | typed; the picker is removed |
+| `lab` | the lab root, on a project's first run | free answer, with nothing offered first; a path inside the repository refused and asked again | text |
+| | which lab, when called with none | choice — each lab on record, or a new one | picker |
+| | the kind, and a new lab's name | choice — a replica of a named server, or a dev lab; the name a free answer, in lowercase letters, digits and dashes | picker; the name in text |
+| | a replica's commit and its server's shape | correction pass — the commit with its source and date, the shape read from the repository beside the person's description | text, ending the turn |
+| | a dev lab's source | choice — ⭐ a `lab/<lab>` branch in a worktree of its own; or the project's working tree | picker |
+| | the runtime | choice — ⭐ docker, where the project starts in it as it stands; the native runtime, isolated; the person's own steps | picker |
+| | the data | choice — ⭐ fresh; seeded from what the repository holds; a copy the person supplies | picker |
+| | where a fix is made | choice — ⭐ a lab branch; or the project's working tree | picker |
+| | loading a supplied copy of a server's data | **consent**, naming the file and the lab | typed |
+| | a session override | **consent**, naming the default set aside | typed |
+| | a teardown that removes — `down` in any form, a worktree holding changes | **consent**, naming the lab | typed |
 | `chunk` | more than three ids | choice — ⭐ the first three named | picker |
 | | something outside the task seems necessary | choice — ⭐ stay inside the task and report it | picker |
 | | a parallel cap | free answer | text |

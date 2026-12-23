@@ -60,7 +60,11 @@ human legend and the parser's configuration — there is no second place a mark 
 <!-- Declare only the marks this project uses, and delete the rest. `theme:` picks the base set
      for the five box states; any key you write under `states:` overrides that one state and the
      rest of the theme stands. Questions and scopes are declared, never themed - nothing parses
-     them positionally, so there is no second rendering to choose between. -->
+     them positionally, so there is no second rendering to choose between.
+
+     KEEP `layout:` AS IT IS WRITTEN HERE. It is the shape this plan set was written in, not a
+     mark: `doctor` reads it, and only bootstrap, or a restructure the person consents to,
+     writes it. -->
 
 ```yaml
 glyphs:
@@ -80,6 +84,7 @@ glyphs:
     gate:       "⚠"
     dormant:    "💤"
   scopes: [<MVP-TAG>, <FULL-TAG>]
+layout: 1.2             # the shape this plan set is written in — doctor reads it
 ```
 
 | State | Glyph | Means |
@@ -155,7 +160,9 @@ used but never declared above is not a scope tag; it is prose that resembles one
 
      Creating a file because its trigger fired is ordinary work, and turns its row ●. Moving
      anything that already has an anchor - changing the placement in either direction, or
-     moving the role table below into 14 - is an amendment. -->
+     moving the role table below into 14 - is an amendment. One exception: a section that a
+     restructure moves out of a numbered file it reshapes, whose old address the file it left
+     still forwards. -->
 
 ---
 

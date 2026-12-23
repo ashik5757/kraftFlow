@@ -3426,9 +3426,18 @@ def cmd_stats(args):
     return 0
 
 
+def written_lines(task, lines):
+    """A task's own lines, exactly as the tracker has them: the task line, and
+    its annotation line where it has one. Never rebuilt from what was parsed:
+    that lost the note block, so an amended task read as it stood before."""
+    own = lines[task.line_no - 1:task.line_no + 1]
+    return own if len(own) == 2 and ANNOTATION_LINE.match(own[1]) else own[:1]
+
+
 def cmd_chunk(args):
-    """Generate a chunk prompt with the Read: lists already resolved."""
-    _, _, tasks = load(plan_dir(args))
+    """Generate a chunk prompt: the tasks' own lines, and their Read: lists
+    already resolved."""
+    text, _, tasks = load(plan_dir(args))
     by_id = index(tasks)
     missing = [i for i in args.ids if i not in by_id]
     if missing:
@@ -3443,10 +3452,9 @@ def cmd_chunk(args):
     out.append("Implement tasks **%s** from `%s/10-PROGRESS-TRACKER.md`."
                % (", ".join(args.ids), plan_dir(args)))
     out += ["", "## The tasks, as written", ""]
+    lines = text.split("\n")
     for t in chosen:
-        out.append("- [%s] **%s** %s" % (t.glyph, t.id, t.title))
-        ann = " · ".join("**%s:** %s" % (k, v) for k, v in sorted(t.annotations.items()))
-        out.append("  - " + ann)
+        out += written_lines(t, lines)
     out.append("")
 
     blockers = []

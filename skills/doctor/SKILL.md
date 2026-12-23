@@ -16,7 +16,9 @@ own claims** — the things that are individually valid and collectively wrong.
 
 It reads the plan set's files and those one level into each directory beside them — **never the
 copies in `_prior/` and `_reference/`**, which keep their original's links and ids. Each one's
-`INDEX.md` is a plan file, and a copy is read only for the anchor a link into it names.
+`INDEX.md` is a plan file, and a copy is read only for the anchor a link into it names. **Nothing
+in `_lab/` is read at all** — the lab's records are one clone's, and a plan file citing them is
+the finding.
 
 ## Run it
 
@@ -38,7 +40,7 @@ can do; the script makes it fast, not possible. That is the whole design of the 
 | Check | Finds |
 |---|---|
 | **anchors** | a link whose target file or `#fragment` does not exist — **a `Read:` that cannot be followed is a task that cannot be picked up as written.** Inside the plan set a fragment is an explicit `{#id}` or a heading. **On a link that leaves the plan set, and on every link inside `references/`, it is the slug GitHub renders for a heading** — where a reader's click lands — and an explicit `{#id}` does not count there, because GitHub shows it as text. `tracker.py lint` checks a `Read:` anchor by the same rules |
-| **forbidden-source** | a link into scratch or into the project's own superseded past. Neither is ever authoritative |
+| **forbidden-source** | a link into scratch, into the project's own superseded past, or into the lab's records, `_lab/`. None is ever authoritative, and the last resolves on one clone alone |
 | **forbidden-read** | a `Read:` **annotation** pointing there — the link scan cannot see a bare path, and this is the form that **dispatches a chunk** into superseded history rather than merely citing it |
 | **authority-unverified** | an area marked `planned` with nothing in `Verified by`. On an adopted system that row is what hands authority over live behaviour to the docs, **so claiming it on no evidence is not untidiness** |
 | **registers** | an id cited and never defined, or one defined in two places |
@@ -53,6 +55,7 @@ can do; the script makes it fast, not possible. That is the whole design of the 
 | **drift** | each environment's newest commit — from `15`'s last section, *what each environment runs*, or its deploy record — against the default branch, which is what the remote's `HEAD` names, else `main`, else `master`, read from git and never guessed. **Warnings are real drift:** a commit not on the default branch at all, or an observation older than the environment's latest deploy — and a failed deploy as the newest row, which supplies no commit, warns that what runs there is unknown. **An environment merely behind is normal between deploys**, so how far behind goes on the informational line. No row, nothing to check; same root rule as `commits` |
 | **workflow** | a workflow under `.github/workflows/` that `tracker.py pipeline` printed whose gate steps differ from the gate table's agent-run, task-scope rows and its `doctor` row — a command, a gate missing or extra, advisory against required, the order — or whose `push` branch filter differs from the one the deploy targets' `Trigger` cells give, present or absent; or a row or a target it would carry and cannot copy. **An error, because CI would otherwise run a second definition of green**, and a difference is decidable. **Only the setup block between the workflow's markers is never compared.** No printed workflow, nothing to check |
 | **plan-hint** | the opening sentence of `CLAUDE.md` or `.claude/CLAUDE.md` — *This project is planned in …* — naming a directory other than the plan set the run reads: its first link, or its first code span where it has none, read from its own file's directory and from the repository root. **A warning, because the line is a hint every session reads and never the authority** — the search decides. Where neither file carries the sentence, nothing is said |
+| **layout** | the shape `00`'s declaration block says the plan set is written in, `layout:`, against the newest one known. **Warnings:** an older one — a set with no such line reads as `1.0` — naming `/kf:bootstrap --restructure`, which is the person's to run; and a newer one, which a newer kraftFlow wrote, so the plugin is what to update. **An error:** a value that names no layout |
 
 ## Severity is a claim about decidability
 

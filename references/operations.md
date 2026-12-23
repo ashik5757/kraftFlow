@@ -150,6 +150,15 @@ project lies to itself.
 wonder whether `staging` was considered and dismissed or simply forgotten; those look identical
 in an absence and cost very differently.
 
+**A lab is never a target, and `local` is not a lab.** `local`, where a project lists it, is the
+project's declared run path (§4) on its working tree — the dev loop. A lab is a running copy of
+the project on one machine, built in a directory outside the repository from a worktree at a
+recorded commit (`references/lab.md`): a place to try things, where a target is a place things
+are sent under gating. **`/kf:deploy` never deploys to a lab, and no row of the table names
+one** — a target a lab could stand in for would inherit three legs for a place nobody else ever
+sees, and the deploy record below would start holding one machine's state. The lab reads this
+section and the record; it writes neither.
+
 **A branch named in a `Trigger` cell is read, never guessed from prose.** The generated CI
 workflow runs on a push to exactly the branches the cells name — a list opening with `!` read
 after `**`, since GitHub refuses a filter of `!` patterns alone — and **at most one cell may

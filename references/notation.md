@@ -182,11 +182,14 @@ glyphs:
     gate:       "⚠"
     dormant:    "💤"
   scopes: [MVP, Full]   # the project's own tag names
+layout: 1.2             # the shape the plan set is written in — never a mark
 ```
 
 **One block, three sets, one rule: every mark a reader or a parser must recognise is declared
 here and nowhere else.** A project declares only the marks it uses — an entry that is not in the
-block is not a mark of this project, it is prose.
+block is not a mark of this project, it is prose. `layout:` sits in the same block and beside the
+marks, not among them: it says which shape the whole plan set is written in
+(`references/doc-set.md` §2), `doctor` reads it, and no theme touches it.
 
 Three rules keep theming from becoming a hazard:
 

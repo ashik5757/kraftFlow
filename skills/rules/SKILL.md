@@ -2,7 +2,7 @@
 name: rules
 description: Add, narrow, supersede or retire a project's numbered R-# agent rules at global, phase or chunk scope, and report which bucket each one actually lands in — harness-enforced, doctor-checked, or honour. Refuses a rule that contradicts a standing one rather than merging the two, and never reuses or renumbers an id.
 when_to_use: Use when the user wants to add a working rule for the agent, change or retire an existing R-# rule, ask which rules are in force, or turn a repeated correction into a durable rule. Also when they ask whether a rule they already wrote is actually enforced or merely requested.
-argument-hint: "[add|retire|list]"
+argument-hint: "[add|retire|list|lab <lab root>]"
 disable-model-invocation: true
 ---
 
@@ -25,6 +25,7 @@ merge two opposite instructions without noticing that it did.
 | `CLAUDE.md` | the global `R-#` rules |
 | each phase's opening brief in `10-PROGRESS-TRACKER.md` | that phase's `R-#@<phase>` rules |
 | `.claude/settings.json` → `permissions.deny` | the harness-enforced subset |
+| `.claude/settings.local.json` → `permissions.deny` | a lab root's denies, local to this clone |
 
 ## Adding
 
@@ -57,6 +58,30 @@ Strike the rule through in place, carrying the date, the reason, and the record 
 an amendment id where the plan moved, a task id where the work did. **Never delete, never reuse
 the number.** A rule deleted cleanly is a rule reinvented within the quarter, usually by whoever
 deleted it.
+
+## A lab root's denies — `lab <lab root>`
+
+**Typed by the person when `/kf:lab` stops on a lab root's first build.** It writes
+`${CLAUDE_PLUGIN_ROOT}/templates/claude-settings-lab.json`'s patterns — the project's secret
+denies, written for the lab root, and a deny on pushing a `lab/` branch on both shells — with
+`<lab-root>` filled in, **into `.claude/settings.local.json`, never the tracked
+`.claude/settings.json`, which would publish a machine path** (`references/guardrails.md` §2).
+
+1. **The path, in the form the rules match:** absolute, `/`-separated, without its leading slash
+   — `<lab-root>` follows a `//` — and on Windows the drive letter lowercase with no colon, so
+   `<drive>:\<dir>` is written `<drive>/<dir>`.
+   **A path inside the repository is refused**: a lab root may not be there.
+2. **Exclude the file first.** Where `git check-ignore -q .claude/settings.local.json` says git
+   does not already ignore it, add an anchored `/.claude/settings.local.json` line to
+   `.git/info/exclude` — never `.gitignore`. Claude Code keeps the file out of git only when it
+   writes the file itself.
+3. **Add, never replace.** The patterns join the file's `permissions.deny`, everything already
+   there kept, and a pattern already present is not written twice.
+4. **Name every pattern added, and what it blocks** — the harness bucket, with its limit: a push
+   pattern matches the command's text, never the program (`references/operations.md` §2).
+
+**No `R-#` is allocated** — these are deny patterns, not a numbered rule — and adding them asks
+nothing. Removing one later is a consent, as for any deny in force.
 
 ## Reporting — the part that must not round up
 
