@@ -7,6 +7,7 @@ flipping changes a done mark and never the structure, and doctor's stale check
 compares structure with the one generator, imported at call time.
 """
 
+import io
 import os
 import re
 import shutil
@@ -14,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
@@ -278,6 +280,12 @@ class TestTheLayout(unittest.TestCase):
                                                           ("B — second", "2.1")]))
         self.assertIn("waits on: A — 2.1 needs 1.3", block)
         self.assertIn("### Flow A — first\n", block)
+
+    def test_the_verb_agrees_with_the_number_of_targets(self):
+        rows = [("A — first", "phase 1"), ("B — second", "2.1")]
+        for targets, verb in (("2.1", "it depends"), ("1.3, 2.1", "they depend")):
+            _, block = plan_of(tracker_text(BASE), flow_file(rows, targets=targets))
+            self.assertIn("every open task %s on, transitively" % verb, block)
 
     def test_beyond_the_targets_lists_what_no_target_needs(self):
         _, block = plan_of(tracker_text(BASE), flow_file([("A — first", "phase 1")],
@@ -601,6 +609,16 @@ class TestTheFlowCommand(unittest.TestCase):
         for argv in (["flow", "ship"], ["flow", "--targets", "2.1"]):
             self.assertEqual(run(TRACKER_SCRIPT, self.root, *argv)[0], 0)
         self.assertEqual(snapshot(self.root), before)
+
+    def test_a_flow_file_on_another_drive_is_a_usage_error(self):
+        docs = os.path.join(self.root, "docs")
+        path = os.path.join(docs, "flows", "FLOW-SHIP.md")
+        for argv in (["flow", path], ["wave", "--flow", path]):
+            with self.subTest(command=argv[0]), patch.object(os.path, "relpath", side_effect=ValueError):
+                with patch("sys.stderr", new_callable=io.StringIO) as err:
+                    self.assertEqual(tracker.main(["--docs", docs] + argv), 2)
+                self.assertIn("same drive", err.getvalue())
+                self.assertEqual(len(err.getvalue().splitlines()), 1)
 
     def test_neither_a_goal_nor_targets_is_a_usage_error(self):
         """Both together were once a usage error; now they update

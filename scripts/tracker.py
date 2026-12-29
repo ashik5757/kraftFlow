@@ -1612,9 +1612,9 @@ def flows_body(plan, tasks):
     declared = [m for m in members if write_scope(by_id[m]) is not None]
     targets = plan["targets"]
     out += ["## How the flows were computed", "",
-            "- **The target set** — %s, and every open task %s depends on, transitively: "
+            "- **The target set** — %s, and every open task %s on, transitively: "
             "%d in all." % (", ".join(targets) or "no target",
-                            "it" if len(targets) == 1 else "they",
+                            "it depends" if len(targets) == 1 else "they depend",
                             len(set(targets) | set(plan["needed"]))),
             "- **Members** — %d over %d flow(s), %d done and marked%s. The waves, chunks and "
             "arrows are computed over every member as though none were done, so a box "
@@ -3582,6 +3582,16 @@ def _unlink(text):
     return re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)
 
 
+def _flow_file_context(texts, docs, path):
+    """The links in Resolve first must be relative to the flow file."""
+    try:
+        rel = os.path.relpath(os.path.abspath(docs), os.path.dirname(os.path.abspath(path)))
+    except ValueError:
+        sys.stderr.write("tracker.py: keep the flow file on the same drive as the plan set.\n")
+        return None
+    return flow_context(texts, rel.replace(os.sep, "/"))
+
+
 def cmd_wave_flow(args):
     """`wave --flow`: one flow's chunks, cut fresh over its open members. A
     refusal, or a blocker on a member it would dispatch, prints with its ⚠
@@ -3599,8 +3609,9 @@ def cmd_wave_flow(args):
         print("no flow file for '%s' - looked for that path, and for flows/FLOW-%s.md "
               "in %s" % (args.flow[0], args.flow[0], docs))
         return 1
-    rel = os.path.relpath(os.path.abspath(docs), os.path.dirname(os.path.abspath(path)))
-    ctx = flow_context(plan_texts(docs), rel.replace(os.sep, "/"))
+    ctx = _flow_file_context(plan_texts(docs), docs, path)
+    if ctx is None:
+        return 2
     got = flow_wave(tasks, parse_flow_file(read(path)), ctx,
                     args.flow[1] if len(args.flow) > 1 else None)
 
@@ -3734,8 +3745,9 @@ def cmd_flow(args):
             print("no flow file for '%s' - looked for that path, and for flows/FLOW-%s.md "
                   "in %s" % (args.goal, args.goal, docs))
             return 1
-        rel = os.path.relpath(os.path.abspath(docs), os.path.dirname(os.path.abspath(path)))
-        ctx = flow_context(texts, rel.replace(os.sep, "/"))
+        ctx = _flow_file_context(texts, docs, path)
+        if ctx is None:
+            return 2
         goal = parse_flow_file(read(path))
         if ids is not None:
             got = update_flows(tasks, goal, ids, ctx)
